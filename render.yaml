@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: starter
     region: frankfurt
-    buildCommand: npm ci && npm run build:admin
+    buildCommand: npm install --no-audit --no-fund && npm run build:admin
     startCommand: npm run start:admin
     healthCheckPath: /api/health
     autoDeploy: true
