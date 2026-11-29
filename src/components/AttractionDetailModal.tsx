@@ -772,7 +772,9 @@ export default function AttractionDetailModal({
     const fetchAllBookings = async () => {
       try {
         const { fetchJsonSafely } = await import('../utils/safeFetch');
-        const res = await fetchJsonSafely<{ success?: boolean; bookings?: any[] }>('/api/bookings');
+        const res = await fetchJsonSafely<{ success?: boolean; bookings?: any[] }>(
+          `/api/bookings/availability?attractionId=${encodeURIComponent(attractionId)}`
+        );
         if (res.isJson && res.ok && res.data?.success && Array.isArray(res.data.bookings)) {
           setAllBookings(res.data.bookings);
           return;

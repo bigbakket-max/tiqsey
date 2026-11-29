@@ -1,4 +1,5 @@
 import { useAdminLoader } from "../contexts/AdminLoaderContext";
+import { buildLiveSiteUrl } from "../../utils/appConfig";
 import { uploadAndOptimizeImage } from "../../utils/imageUpload";
 import { sanitizeHtml } from "../../utils/sanitizeHtml";
 import React, { useState, useEffect, useRef } from 'react';
@@ -1126,7 +1127,7 @@ export default function BlogPostForm() {
           {/* Storefront Live Link */}
           {isEditing && (
             <a
-              href={`/#/blog?post=${encodeURIComponent(id || '')}`}
+              href={buildLiveSiteUrl(`/blog?post=${encodeURIComponent(id || '')}`)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-3 min-h-[38px] text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/80 rounded-xl transition-colors shadow-2xs whitespace-nowrap"

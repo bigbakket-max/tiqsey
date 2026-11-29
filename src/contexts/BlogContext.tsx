@@ -213,13 +213,26 @@ export function BlogProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const persistBlogPosts = (next: BlogPost[]) => {
+    try {
+      localStorage.setItem('tiqsey_blog_posts', JSON.stringify(next));
+    } catch (_) {}
+    if (typeof window !== 'undefined') {
+      void import('../utils/appConfig').then(({ isDedicatedAdminContext }) => {
+        if (isDedicatedAdminContext() || window.location.pathname.startsWith('/secure-panel')) {
+          void import('../utils/adminConfigClient').then(({ saveAdminConfig }) => {
+            void saveAdminConfig('blog_posts', next, undefined);
+          });
+        }
+      });
+    }
+  };
+
   const addPost = (post: Omit<BlogPost, 'id'>) => {
     const newPost = { ...post, id: post.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Date.now() };
     setPosts(prev => {
       const next = [newPost, ...prev];
-      try {
-        localStorage.setItem('tiqsey_blog_posts', JSON.stringify(next));
-      } catch (_) {}
+      persistBlogPosts(next);
       return next;
     });
   };
@@ -227,9 +240,7 @@ export function BlogProvider({ children }: { children: ReactNode }) {
   const updatePost = (id: string, updatedPost: Partial<BlogPost>) => {
     setPosts(prev => {
       const next = prev.map(post => post.id === id ? { ...post, ...updatedPost } : post);
-      try {
-        localStorage.setItem('tiqsey_blog_posts', JSON.stringify(next));
-      } catch (_) {}
+      persistBlogPosts(next);
       return next;
     });
   };
@@ -237,9 +248,7 @@ export function BlogProvider({ children }: { children: ReactNode }) {
   const deletePost = (id: string) => {
     setPosts(prev => {
       const next = prev.map(post => post.id === id ? { ...post, deleted: true } : post);
-      try {
-        localStorage.setItem('tiqsey_blog_posts', JSON.stringify(next));
-      } catch (_) {}
+      persistBlogPosts(next);
       return next;
     });
   };

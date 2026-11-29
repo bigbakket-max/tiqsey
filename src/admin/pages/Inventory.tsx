@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { useAdminLoader } from "../contexts/AdminLoaderContext";
+import { resolveApiUrl, buildLiveSiteUrl } from "../../utils/appConfig";
 import { WysiwygEditor, TabbedWysiwygEditor } from "../components/WysiwygEditor";
 import { AdminPagination } from "../components/AdminPagination";
 import {
@@ -1343,9 +1344,13 @@ export default function Inventory() {
     const updated = [cloned, ...attractions];
     setAttractions(updated);
     syncCustomAttractions(updated);
-    fetch("/api/inventory/attractions", {
+    fetch(resolveApiUrl("/api/inventory/attractions"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+      },
       body: JSON.stringify(cloned)
     }).catch(() => {});
     loadedIdRef.current = null;
@@ -1420,7 +1425,11 @@ export default function Inventory() {
         const updated = attractions.filter((a) => a.id !== id);
         setAttractions(updated);
         syncCustomAttractions(updated);
-        fetch(`/api/inventory/attractions/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+        fetch(resolveApiUrl(`/api/inventory/attractions/${encodeURIComponent(id)}`), {
+          method: "DELETE",
+          credentials: "include",
+          headers: { "X-Requested-With": "XMLHttpRequest" },
+        }).catch(() => {});
         setConfirmDialog(null);
         triggerInventoryToast("Activity deleted and catalog synced.", "success");
       }
@@ -1666,9 +1675,13 @@ export default function Inventory() {
     const cleanList = deduplicateAttractions(updatedList);
     setAttractions(cleanList);
     syncCustomAttractions(cleanList);
-    fetch("/api/inventory/attractions", {
+    fetch(resolveApiUrl("/api/inventory/attractions"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+      },
       body: JSON.stringify(attractionData)
     }).catch(() => {});
     loadedIdRef.current = null;
@@ -1810,9 +1823,17 @@ export default function Inventory() {
       confirmLabel: `Delete ${count} Items`,
       variant: "danger",
       onConfirm: () => {
+        const deletedIds = [...selectedProductIds];
         const updated = attractions.filter(a => !selectedProductIds.includes(a.id));
         setAttractions(updated);
         syncCustomAttractions(updated);
+        deletedIds.forEach((delId) => {
+          fetch(resolveApiUrl(`/api/inventory/attractions/${encodeURIComponent(delId)}`), {
+            method: "DELETE",
+            credentials: "include",
+            headers: { "X-Requested-With": "XMLHttpRequest" },
+          }).catch(() => {});
+        });
         setSelectedProductIds([]);
         setConfirmDialog(null);
         triggerInventoryToast(`${count} ${count === 1 ? "activity" : "activities"} removed.`, "success");
@@ -1842,9 +1863,13 @@ export default function Inventory() {
     const updated = [cloned, ...attractions];
     setAttractions(updated);
     syncCustomAttractions(updated);
-    fetch("/api/inventory/attractions", {
+    fetch(resolveApiUrl("/api/inventory/attractions"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+      },
       body: JSON.stringify(cloned)
     }).catch(() => {});
   };
@@ -2026,7 +2051,7 @@ export default function Inventory() {
                   : 0;
                 const displayId = getDisplayProductId(attr);
                 const isCopied = copiedTableId === displayId;
-                const liveUrl = `${window.location.origin}/attraction/${encodeURIComponent(attr.customSlug || attr.id)}`;
+                const liveUrl = buildLiveSiteUrl(`/attraction/${encodeURIComponent(attr.customSlug || attr.id)}`);
                 const vars = (attr.variants || []).filter(Boolean);
                 const affiliateVars = vars.filter(v => v?.bookingMode === 'affiliate');
                 const manualVars = vars.filter(v => v?.bookingMode !== 'affiliate');
@@ -2270,7 +2295,7 @@ export default function Inventory() {
                   : 0;
                 const displayId = getDisplayProductId(attr);
                 const isCopied = copiedTableId === displayId;
-                const liveUrl = `${window.location.origin}/attraction/${encodeURIComponent(attr.customSlug || attr.id)}`;
+                const liveUrl = buildLiveSiteUrl(`/attraction/${encodeURIComponent(attr.customSlug || attr.id)}`);
 
                 return (
                   <tr 

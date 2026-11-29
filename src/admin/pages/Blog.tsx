@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { buildLiveSiteUrl } from '../../utils/appConfig';
 import { 
   Search, 
   Plus, 
@@ -225,7 +226,7 @@ export default function Blog() {
         </div>
         <div className="flex items-center gap-2.5">
           <a
-            href="/#/blog"
+            href={buildLiveSiteUrl('/blog')}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/70 rounded-xl transition-colors shadow-2xs"
@@ -423,7 +424,7 @@ export default function Blog() {
                   const isPublished = !post.status || post.status === 'Published';
                   const isScheduled = post.status === 'Scheduled';
                   const isCopied = copiedPostId === post.id;
-                  const liveStorefrontUrl = `${window.location.origin}/#/blog?post=${encodeURIComponent(post.id)}`;
+                  const liveStorefrontUrl = buildLiveSiteUrl(`/blog?post=${encodeURIComponent(post.id)}`);
 
                   return (
                     <tr 
@@ -644,7 +645,7 @@ export default function Blog() {
               const isPublished = !post.status || post.status === 'Published';
               const isScheduled = post.status === 'Scheduled';
               const isCopied = copiedPostId === post.id;
-              const liveStorefrontUrl = `${window.location.origin}/#/blog?post=${encodeURIComponent(post.id)}`;
+              const liveStorefrontUrl = buildLiveSiteUrl(`/blog?post=${encodeURIComponent(post.id)}`);
 
               return (
                 <div

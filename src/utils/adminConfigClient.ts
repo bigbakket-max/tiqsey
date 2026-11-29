@@ -8,7 +8,8 @@ export type AdminConfigSection =
   | 'platform_settings'
   | 'marketing_coupons'
   | 'promotional_banners'
-  | 'large_hero_banner';
+  | 'large_hero_banner'
+  | 'blog_posts';
 
 export interface WebsiteSettingsConfig {
   siteName: string;
@@ -308,6 +309,7 @@ export async function syncPublicSiteConfigFromServer(): Promise<void> {
         navigation_menus?: NavigationMenusConfig | null;
         promotional_banners?: any[] | null;
         large_hero_banner?: any | null;
+        blog_posts?: any[] | null;
       };
     }>('/api/site/public-config', { method: 'GET', cache: 'no-cache' });
 
@@ -359,6 +361,15 @@ export async function syncPublicSiteConfigFromServer(): Promise<void> {
       try {
         localStorage.setItem('tiqsey_large_hero_banner_config', JSON.stringify(cfg.large_hero_banner));
         window.dispatchEvent(new Event('tiqsey_large_banner_updated'));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    if (Array.isArray(cfg.blog_posts) && cfg.blog_posts.length > 0) {
+      try {
+        localStorage.setItem('tiqsey_blog_posts', JSON.stringify(cfg.blog_posts));
+        window.dispatchEvent(new Event('tiqsey_blog_updated'));
       } catch {
         // Ignore storage errors
       }

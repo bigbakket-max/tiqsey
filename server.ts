@@ -1639,6 +1639,7 @@ async function startServer() {
     'marketing_coupons',
     'promotional_banners',
     'large_hero_banner',
+    'blog_posts',
   ]);
 
   const PUBLIC_CONFIG_SECTIONS = [
@@ -1647,6 +1648,7 @@ async function startServer() {
     'navigation_menus',
     'promotional_banners',
     'large_hero_banner',
+    'blog_posts',
   ] as const;
 
   const isSafeExternalOrRelativeUrl = (val: unknown): boolean => {
@@ -1763,8 +1765,8 @@ async function startServer() {
     }
 
     const serialized = JSON.stringify(payload);
-    if (serialized.length > 250_000) {
-      return res.status(413).json({ error: "Configuration payload exceeds the 250 KB size limit." });
+    if (serialized.length > 500_000) {
+      return res.status(413).json({ error: "Configuration payload exceeds the 500 KB size limit." });
     }
 
     try {
@@ -3827,7 +3829,20 @@ async function startServer() {
     }
   });
 
-  // Custom Domain endpoints
+  // Custom Domain endpoints (admin-only, blocked on public storefront deployments)
+  app.use('/api/custom-domain', (req, res, next) => {
+    if (APP_MODE === 'public') {
+      return res.status(404).json({ error: 'API endpoint not found' });
+    }
+    if (!checkAdminAuth(req)) {
+      return res.status(401).json({ error: 'Unauthorized: Administrator sign-in required.' });
+    }
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase()) && !isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: 'Invalid request origin' });
+    }
+    return next();
+  });
+
   app.get("/api/custom-domain", (req, res) => {
     try {
       const row = db.prepare("SELECT value FROM site_settings WHERE key = 'custom_domain'").get() as any;
@@ -4280,10 +4295,49 @@ async function startServer() {
     res.status(500).json({ error: 'Failed to generate unique IDs after multiple attempts' });
   });
 
-  // Get all bookings from backend database
-  app.get("/api/bookings", async (req, res) => {
+  // Public PII-free endpoint: Ticket slot occupancy counts for attraction availability calendars
+  app.get("/api/bookings/availability", (req, res) => {
     try {
-      console.log("[Database] Fetching all bookings...");
+      const attractionId = typeof req.query.attractionId === 'string' ? req.query.attractionId.trim() : '';
+      const rows = attractionId
+        ? (db.prepare(
+            "SELECT attraction_id, attraction_name, booking_date, timeslot, status, tickets_count FROM bookings WHERE id NOT LIKE 'temp-%' AND attraction_id = ? AND lower(coalesce(status, '')) NOT IN ('cancelled', 'rejected')"
+          ).all(attractionId) as any[])
+        : (db.prepare(
+            "SELECT attraction_id, attraction_name, booking_date, timeslot, status, tickets_count FROM bookings WHERE id NOT LIKE 'temp-%' AND lower(coalesce(status, '')) NOT IN ('cancelled', 'rejected')"
+          ).all() as any[]);
+
+      const slots = rows.map((r) => ({
+        attractionId: r.attraction_id || '',
+        attractionName: r.attraction_name || '',
+        bookingDate: r.booking_date || '',
+        timeslot: r.timeslot || '',
+        status: r.status || 'confirmed',
+        ticketsCount: Number(r.tickets_count || 1),
+      }));
+      return res.json({ success: true, bookings: slots });
+    } catch (err: any) {
+      console.error("[Database Error] Failed to fetch booking availability:", err);
+      return res.status(500).json({ error: "Failed to fetch booking availability" });
+    }
+  });
+
+  // Get bookings from backend database (admin receives all; signed-in customer receives only their own)
+  app.get("/api/bookings", async (req, res) => {
+    const isAdmin = checkAdminAuth(req);
+    const sessionUser = getSignedSessionUser(req);
+    if (!isAdmin && (!sessionUser || typeof sessionUser.email !== 'string')) {
+      return res.status(401).json({ error: "Sign-in required to view bookings." });
+    }
+    const filterBookingsForCaller = (list: any[]) => {
+      if (isAdmin) return list;
+      const callerEmail = String(sessionUser?.email || '').trim().toLowerCase();
+      return list
+        .filter((b) => String(b?.guestInfo?.email || b?.customerEmail || '').trim().toLowerCase() === callerEmail)
+        .map(({ notes: _n, vendorName: _vn, vendorPayable: _vp, vendorCurrency: _vc, ...safeBooking }) => safeBooking);
+    };
+    try {
+      console.log("[Database] Fetching bookings...");
       
       // Fetch from SQLite first (exclude temporary reservation rows)
       const localRows = db.prepare("SELECT * FROM bookings WHERE id NOT LIKE 'temp-%'").all() as any[];
@@ -4364,12 +4418,12 @@ async function startServer() {
           }
         });
         
-        const bookings = Array.from(mergedMap.values());
+        const bookings = filterBookingsForCaller(Array.from(mergedMap.values()));
         return res.json({ success: true, bookings });
       }
 
       // If Supabase fetch was skipped or failed, fall back to SQLite bookings
-      res.json({ success: true, bookings: localBookings });
+      res.json({ success: true, bookings: filterBookingsForCaller(localBookings) });
     } catch (err: any) {
       console.error("[Database Error] Failed to fetch bookings from SQLite:", err);
       res.status(500).json({ error: "Failed to fetch bookings from database", details: err.message });
@@ -4562,32 +4616,56 @@ async function startServer() {
     }
   });
 
-  // Patch/update specific booking fields (status, date, timeslot, etc.)
+  // Patch/update specific booking fields (admin full update; signed-in owner may cancel their own booking)
   app.patch("/api/bookings/:id", async (req, res) => {
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin" });
+    }
+    const isAdmin = checkAdminAuth(req);
+    const sessionUser = getSignedSessionUser(req);
+    if (!isAdmin && (!sessionUser || typeof sessionUser.email !== 'string')) {
+      return res.status(401).json({ error: "Authentication required to update booking." });
+    }
     try {
       const { id } = req.params;
       const updates = req.body || {};
-      console.log(`[Database] Patching booking ${id}:`, updates);
 
       const existing = db.prepare('SELECT * FROM bookings WHERE id = ? OR order_number = ?').get(id, id) as any;
       if (!existing) {
         return res.status(404).json({ error: "Booking not found" });
       }
 
+      if (!isAdmin) {
+        const callerEmail = String(sessionUser?.email || '').trim().toLowerCase();
+        const ownerEmail = String(existing.guest_email || '').trim().toLowerCase();
+        if (!ownerEmail || callerEmail !== ownerEmail) {
+          return res.status(403).json({ error: "You are not authorized to modify this booking." });
+        }
+        // Non-admin owners may only cancel their own booking
+        const requestedStatus = String(updates.status || '').toLowerCase().trim();
+        if (requestedStatus !== 'cancelled') {
+          return res.status(403).json({ error: "Only administrators can modify booking details." });
+        }
+      }
+
+      console.log(`[Database] Patching booking ${id}:`, isAdmin ? updates : { status: 'cancelled' });
+
       const targetId = existing.id;
-      const newStatus = updates.status !== undefined ? updates.status : existing.status;
-      const newBookingDate = updates.bookingDate !== undefined ? updates.bookingDate : existing.booking_date;
-      const newTimeslot = updates.timeslot !== undefined ? updates.timeslot : existing.timeslot;
-      const newGuestName = updates.customerName !== undefined ? updates.customerName : (updates.guestInfo?.name !== undefined ? updates.guestInfo.name : existing.guest_name);
-      const newGuestEmail = updates.customerEmail !== undefined ? updates.customerEmail : (updates.guestInfo?.email !== undefined ? updates.guestInfo.email : existing.guest_email);
-      const newGuestPhone = updates.customerPhone !== undefined ? updates.customerPhone : (updates.guestInfo?.phone !== undefined ? updates.guestInfo.phone : existing.guest_phone);
-      const newPassengers = updates.passengers !== undefined ? JSON.stringify(updates.passengers) : existing.passengers_json;
-      const newTotalPrice = updates.totalPrice !== undefined ? updates.totalPrice : existing.total_price;
-      const newTicketsCount = updates.travelers !== undefined ? updates.travelers : (updates.ticketsCount !== undefined ? updates.ticketsCount : existing.tickets_count);
-      const newNotes = updates.notes !== undefined ? String(updates.notes) : existing.notes;
-      const newVendorName = updates.vendorName !== undefined ? String(updates.vendorName) : existing.vendor_name;
-      const newVendorPayable = updates.vendorPayable !== undefined ? (updates.vendorPayable === null || updates.vendorPayable === '' ? null : Number(updates.vendorPayable)) : existing.vendor_payable;
-      const newVendorCurrency = updates.vendorCurrency !== undefined ? String(updates.vendorCurrency) : existing.vendor_currency;
+      const newStatus = isAdmin
+        ? (updates.status !== undefined ? updates.status : existing.status)
+        : 'cancelled';
+      const newBookingDate = isAdmin && updates.bookingDate !== undefined ? updates.bookingDate : existing.booking_date;
+      const newTimeslot = isAdmin && updates.timeslot !== undefined ? updates.timeslot : existing.timeslot;
+      const newGuestName = isAdmin && updates.customerName !== undefined ? updates.customerName : (isAdmin && updates.guestInfo?.name !== undefined ? updates.guestInfo.name : existing.guest_name);
+      const newGuestEmail = isAdmin && updates.customerEmail !== undefined ? updates.customerEmail : (isAdmin && updates.guestInfo?.email !== undefined ? updates.guestInfo.email : existing.guest_email);
+      const newGuestPhone = isAdmin && updates.customerPhone !== undefined ? updates.customerPhone : (isAdmin && updates.guestInfo?.phone !== undefined ? updates.guestInfo.phone : existing.guest_phone);
+      const newPassengers = isAdmin && updates.passengers !== undefined ? JSON.stringify(updates.passengers) : existing.passengers_json;
+      const newTotalPrice = isAdmin && updates.totalPrice !== undefined ? updates.totalPrice : existing.total_price;
+      const newTicketsCount = isAdmin && updates.travelers !== undefined ? updates.travelers : (isAdmin && updates.ticketsCount !== undefined ? updates.ticketsCount : existing.tickets_count);
+      const newNotes = isAdmin && updates.notes !== undefined ? String(updates.notes) : existing.notes;
+      const newVendorName = isAdmin && updates.vendorName !== undefined ? String(updates.vendorName) : existing.vendor_name;
+      const newVendorPayable = isAdmin && updates.vendorPayable !== undefined ? (updates.vendorPayable === null || updates.vendorPayable === '' ? null : Number(updates.vendorPayable)) : existing.vendor_payable;
+      const newVendorCurrency = isAdmin && updates.vendorCurrency !== undefined ? String(updates.vendorCurrency) : existing.vendor_currency;
 
       db.prepare(`
         UPDATE bookings SET
@@ -4657,8 +4735,14 @@ async function startServer() {
     }
   });
 
-  // Delete a booking from backend database
+  // Delete a booking from backend database (admin-only)
   app.delete("/api/bookings/:id", async (req, res) => {
+    if (!checkAdminAuth(req)) {
+      return res.status(401).json({ error: "Unauthorized: Administrator sign-in required." });
+    }
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin" });
+    }
     try {
       const { id } = req.params;
       console.log(`[Database] Deleting booking: ${id}`);
@@ -4709,8 +4793,14 @@ async function startServer() {
     }
   });
 
-  // Upsert attraction or batch of attractions
+  // Upsert attraction or batch of attractions (admin-only)
   app.post("/api/inventory/attractions", (req, res) => {
+    if (!checkAdminAuth(req)) {
+      return res.status(401).json({ error: "Unauthorized: Administrator sign-in required." });
+    }
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin" });
+    }
     try {
       const payload = req.body;
       const items = Array.isArray(payload) ? payload : (payload.attraction ? [payload.attraction] : (payload.attractions ? payload.attractions : [payload]));
@@ -4805,8 +4895,14 @@ async function startServer() {
     }
   });
 
-  // Delete an attraction from database
+  // Delete an attraction from database (admin-only)
   app.delete("/api/inventory/attractions/:id", (req, res) => {
+    if (!checkAdminAuth(req)) {
+      return res.status(401).json({ error: "Unauthorized: Administrator sign-in required." });
+    }
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin" });
+    }
     try {
       const { id } = req.params;
       console.log(`[Database] Deleting attraction: ${id}`);
@@ -4897,8 +4993,14 @@ async function startServer() {
     }
   });
 
-  // Supabase Live Status Endpoint (Database + Storage)
+  // Supabase Live Status Endpoint (Admin-only diagnostics for Database + Storage)
   app.get("/api/supabase/status", async (req, res) => {
+    if (APP_MODE === 'public') {
+      return res.status(404).json({ error: "API endpoint not found" });
+    }
+    if (!checkAdminAuth(req)) {
+      return res.status(401).json({ error: "Unauthorized: Administrator sign-in required." });
+    }
     try {
       const isConfigured = isSupabaseConfigured();
       const projectId = getSupabaseProjectId();
@@ -5246,6 +5348,14 @@ async function startServer() {
       return null;
     }
   }
+
+  // Block legacy /api/backend/* management endpoints on public-only deployments
+  app.use("/api/backend", (_req, res, next) => {
+    if (APP_MODE === 'public') {
+      return res.status(404).json({ error: "API endpoint not found" });
+    }
+    return next();
+  });
 
   // Backend Authentication and Login Endpoint with Rate Limiting
   app.post("/api/backend/login", (req, res) => {
@@ -6471,6 +6581,15 @@ Do not include quotation marks or meta-commentary, output ONLY the complete Inst
   });
 
   app.post("/api/gemini/generate", async (req, res) => {
+    if (APP_MODE === 'public') {
+      return res.status(404).json({ error: "API endpoint not found" });
+    }
+    if (!checkAdminAuth(req)) {
+      return res.status(401).json({ error: "Unauthorized: Administrator sign-in required." });
+    }
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin" });
+    }
     const { action, prompt, tone, length, currentContent } = req.body;
     
     const apiKey = process.env.GEMINI_API_KEY;

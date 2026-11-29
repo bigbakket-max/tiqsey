@@ -97,6 +97,22 @@ export function getLiveSiteUrl(): string {
   return '/';
 }
 
+/**
+ * Builds an absolute or relative URL to a specific page on the live customer storefront
+ * (e.g. '/blog', '/attraction/123') that resolves to https://tiqsey.com/... when inside
+ * https://admin.tiqsey.com and same-origin during local dual-mode preview.
+ */
+export function buildLiveSiteUrl(routePath = '/'): string {
+  const normalized = routePath.startsWith('/') ? routePath : `/${routePath}`;
+  if (isDedicatedAdminContext()) {
+    return normalized === '/' ? PUBLIC_SITE_URL : `${PUBLIC_SITE_URL}${normalized}`;
+  }
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return `${window.location.origin}${normalized}`;
+  }
+  return normalized;
+}
+
 const PUBLIC_STOREFRONT_API_PREFIXES = [
   '/api/site/',
   '/api/bookings',

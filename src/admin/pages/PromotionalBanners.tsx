@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { buildLiveSiteUrl } from '../../utils/appConfig';
 import { 
   Plus, 
   Search, 
@@ -867,7 +868,7 @@ export default function PromotionalBanners() {
                                 {banner.title || <span className="text-slate-400 font-normal italic">Untitled Banner</span>}
                               </p>
                               <a
-                                href="/#/"
+                                href={buildLiveSiteUrl('/')}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="text-slate-400 hover:text-blue-600 dark:hover:text-sky-400 transition-colors shrink-0"
@@ -1060,7 +1061,7 @@ export default function PromotionalBanners() {
                           {banner.title || <span className="text-slate-400 font-normal italic">Untitled Banner</span>}
                         </h3>
                         <a
-                          href="/#/"
+                          href={buildLiveSiteUrl('/')}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="p-1 text-slate-400 hover:text-blue-600 dark:hover:text-sky-400 shrink-0"
