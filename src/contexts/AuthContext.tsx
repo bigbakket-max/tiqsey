@@ -319,7 +319,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       order_number, // OD...
       pnr_number,   // BK...
       timeslot,     // Set the selected timeslot
-      status: 'confirmed',
+      status: 'pending',
       childCount: childCount || 0,
       guestInfo,
       passengers,
@@ -329,65 +329,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       paymentSymbol
     };
     
+    // Persist bookings through the authenticated Tiqsey backend only.
+    // The server assigns the authoritative "Confirmation Pending" status and
+    // syncs to Supabase with server-side credentials; never upsert from the browser.
+    const saveResponse = await fetch('/api/bookings', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify(newBooking),
+    });
+    const saveContentType = saveResponse.headers.get('content-type') || '';
+    const saveData = saveContentType.includes('application/json')
+      ? await saveResponse.json().catch(() => ({}))
+      : {};
+    if (!saveResponse.ok || !saveData?.success) {
+      throw new Error(saveData?.error || 'We could not securely save your booking. Please try again.');
+    }
+
     const updatedBookings = [newBooking, ...bookings];
-    localStorage.setItem(`tiqsey_bookings_${activeUser.id}`, JSON.stringify(updatedBookings));
+    safeStorageSet(
+      window.localStorage,
+      `tiqsey_bookings_${activeUser.id}`,
+      JSON.stringify(updatedBookings)
+    );
     setBookings(updatedBookings);
-
-    // Save/Sync the completed booking to the backend database if available
-    let backendSyncedToSupabase = false;
-    try {
-      const saveResponse = await fetch('/api/bookings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newBooking)
-      });
-      const saveContentType = saveResponse.headers.get("content-type") || "";
-      if (saveContentType.includes("application/json")) {
-        const saveData = await saveResponse.json();
-        if (saveData.success) {
-          backendSyncedToSupabase = Boolean(saveData.supabaseSynced);
-          console.log(`[Database Sync] Successfully saved booking ${newBooking.id} to backend.`);
-        }
-      }
-    } catch (_) {
-      // Backend not running on static host
-    }
-
-    // Direct Supabase sync fallback from client (only if backend did not already sync to Supabase)
-    if (!backendSyncedToSupabase) {
-      try {
-        import('../lib/supabase').then(async ({ supabase, isSupabaseConfigured }) => {
-          if (!isSupabaseConfigured || !supabase) return;
-          try {
-            const { error } = await supabase.from('bookings').upsert({
-              id: newBooking.id,
-              order_number: newBooking.order_number,
-              pnr_number: newBooking.pnr_number,
-              attraction_id: newBooking.attractionId,
-              attraction_name: newBooking.attractionName,
-              attraction_image_url: newBooking.attractionImageUrl,
-              city: newBooking.city,
-              booking_date: newBooking.bookingDate,
-              tickets_count: newBooking.ticketsCount,
-              total_price: newBooking.totalPrice,
-              status: newBooking.status,
-              child_count: newBooking.childCount,
-              guest_name: newBooking.guestInfo?.name || '',
-              guest_email: newBooking.guestInfo?.email || '',
-              guest_phone: (newBooking.guestInfo as any)?.phone || '',
-              passengers_json: JSON.stringify(newBooking.passengers || []),
-              created_at: newBooking.createdAt,
-              timeslot: newBooking.timeslot,
-              payment_currency: newBooking.paymentCurrency,
-              payment_price: newBooking.paymentPrice,
-              payment_symbol: newBooking.paymentSymbol
-            }, { onConflict: 'id' });
-            if (error) console.warn('[Supabase Client Sync Warning]:', error.message);
-            else console.log('[Supabase Client Sync]: Booking saved to Supabase successfully.');
-          } catch (_) {}
-        }).catch(() => {});
-      } catch (_) {}
-    }
 
     return newBooking;
   };
