@@ -151,16 +151,16 @@ export const DEFAULT_THEME_SETTINGS: ThemeSettingsConfig = {
 
 export const DEFAULT_NAVIGATION_MENUS: NavigationMenusConfig = {
   headerItems: [
-    { id: 'hdr-1', label: 'Explore Attractions', url: '/attractions', visible: true, openInNewTab: false },
-    { id: 'hdr-2', label: 'Top Cities', url: '/#cities', visible: true, openInNewTab: false },
+    { id: 'hdr-1', label: 'Explore Attractions', url: '/attractions-and-museums', visible: true, openInNewTab: false },
+    { id: 'hdr-2', label: 'Hot Deals', url: '/hot-deals', visible: true, openInNewTab: false },
     { id: 'hdr-3', label: 'Travel Blog', url: '/blog', visible: true, openInNewTab: false },
-    { id: 'hdr-4', label: 'My Bookings', url: '/bookings', visible: true, openInNewTab: false },
+    { id: 'hdr-4', label: 'My Bookings', url: '/my-bookings', visible: true, openInNewTab: false },
   ],
   footerItems: [
     { id: 'ftr-1', label: 'About Tiqsey', url: '/about', visible: true, openInNewTab: false },
-    { id: 'ftr-2', label: 'Help Center', url: '/help', visible: true, openInNewTab: false },
-    { id: 'ftr-3', label: 'Privacy Policy', url: '/privacy', visible: true, openInNewTab: false },
-    { id: 'ftr-4', label: 'Terms of Service', url: '/terms', visible: true, openInNewTab: false },
+    { id: 'ftr-2', label: 'Cookie Policy', url: '/cookie-policy', visible: true, openInNewTab: false },
+    { id: 'ftr-3', label: 'Privacy Policy', url: '/privacy-policy', visible: true, openInNewTab: false },
+    { id: 'ftr-4', label: 'Terms of Service', url: '/terms-and-conditions', visible: true, openInNewTab: false },
   ],
 };
 

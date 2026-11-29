@@ -1584,10 +1584,78 @@ async function startServer() {
             upsertStmt.run(row.key, row.value, String(row.updated_at || new Date().toISOString()));
           }
         }
+        // Hydrate custom attractions catalog from Supabase if local SQLite attractions table is empty
+        const catalogRow = data.find((r: any) => r?.key === 'admin_attractions_catalog' && typeof r?.value === 'string');
+        if (catalogRow) {
+          try {
+            const countRow = db.prepare('SELECT COUNT(*) as cnt FROM attractions').get() as any;
+            if (!countRow || Number(countRow.cnt) === 0) {
+              const items = JSON.parse(catalogRow.value);
+              if (Array.isArray(items) && items.length > 0) {
+                const nowIso = String(catalogRow.updated_at || new Date().toISOString());
+                const insertAttr = db.prepare(`
+                  INSERT INTO attractions (id, name, city, category, price, data_json, created_at, updated_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                  ON CONFLICT(id) DO UPDATE SET
+                    name = excluded.name,
+                    city = excluded.city,
+                    category = excluded.category,
+                    price = excluded.price,
+                    data_json = excluded.data_json,
+                    updated_at = excluded.updated_at
+                `);
+                const hydrateTx = db.transaction((list: any[]) => {
+                  for (const item of list) {
+                    if (!item || !item.id) continue;
+                    insertAttr.run(
+                      item.id,
+                      item.name || "Untitled Attraction",
+                      item.city || "",
+                      item.category || "General",
+                      Number(item.price) || 0,
+                      JSON.stringify(item),
+                      nowIso,
+                      nowIso
+                    );
+                  }
+                });
+                hydrateTx(items);
+                console.log(`[Supabase] Hydrated ${items.length} custom attractions on startup.`);
+              }
+            }
+          } catch {
+            // Ignore malformed catalog payload
+          }
+        }
         console.log(`[Supabase] Hydrated ${data.length} site_settings records on startup.`);
       }
     } catch {
       // Non-blocking startup hydration
+    }
+  }
+
+  function mirrorAttractionsCatalogToSupabase(): void {
+    try {
+      const rows = db.prepare('SELECT data_json FROM attractions ORDER BY updated_at DESC').all() as any[];
+      const allAttractions = rows
+        .map((r) => {
+          try {
+            return JSON.parse(r.data_json);
+          } catch {
+            return null;
+          }
+        })
+        .filter(Boolean);
+      const serialized = JSON.stringify(allAttractions);
+      const updatedAt = new Date().toISOString();
+      db.prepare(`
+        INSERT INTO site_settings (key, value, updated_at)
+        VALUES ('admin_attractions_catalog', ?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+      `).run(serialized, updatedAt);
+      void syncSiteSettingToSupabase('admin_attractions_catalog', serialized, updatedAt);
+    } catch {
+      // Non-blocking mirror
     }
   }
 
@@ -4774,10 +4842,51 @@ async function startServer() {
     }
   });
 
-  // Get all custom/persisted attractions from SQLite
-  app.get("/api/inventory/attractions", (req, res) => {
+  // Get all custom/persisted attractions from SQLite (with lazy Supabase fallback)
+  app.get("/api/inventory/attractions", async (req, res) => {
     try {
-      const rows = db.prepare('SELECT data_json FROM attractions ORDER BY updated_at DESC').all() as any[];
+      let rows = db.prepare('SELECT data_json FROM attractions ORDER BY updated_at DESC').all() as any[];
+      if (rows.length === 0) {
+        const remote = await fetchSiteSettingFromSupabase('admin_attractions_catalog');
+        if (remote?.value) {
+          try {
+            const parsed = JSON.parse(remote.value);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              const nowIso = String(remote.updated_at || new Date().toISOString());
+              const insertAttr = db.prepare(`
+                INSERT INTO attractions (id, name, city, category, price, data_json, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                  name = excluded.name,
+                  city = excluded.city,
+                  category = excluded.category,
+                  price = excluded.price,
+                  data_json = excluded.data_json,
+                  updated_at = excluded.updated_at
+              `);
+              const hydrateTx = db.transaction((list: any[]) => {
+                for (const item of list) {
+                  if (!item || !item.id) continue;
+                  insertAttr.run(
+                    item.id,
+                    item.name || "Untitled Attraction",
+                    item.city || "",
+                    item.category || "General",
+                    Number(item.price) || 0,
+                    JSON.stringify(item),
+                    nowIso,
+                    nowIso
+                  );
+                }
+              });
+              hydrateTx(parsed);
+              rows = db.prepare('SELECT data_json FROM attractions ORDER BY updated_at DESC').all() as any[];
+            }
+          } catch {
+            // Keep empty list
+          }
+        }
+      }
       const attractions = rows.map(r => {
         try {
           return JSON.parse(r.data_json);
@@ -4888,6 +4997,7 @@ async function startServer() {
         console.warn("[Instagram Automation Warning]:", igErr);
       }
 
+      mirrorAttractionsCatalogToSupabase();
       res.json({ success: true, savedCount: items.length });
     } catch (err: any) {
       console.error("[Database Error] Failed to save attraction:", err);
@@ -4907,6 +5017,7 @@ async function startServer() {
       const { id } = req.params;
       console.log(`[Database] Deleting attraction: ${id}`);
       db.prepare('DELETE FROM attractions WHERE id = ?').run(id);
+      mirrorAttractionsCatalogToSupabase();
       res.json({ success: true, message: `Attraction ${id} deleted successfully` });
     } catch (err: any) {
       console.error("[Database Error] Failed to delete attraction:", err);
@@ -6114,7 +6225,6 @@ async function startServer() {
         try {
           const ai = new GoogleGenAI({
             apiKey: apiKey,
-            httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
           });
 
           const prompt = `You are the lead social media manager for Tiqsey (official Instagram: @tiqsey_official), a premier European ticket and tour booking platform (website: tiqsey.com).
@@ -6595,18 +6705,13 @@ Do not include quotation marks or meta-commentary, output ONLY the complete Inst
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return res.status(400).json({ 
-        error: "Gemini API Key is not configured. Please add GEMINI_API_KEY in the Settings > Secrets panel." 
+        error: "AI content service is not configured. Please set the GEMINI_API_KEY environment variable on the server." 
       });
     }
 
     try {
       const ai = new GoogleGenAI({
         apiKey: apiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          }
-        }
       });
 
       let systemInstruction = "You are an expert content writer and editor. Generate high-quality, engaging, SEO-optimized blog posts using Markdown styling.";

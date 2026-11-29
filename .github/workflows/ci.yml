@@ -1,42 +1,32 @@
-name: Tiqsey CI
+name: CI Build & Type Check
 
 on:
   push:
-    branches:
-      - main
-      - "fix/**"
+    branches: [main]
   pull_request:
-    branches:
-      - main
-
-permissions:
-  contents: read
-
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+    branches: [main]
 
 jobs:
   verify:
-    name: Typecheck and admin production build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
-      # package-lock.json currently differs from package.json; use npm install
-      # until the lockfile is regenerated and committed.
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci
 
-      - name: TypeScript check
+      - name: TypeScript type check
         run: npm run lint
 
-      - name: Admin production build
+      - name: Build admin deployment bundle
         run: npm run build:admin
+
+      - name: Build public storefront bundle
+        run: npm run build:public

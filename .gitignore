@@ -1,13 +1,16 @@
 node_modules/
 build/
 dist/
+dist-admin/
+dist-public/
 coverage/
 .DS_Store
 *.log
+*.db
+*.db-wal
+*.db-shm
+bun.lock
+public/assets/aistudio/
 .env*
 !.env.example
 
-# Local SQLite databases may contain secrets or application data
-*.db
-*.sqlite
-*.sqlite3

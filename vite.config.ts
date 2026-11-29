@@ -4,19 +4,46 @@ import fs from 'fs';
 import path from 'path';
 import { defineConfig, loadEnv, type Plugin, type PluginOption } from 'vite';
 
-function finalizeTargetBundle(sourceFileName: string, outDir: string, isAdminBuild: boolean): Plugin {
+function finalizeTargetBundle(sourceFileName: string | null, outDir: string, isAdminBuild: boolean): Plugin {
   return {
     name: 'finalize-target-bundle',
     closeBundle() {
       const targetDir = path.resolve(__dirname, outDir);
-      const from = path.resolve(targetDir, sourceFileName);
-      const to = path.resolve(targetDir, 'index.html');
-      if (fs.existsSync(from)) {
-        fs.renameSync(from, to);
+      if (!fs.existsSync(targetDir)) return;
+
+      if (sourceFileName) {
+        const from = path.resolve(targetDir, sourceFileName);
+        const to = path.resolve(targetDir, 'index.html');
+        if (fs.existsSync(from)) {
+          fs.renameSync(from, to);
+        }
       }
-      if (isAdminBuild && fs.existsSync(targetDir)) {
-        // Admin bundle must not inherit public _redirects blocking /admin or /api
+
+      // Never ship unreferenced chat upload screenshots into production builds
+      const unusedUploadDir = path.resolve(targetDir, 'assets', 'aistudio');
+      if (fs.existsSync(unusedUploadDir)) {
+        fs.rmSync(unusedUploadDir, { recursive: true, force: true });
+      }
+
+      if (isAdminBuild) {
+        // Admin bundle must not inherit public _redirects or .htaccess that block /admin or /secure-panel
         fs.writeFileSync(path.resolve(targetDir, '_redirects'), '/* /index.html 200\n', 'utf8');
+        fs.writeFileSync(
+          path.resolve(targetDir, '.htaccess'),
+          [
+            '<IfModule mod_rewrite.c>',
+            '  RewriteEngine On',
+            '  RewriteBase /',
+            '  RewriteRule ^index\\.html$ - [L]',
+            '  RewriteCond %{REQUEST_FILENAME} !-f',
+            '  RewriteCond %{REQUEST_FILENAME} !-d',
+            '  RewriteCond %{REQUEST_FILENAME} !-l',
+            '  RewriteRule . /index.html [L]',
+            '</IfModule>',
+            '',
+          ].join('\n'),
+          'utf8'
+        );
         fs.writeFileSync(
           path.resolve(targetDir, 'robots.txt'),
           'User-agent: *\nDisallow: /\n',
@@ -36,12 +63,15 @@ export default defineConfig(({ mode }) => {
   const outDir = isAdminBuild ? 'dist-admin' : isPublicBuild ? 'dist-public' : 'dist';
   const entryHtml = isAdminBuild ? 'admin.html' : isPublicBuild ? 'public.html' : 'index.html';
 
-  const plugins: PluginOption[] = [react(), tailwindcss()];
-  if (isAdminBuild) {
-    plugins.push(finalizeTargetBundle('admin.html', outDir, true));
-  } else if (isPublicBuild) {
-    plugins.push(finalizeTargetBundle('public.html', outDir, false));
-  }
+  const plugins: PluginOption[] = [
+    react(),
+    tailwindcss(),
+    finalizeTargetBundle(
+      isAdminBuild ? 'admin.html' : isPublicBuild ? 'public.html' : null,
+      outDir,
+      isAdminBuild
+    ),
+  ];
 
   return {
     plugins,

@@ -118,7 +118,6 @@ const PUBLIC_STOREFRONT_API_PREFIXES = [
   '/api/bookings',
   '/api/reviews',
   '/api/inventory/',
-  '/api/blogs',
   '/api/health',
 ];
 

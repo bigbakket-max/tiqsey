@@ -4,8 +4,9 @@ ErrorDocument 404 /404.html
   RewriteEngine On
   RewriteBase /
 
-  # Return HTTP 404 Not Found for /admin and /admin/*
+  # Return HTTP 404 Not Found for /admin, /admin/*, /secure-panel, and /secure-panel/*
   RewriteRule ^admin(/.*)?$ - [R=404,L]
+  RewriteRule ^secure-panel(/.*)?$ - [R=404,L]
 
   # Do not rewrite /api/* to index.html on static-only hosting
   RewriteRule ^api(/.*)?$ - [R=404,L]

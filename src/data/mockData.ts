@@ -1501,7 +1501,7 @@ export const POPULAR_ATTRACTIONS: Attraction[] = [
     reviewsCount: 85400,
     price: 62,
     imageUrl:
-      "https://news.disneylandparis.com//app/uploads/2022/04/N037009-scaled.jpg",
+      "https://news.disneylandparis.com/app/uploads/2022/04/N037009-scaled.jpg",
     isPopular: true,
     description:
       "Experience the magic of Disney with world-class rides, spectacular parades, and meet-and-greets with your favorite characters.",

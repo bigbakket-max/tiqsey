@@ -144,7 +144,7 @@ function parseInitialRoute(): { page: AppPage; destination: string | null; attra
     page = "terms-and-conditions";
   } else if (lowerPath === "/wishlist" || hasParam("items")) {
     page = "wishlist";
-  } else if (lowerPath === "/my-bookings") {
+  } else if (lowerPath === "/my-bookings" || lowerPath === "/bookings") {
     page = "my-bookings";
   } else if (lowerPath === "/profile") {
     page = "profile";
@@ -154,7 +154,11 @@ function parseInitialRoute(): { page: AppPage; destination: string | null; attra
     page = "register";
   } else if (lowerPath === "/hot-deals") {
     page = "hot-deals";
-  } else if (lowerPath === "/attractions-and-museums" || lowerPath === "/things-to-do") {
+  } else if (
+    lowerPath === "/attractions-and-museums" ||
+    lowerPath === "/attractions" ||
+    lowerPath === "/things-to-do"
+  ) {
     page = "attractions-and-museums";
   }
 
