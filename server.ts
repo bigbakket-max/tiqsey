@@ -6900,15 +6900,19 @@ Do not include quotation marks or meta-commentary, output ONLY the complete Inst
     return next();
   });
 
-  // Vite middleware for development
-  if (process.env.NODE_ENV !== "production") {
+  // Vite middleware for development; serve built assets in production or standalone admin mode
+  const adminDistPath = path.join(process.cwd(), 'dist-admin');
+  const shouldServeBuiltAssets =
+    process.env.NODE_ENV === "production" ||
+    (APP_MODE === "admin" && fs.existsSync(path.join(adminDistPath, 'index.html')));
+
+  if (!shouldServeBuiltAssets) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
     });
     app.use(vite.middlewares);
   } else {
-    const adminDistPath = path.join(process.cwd(), 'dist-admin');
     const publicDistPath = path.join(process.cwd(), 'dist-public');
     const defaultDistPath = path.join(process.cwd(), 'dist');
 
