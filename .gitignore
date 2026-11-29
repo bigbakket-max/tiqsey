@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Local SQLite databases may contain secrets or application data
+*.db
+*.sqlite
+*.sqlite3
