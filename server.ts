@@ -1475,7 +1475,12 @@ async function startServer() {
   // and stay synchronized between https://admin.tiqsey.com and https://tiqsey.com
   let supabaseSiteSettingsTableAvailable: boolean | null = null;
   let supabaseSiteSettingsCheckedAt = 0;
+  let supabaseSiteSettingsBackoffUntil = 0;
   const SITE_SETTINGS_RETRY_MS = 5 * 60 * 1000;
+  const SITE_SETTINGS_NETWORK_BACKOFF_MS = 60 * 1000;
+  const SITE_SETTINGS_QUERY_TIMEOUT_MS = 2500;
+  const SITE_SETTINGS_MISS_TTL_MS = 60 * 1000;
+  const supabaseSiteSettingsMissCache = new Map<string, number>();
 
   const isMissingSiteSettingsTableError = (err: any): boolean => {
     const msg = String(err?.message || err?.code || '').toLowerCase();
@@ -1488,6 +1493,9 @@ async function startServer() {
   };
 
   const canUseSupabaseSiteSettings = (): boolean => {
+    if (Date.now() < supabaseSiteSettingsBackoffUntil) {
+      return false;
+    }
     if (supabaseSiteSettingsTableAvailable === false) {
       if (Date.now() - supabaseSiteSettingsCheckedAt < SITE_SETTINGS_RETRY_MS) {
         return false;
@@ -1497,47 +1505,77 @@ async function startServer() {
     return Boolean(getSupabaseClient());
   };
 
+  async function withSiteSettingsTimeout<T = any>(
+    query: PromiseLike<{ data?: T; error?: any }>,
+    ms = SITE_SETTINGS_QUERY_TIMEOUT_MS
+  ): Promise<{ data?: T; error?: any }> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        Promise.resolve(query),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Supabase site_settings timeout')), ms);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   async function syncSiteSettingToSupabase(key: string, value: string, updatedAt: string): Promise<boolean> {
+    supabaseSiteSettingsMissCache.delete(key);
     if (!canUseSupabaseSiteSettings()) return false;
     const supabase = getSupabaseClient();
     if (!supabase) return false;
     try {
-      const { error } = await supabase
-        .from('site_settings')
-        .upsert({ key, value, updated_at: updatedAt }, { onConflict: 'key' });
+      const { error } = await withSiteSettingsTimeout(
+        supabase
+          .from('site_settings')
+          .upsert({ key, value, updated_at: updatedAt }, { onConflict: 'key' })
+      );
       if (error) {
         if (isMissingSiteSettingsTableError(error)) {
           supabaseSiteSettingsTableAvailable = false;
           supabaseSiteSettingsCheckedAt = Date.now();
+        } else {
+          supabaseSiteSettingsBackoffUntil = Date.now() + SITE_SETTINGS_NETWORK_BACKOFF_MS;
         }
         return false;
       }
       supabaseSiteSettingsTableAvailable = true;
       return true;
     } catch {
+      supabaseSiteSettingsBackoffUntil = Date.now() + SITE_SETTINGS_NETWORK_BACKOFF_MS;
       return false;
     }
   }
 
   async function fetchSiteSettingFromSupabase(key: string): Promise<{ value: string; updated_at: string } | null> {
+    const missUntil = supabaseSiteSettingsMissCache.get(key);
+    if (missUntil && Date.now() < missUntil) return null;
     if (!canUseSupabaseSiteSettings()) return null;
     const supabase = getSupabaseClient();
     if (!supabase) return null;
     try {
-      const { data, error } = await supabase
-        .from('site_settings')
-        .select('value, updated_at')
-        .eq('key', key)
-        .maybeSingle();
+      const { data, error } = await withSiteSettingsTimeout(
+        supabase
+          .from('site_settings')
+          .select('value, updated_at')
+          .eq('key', key)
+          .maybeSingle()
+      );
       if (error) {
         if (isMissingSiteSettingsTableError(error)) {
           supabaseSiteSettingsTableAvailable = false;
           supabaseSiteSettingsCheckedAt = Date.now();
+        } else {
+          supabaseSiteSettingsBackoffUntil = Date.now() + SITE_SETTINGS_NETWORK_BACKOFF_MS;
         }
         return null;
       }
       supabaseSiteSettingsTableAvailable = true;
       if (data && typeof data.value === 'string') {
+        supabaseSiteSettingsMissCache.delete(key);
         const updatedAt = String(data.updated_at || new Date().toISOString());
         try {
           db.prepare(`
@@ -1550,9 +1588,71 @@ async function startServer() {
         }
         return { value: data.value, updated_at: updatedAt };
       }
+      supabaseSiteSettingsMissCache.set(key, Date.now() + SITE_SETTINGS_MISS_TTL_MS);
       return null;
     } catch {
+      supabaseSiteSettingsBackoffUntil = Date.now() + SITE_SETTINGS_NETWORK_BACKOFF_MS;
       return null;
+    }
+  }
+
+  async function fetchSiteSettingsBatchFromSupabase(
+    keys: string[]
+  ): Promise<Record<string, { value: string; updated_at: string }>> {
+    const found: Record<string, { value: string; updated_at: string }> = {};
+    const now = Date.now();
+    const uncachedKeys = keys.filter((k) => {
+      const missUntil = supabaseSiteSettingsMissCache.get(k);
+      return !missUntil || now >= missUntil;
+    });
+    if (uncachedKeys.length === 0 || !canUseSupabaseSiteSettings()) return found;
+    const supabase = getSupabaseClient();
+    if (!supabase) return found;
+    try {
+      const { data, error } = await withSiteSettingsTimeout(
+        supabase
+          .from('site_settings')
+          .select('key, value, updated_at')
+          .in('key', uncachedKeys)
+      );
+      if (error) {
+        if (isMissingSiteSettingsTableError(error)) {
+          supabaseSiteSettingsTableAvailable = false;
+          supabaseSiteSettingsCheckedAt = Date.now();
+        } else {
+          supabaseSiteSettingsBackoffUntil = Date.now() + SITE_SETTINGS_NETWORK_BACKOFF_MS;
+        }
+        return found;
+      }
+      supabaseSiteSettingsTableAvailable = true;
+      const upsertStmt = db.prepare(`
+        INSERT INTO site_settings (key, value, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+      `);
+      if (Array.isArray(data)) {
+        for (const row of data) {
+          if (row && typeof row.key === 'string' && typeof row.value === 'string') {
+            const updatedAt = String(row.updated_at || new Date().toISOString());
+            found[row.key] = { value: row.value, updated_at: updatedAt };
+            supabaseSiteSettingsMissCache.delete(row.key);
+            try {
+              upsertStmt.run(row.key, row.value, updatedAt);
+            } catch {
+              // Ignore cache write error
+            }
+          }
+        }
+      }
+      for (const k of uncachedKeys) {
+        if (!found[k]) {
+          supabaseSiteSettingsMissCache.set(k, Date.now() + SITE_SETTINGS_MISS_TTL_MS);
+        }
+      }
+      return found;
+    } catch {
+      supabaseSiteSettingsBackoffUntil = Date.now() + SITE_SETTINGS_NETWORK_BACKOFF_MS;
+      return found;
     }
   }
 
@@ -1561,14 +1661,19 @@ async function startServer() {
     const supabase = getSupabaseClient();
     if (!supabase) return;
     try {
-      const { data, error } = await supabase
-        .from('site_settings')
-        .select('key, value, updated_at')
-        .limit(100);
+      const { data, error } = await withSiteSettingsTimeout(
+        supabase
+          .from('site_settings')
+          .select('key, value, updated_at')
+          .limit(100),
+        4000
+      );
       if (error) {
         if (isMissingSiteSettingsTableError(error)) {
           supabaseSiteSettingsTableAvailable = false;
           supabaseSiteSettingsCheckedAt = Date.now();
+        } else {
+          supabaseSiteSettingsBackoffUntil = Date.now() + SITE_SETTINGS_NETWORK_BACKOFF_MS;
         }
         return;
       }
@@ -1736,20 +1841,33 @@ async function startServer() {
   app.get("/api/site/public-config", async (_req, res) => {
     try {
       const result: Record<string, any> = {};
+      const localMap = new Map<string, string>();
+      const missingKeys: string[] = [];
+
       for (const section of PUBLIC_CONFIG_SECTIONS) {
         const key = `admin_${section}`;
-        let row = db
-          .prepare("SELECT value, updated_at FROM site_settings WHERE key = ?")
-          .get(key) as { value?: string; updated_at?: string } | undefined;
-        if (!row?.value) {
-          const remote = await fetchSiteSettingFromSupabase(key);
-          if (remote?.value) {
-            row = remote;
-          }
-        }
+        const row = db
+          .prepare("SELECT value FROM site_settings WHERE key = ?")
+          .get(key) as { value?: string } | undefined;
         if (row?.value) {
+          localMap.set(key, row.value);
+        } else {
+          missingKeys.push(key);
+        }
+      }
+
+      if (missingKeys.length > 0) {
+        const remoteBatch = await fetchSiteSettingsBatchFromSupabase(missingKeys);
+        for (const [k, v] of Object.entries(remoteBatch)) {
+          localMap.set(k, v.value);
+        }
+      }
+
+      for (const section of PUBLIC_CONFIG_SECTIONS) {
+        const raw = localMap.get(`admin_${section}`);
+        if (raw) {
           try {
-            result[section] = JSON.parse(row.value);
+            result[section] = JSON.parse(raw);
           } catch {
             result[section] = null;
           }
