@@ -114,6 +114,7 @@ export function buildLiveSiteUrl(routePath = '/'): string {
 }
 
 const PUBLIC_STOREFRONT_API_PREFIXES = [
+  '/api/auth/',
   '/api/site/',
   '/api/bookings',
   '/api/reviews',

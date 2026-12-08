@@ -2984,7 +2984,11 @@ export default function StorageManager() {
                       <span>{rlsFixModal.copied ? 'SQL Copied!' : '1. Copy Delete SQL'}</span>
                     </button>
                     <a
-                      href={`https://supabase.com/dashboard/project/${library?.projectId || 'lzjjwsvalvfkgwtzuime'}/sql/new`}
+                      href={
+                        library?.projectId
+                          ? `https://supabase.com/dashboard/project/${library.projectId}/sql/new`
+                          : 'https://supabase.com/dashboard/projects'
+                      }
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700"
@@ -3111,7 +3115,11 @@ export default function StorageManager() {
                         <span>{createBucketRlsHelper.copied ? 'SQL Copied!' : '1. Copy Bucket SQL'}</span>
                       </button>
                       <a
-                        href={`https://supabase.com/dashboard/project/${library?.projectId || 'lzjjwsvalvfkgwtzuime'}/sql/new`}
+                        href={
+                          library?.projectId
+                            ? `https://supabase.com/dashboard/project/${library.projectId}/sql/new`
+                            : 'https://supabase.com/dashboard/projects'
+                        }
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700"

@@ -49,6 +49,10 @@ function finalizeTargetBundle(sourceFileName: string | null, outDir: string, isA
           'User-agent: *\nDisallow: /\n',
           'utf8'
         );
+        const adminSitemap = path.resolve(targetDir, 'sitemap.xml');
+        if (fs.existsSync(adminSitemap)) {
+          fs.rmSync(adminSitemap, { force: true });
+        }
       }
     },
   };

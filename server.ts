@@ -318,11 +318,13 @@ function getSupabaseProjectId(): string {
 }
 
 function isSupabaseNetworkFailure(errOrMsg: any): boolean {
-  const msg = String(errOrMsg?.message || errOrMsg || '').toLowerCase();
+  const msg = String(errOrMsg?.message || errOrMsg?.code || errOrMsg || '').toLowerCase();
   return (
     msg.includes('timed out') ||
+    msg.includes('timeout') ||
     msg.includes('fetch failed') ||
     msg.includes('enotfound') ||
+    msg.includes('getaddrinfo') ||
     msg.includes('econnrefused') ||
     msg.includes('econnreset') ||
     msg.includes('network') ||
@@ -1590,8 +1592,12 @@ async function startServer() {
       }
       supabaseSiteSettingsMissCache.set(key, Date.now() + SITE_SETTINGS_MISS_TTL_MS);
       return null;
-    } catch {
+    } catch (err) {
       supabaseSiteSettingsBackoffUntil = Date.now() + SITE_SETTINGS_NETWORK_BACKOFF_MS;
+      if (isSupabaseNetworkFailure(err)) {
+        isSupabaseOffline = true;
+        lastSupabaseCheckTime = Date.now();
+      }
       return null;
     }
   }
@@ -5440,7 +5446,10 @@ async function startServer() {
 
     const normalizedEmail = rawEmail.toLowerCase();
     const isAdmin = ADMIN_EMAILS.includes(normalizedEmail);
-    if (isAdmin && APP_MODE === 'public') {
+    const requestOrigin = String(req.headers.origin || '').trim().toLowerCase();
+    const isFromPublicStorefrontOrigin =
+      requestOrigin === 'https://tiqsey.com' || requestOrigin === 'https://www.tiqsey.com';
+    if (isAdmin && (APP_MODE === 'public' || isFromPublicStorefrontOrigin)) {
       return res.status(403).json({
         error: "Administrator sign-in is only available on https://admin.tiqsey.com.",
       });
