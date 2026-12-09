@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth, ADMIN_EMAILS } from '../../contexts/AuthContext';
 import {
   Lock,
@@ -8,7 +8,9 @@ import {
   AlertCircle,
   ShieldCheck,
   ArrowLeft,
+  ArrowUpRight,
   X,
+  KeyRound,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { DiamondDotsSpinner, ADMIN_EASE } from '../components/AdminMotion';
@@ -19,12 +21,59 @@ interface AdminSignInPageProps {
   onSuccess?: () => void;
 }
 
+const LAST_ADMIN_EMAIL_KEY = 'tiqsey_last_admin_email';
+
+const WORKSPACE_CAPABILITIES = [
+  {
+    index: '01.',
+    title: 'Bookings & Fulfillment',
+    description: 'Review live orders, PNR references, passenger manifests, and instant cancellations.',
+  },
+  {
+    index: '02.',
+    title: 'Catalog & Pricing',
+    description: 'Publish attractions, manage daily time slots, and sync inventory across tiqsey.com.',
+  },
+  {
+    index: '03.',
+    title: 'Storefront & Media',
+    description: 'Update hero banners, editorial blog posts, favicons, and Supabase cloud assets.',
+  },
+];
+
+function TiqseyWordmark({ inverted = false }: { inverted?: boolean }) {
+  return (
+    <span
+      className={`inline-flex items-baseline text-[30px] leading-none font-black tracking-tight font-sans select-none ${
+        inverted ? 'text-white' : 'text-[#0b1324]'
+      }`}
+    >
+      T
+      <span className="relative inline-block">
+        ı
+        <span
+          aria-hidden="true"
+          className="absolute top-[2px] left-1/2 -translate-x-1/2 w-[6px] h-[6px] bg-[#e3000f] rounded-full"
+        />
+      </span>
+      qsey
+    </span>
+  );
+}
+
 export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
   const { login, claimAdminSetup, user, logout } = useAuth();
-  const [email, setEmail] = useState('bigbakket@gmail.com');
+  const [email, setEmail] = useState(() => {
+    try {
+      return window.localStorage.getItem(LAST_ADMIN_EMAIL_KEY) || 'bigbakket@gmail.com';
+    } catch {
+      return 'bigbakket@gmail.com';
+    }
+  });
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(true);
   const [needsSetup, setNeedsSetup] = useState(false);
@@ -32,7 +81,10 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [showForgotModal, setShowForgotModal] = useState(false);
 
+  const passwordInputRef = useRef<HTMLInputElement>(null);
   const isRegularUserLoggedIn = user && !ADMIN_EMAILS.includes(user.email.toLowerCase());
+  const liveSiteUrl = getLiveSiteUrl();
+  const dedicatedAdmin = isDedicatedAdminContext();
 
   useEffect(() => {
     let active = true;
@@ -55,8 +107,25 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
     };
   }, []);
 
+  // Close recovery modal with Escape key
+  useEffect(() => {
+    if (!showForgotModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowForgotModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showForgotModal]);
+
+  const handlePasswordKeyEvent = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (typeof e.getModifierState === 'function') {
+      setCapsLockOn(e.getModifierState('CapsLock'));
+    }
+  };
+
   const resolveAdminEmail = (raw: string): string => {
     const trimmed = raw.trim();
+    if (!trimmed) return '';
     if (!trimmed.includes('@')) {
       const lower = trimmed.toLowerCase();
       if (lower === 'admin' || lower === 'administrator') return 'admin@tiqsey.com';
@@ -72,7 +141,7 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
 
     const emailToUse = resolveAdminEmail(email);
     if (!emailToUse) {
-      setError('Please enter your admin email address.');
+      setError('Please enter your administrator email address.');
       return;
     }
     if (!password) {
@@ -80,9 +149,15 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
       return;
     }
 
+    try {
+      window.localStorage.setItem(LAST_ADMIN_EMAIL_KEY, emailToUse);
+    } catch {
+      // Ignore storage restrictions
+    }
+
     if (needsSetup) {
       if (!ADMIN_EMAILS.includes(emailToUse.toLowerCase())) {
-        setError('Please select or enter an authorized administrator email address.');
+        setError('Please enter an authorized administrator email address.');
         return;
       }
       if (password.length < 8) {
@@ -113,7 +188,7 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
       const hasAdminRights = ADMIN_EMAILS.includes(normalizedEmail) || loggedUser.role === 'admin';
 
       if (!hasAdminRights) {
-        setError('Access Denied: This account does not have administrator privileges.');
+        setError('Access denied: this account does not have administrator privileges.');
         setIsLoading(false);
         return;
       }
@@ -133,251 +208,365 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
   };
 
   return (
-    <div className="min-h-[100dvh] w-full relative bg-[#edf5fc] overflow-hidden flex flex-col items-center justify-center p-4 sm:p-6 font-sans select-none">
-      {/* Background soft wavy aesthetic curves */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden select-none">
-        <svg
-          className="absolute -top-32 -left-40 w-[800px] h-[800px] opacity-40 text-[#d8ebfa]"
-          viewBox="0 0 800 800"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path
-            d="M200 100 C400 50, 600 200, 700 400 C800 600, 650 750, 450 700 C250 650, 100 500, 100 300 Z"
-            fill="currentColor"
-          />
-        </svg>
+    <div className="min-h-[100dvh] w-full bg-white text-slate-900 font-sans grid grid-cols-1 lg:grid-cols-12">
+      {/* Left Brand & Editorial Operations Panel (Desktop) */}
+      <aside className="hidden lg:flex lg:col-span-5 xl:col-span-5 relative bg-[#0b1324] text-white flex-col justify-between p-10 xl:p-14 overflow-hidden">
+        {/* Subtle architectural grid pattern & warm crimson corner wash */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.6) 1px, transparent 1px)',
+            backgroundSize: '48px 48px',
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-32 -right-32 w-[420px] h-[420px] rounded-full bg-[#e3000f]/15 blur-3xl"
+        />
 
-        <svg
-          className="absolute -bottom-40 -right-40 w-[850px] h-[850px] opacity-50 text-[#e1f0fc]"
-          viewBox="0 0 800 800"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path
-            d="M300 200 C550 150, 750 300, 750 550 C750 750, 500 800, 250 750 C50 700, 50 450, 150 300 Z"
-            fill="currentColor"
-          />
-        </svg>
-      </div>
-
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.28, ease: ADMIN_EASE }}
-        className="relative z-10 w-full max-w-[480px] flex flex-col items-center"
-      >
-        {/* Brand Logo & Title Above Card */}
-        <div className="text-center mb-7">
-          <div className="inline-flex items-center justify-center">
-            <span className="text-[38px] font-black tracking-tight text-[#0f243e] font-sans">
-              T
-              <span className="relative inline-block">
-                ı
-                <span className="absolute top-[4px] left-[50%] -translate-x-[50%] w-[7px] h-[7px] bg-[#e31b23] rounded-full"></span>
-              </span>
-              qsey
+        {/* Top brand lockup */}
+        <div className="relative z-10 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <TiqseyWordmark inverted />
+            <span aria-hidden="true" className="text-slate-600">
+              /
+            </span>
+            <span className="text-sm font-medium text-slate-300 tracking-wide">
+              Admin
             </span>
           </div>
-          <h2 className="text-[#334e68] text-base font-semibold mt-1">
-            {needsSetup ? 'Tiqsey Admin First-Time Setup' : 'Tiqsey Admin Login'}
-          </h2>
-          {isDedicatedAdminContext() && (
-            <p className="text-[11px] font-mono text-[#627d98] mt-1">
-              admin.tiqsey.com · Protected Portal
-            </p>
+          {dedicatedAdmin && (
+            <span className="text-xs font-mono text-slate-400 tracking-tight">
+              admin.tiqsey.com
+            </span>
           )}
         </div>
 
-        {/* Crisp White Card */}
-        <div className="w-full bg-white rounded-2xl sm:rounded-3xl shadow-[0_15px_45px_rgba(15,35,60,0.06)] border border-[#e2eaf2] p-5 sm:p-9 transition-all duration-300">
-          {checkingStatus ? (
-            <div className="py-10 flex flex-col items-center justify-center gap-3">
-              <DiamondDotsSpinner size="md" tone="blue" label="Checking admin security status" />
-              <p className="text-xs font-medium text-[#627d98]">Checking administrator access...</p>
-            </div>
-          ) : (
-            <>
-              {needsSetup ? (
-                <div className="mb-5 p-3.5 rounded-xl bg-sky-50 border border-sky-200/80 text-xs text-[#102a43] flex items-start gap-2.5">
-                  <ShieldCheck className="w-4.5 h-4.5 shrink-0 text-[#1d64db] mt-0.5" />
-                  <div className="leading-relaxed">
-                    <p className="font-bold">Claim your Administrator Password</p>
-                    <p className="text-[#486581] mt-0.5">
-                      No admin password is set on this server yet. Create your administrator password once to lock and activate the panel.
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-center text-[#627d98] text-sm font-normal mb-6">
-                  Please fill in your unique admin login details below
-                </p>
-              )}
+        {/* Center editorial statement & workspace summary */}
+        <div className="relative z-10 my-auto py-12 max-w-[440px]">
+          <h1
+            className="text-[32px] xl:text-[36px] leading-[1.15] font-bold tracking-tight text-white"
+            style={{ textWrap: 'balance' }}
+          >
+            Direct control over Tiqsey operations and live bookings.
+          </h1>
+          <p className="mt-4 text-[15px] leading-relaxed text-slate-300 font-normal">
+            Sign in to manage attraction inventory, customer orders, editorial content, and cloud media for{' '}
+            <span className="text-white font-medium">tiqsey.com</span>.
+          </p>
 
-              {/* Regular user warning */}
-              {isRegularUserLoggedIn && (
-                <div className="mb-5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
-                  <div>
-                    Currently logged in as standard user <span className="font-semibold">{user.email}</span>.{' '}
-                    <button
-                      type="button"
-                      onClick={logout}
-                      className="font-bold underline text-amber-900 hover:opacity-80 cursor-pointer ml-1"
-                    >
-                      Log Out
-                    </button>
-                  </div>
+          <div className="mt-10 divide-y divide-white/10 border-t border-b border-white/10">
+            {WORKSPACE_CAPABILITIES.map((item) => (
+              <div key={item.index} className="py-4 flex items-start gap-4">
+                <span className="font-mono text-xs text-slate-400 tabular-nums pt-0.5 shrink-0">
+                  {item.index}
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-white tracking-wide">
+                    {item.title}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                    {item.description}
+                  </p>
                 </div>
-              )}
+              </div>
+            ))}
+          </div>
+        </div>
 
-              {/* Error Message Alert */}
-              <AnimatePresence>
-                {error && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.16 }}
-                    className="mb-5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2"
-                  >
-                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
-                    <div className="font-medium leading-relaxed">{error}</div>
-                  </motion.div>
+        {/* Bottom quiet footer */}
+        <div className="relative z-10 flex items-center justify-between gap-4 text-xs text-slate-400">
+          <span>© {new Date().getFullYear()} Tiqsey · Protected Portal</span>
+          <a
+            href={liveSiteUrl}
+            className="inline-flex items-center gap-1 text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0"
+          >
+            <span>Open live storefront</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </a>
+        </div>
+      </aside>
+
+      {/* Right Authentication Surface */}
+      <main className="lg:col-span-7 xl:col-span-7 flex flex-col min-h-[100dvh] bg-white">
+        {/* Top Utility Row */}
+        <header className="w-full px-6 sm:px-10 py-5 flex items-center justify-between gap-4 border-b border-slate-100 lg:border-b-0">
+          <div className="flex items-center gap-2.5 lg:invisible">
+            <TiqseyWordmark />
+            <span aria-hidden="true" className="text-slate-300">
+              /
+            </span>
+            <span className="text-sm font-medium text-slate-500">Admin</span>
+          </div>
+          <a
+            href={liveSiteUrl}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-950 transition-colors whitespace-nowrap shrink-0 py-1.5"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Return to Tiqsey</span>
+          </a>
+        </header>
+
+        {/* Centered Form Column */}
+        <div className="flex-1 flex items-center justify-center px-6 sm:px-10 py-10 sm:py-12">
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: ADMIN_EASE }}
+            className="w-full max-w-[400px]"
+          >
+            {/* Form Heading */}
+            <div className="mb-8">
+              <div className="flex items-center gap-2 text-xs text-slate-500 mb-2.5">
+                <span>Administrator Access</span>
+                {dedicatedAdmin && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono text-slate-600">admin.tiqsey.com</span>
+                  </>
                 )}
-              </AnimatePresence>
+              </div>
+              <h2
+                className="text-2xl sm:text-[28px] leading-tight font-bold tracking-tight text-slate-950"
+                style={{ textWrap: 'balance' }}
+              >
+                {needsSetup ? 'Set up administrator access' : 'Sign in to your workspace'}
+              </h2>
+              <p className="mt-2 text-sm text-slate-500 leading-relaxed">
+                {needsSetup
+                  ? 'Create your administrator password once to lock and activate the portal.'
+                  : 'Enter your authorized email and password to continue.'}
+              </p>
+            </div>
 
-              {/* Form */}
-              <form onSubmit={handleSubmit} className="space-y-5">
-                {/* Email Address */}
-                <div>
-                  <label className="block text-sm font-semibold text-[#102a43] mb-2">
-                    Email address
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9fb3c8]">
-                      <Mail className="w-[18px] h-[18px]" strokeWidth={1.8} />
-                    </div>
-                    <input
-                      type="text"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="Enter your admin email address"
-                      autoComplete="username"
-                      disabled={isLoading}
-                      required
-                      className="w-full pl-10 pr-4 py-3 bg-white border border-[#d9e2ec] hover:border-[#bcccdc] rounded-xl text-sm font-medium text-[#102a43] placeholder:text-[#9fb3c8] focus:outline-none focus:ring-2 focus:ring-[#1d64db]/20 focus:border-[#1d64db] transition-all disabled:opacity-60"
-                    />
-                  </div>
-                </div>
-
-                {/* Password */}
-                <div>
-                  <label className="block text-sm font-semibold text-[#102a43] mb-2">
-                    {needsSetup ? 'Create Administrator Password' : 'Password'}
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9fb3c8]">
-                      <Lock className="w-[18px] h-[18px]" strokeWidth={1.8} />
-                    </div>
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder={needsSetup ? 'Minimum 8 characters' : 'Enter your password'}
-                      autoComplete={needsSetup ? 'new-password' : 'current-password'}
-                      disabled={isLoading}
-                      required
-                      className="w-full pl-10 pr-10 py-3 bg-white border border-[#d9e2ec] hover:border-[#bcccdc] rounded-xl text-sm font-medium text-[#102a43] placeholder:text-[#9fb3c8] focus:outline-none focus:ring-2 focus:ring-[#1d64db]/20 focus:border-[#1d64db] transition-all disabled:opacity-60"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute inset-y-0 right-0 w-11 flex items-center justify-center text-[#9fb3c8] hover:text-[#486581] cursor-pointer transition-colors"
-                      tabIndex={-1}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    >
-                      {showPassword ? (
-                        <EyeOff className="w-[18px] h-[18px]" strokeWidth={1.8} />
-                      ) : (
-                        <Eye className="w-[18px] h-[18px]" strokeWidth={1.8} />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Confirm Password (first-run setup only) */}
+            {checkingStatus ? (
+              <div className="py-12 flex flex-col items-center justify-center gap-3 border border-slate-200 rounded-xl bg-slate-50/50">
+                <DiamondDotsSpinner size="md" tone="slate" label="Checking admin access" />
+                <p className="text-xs font-medium text-slate-500">
+                  Verifying portal security status...
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* First-Time Setup Guidance */}
                 {needsSetup && (
+                  <div className="mb-6 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 flex items-start gap-3">
+                    <ShieldCheck className="w-4.5 h-4.5 shrink-0 text-slate-900 mt-0.5" />
+                    <div className="leading-relaxed">
+                      <p className="font-semibold text-slate-900">First-time password setup</p>
+                      <p className="text-slate-600 mt-0.5">
+                        No server password is configured yet. Choose a strong password (minimum 8 characters) to secure the portal.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Logged in as non-admin notice */}
+                {isRegularUserLoggedIn && (
+                  <div className="mb-6 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-amber-700 mt-0.5" />
+                    <div className="leading-relaxed">
+                      Signed in as customer <span className="font-semibold">{user.email}</span>.{' '}
+                      <button
+                        type="button"
+                        onClick={logout}
+                        className="font-semibold underline text-amber-950 hover:opacity-80 cursor-pointer ml-1"
+                      >
+                        Sign out
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Inline Error Alert */}
+                <AnimatePresence>
+                  {error && (
+                    <motion.div
+                      role="alert"
+                      initial={{ opacity: 0, y: -6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.15 }}
+                      className="mb-6 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2.5"
+                    >
+                      <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+                      <div className="font-medium leading-relaxed">{error}</div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Login Form */}
+                <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+                  {/* Email Address */}
                   <div>
-                    <label className="block text-sm font-semibold text-[#102a43] mb-2">
-                      Confirm Password
+                    <label
+                      htmlFor="admin-email"
+                      className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    >
+                      Email address
                     </label>
                     <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9fb3c8]">
-                        <Lock className="w-[18px] h-[18px]" strokeWidth={1.8} />
+                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                        <Mail className="w-[17px] h-[17px]" strokeWidth={1.8} />
                       </div>
                       <input
-                        type={showPassword ? 'text' : 'password'}
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="Re-enter your new password"
-                        autoComplete="new-password"
+                        id="admin-email"
+                        type="text"
+                        inputMode="email"
+                        value={email}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          if (error) setError(null);
+                        }}
+                        placeholder="name@tiqsey.com"
+                        autoComplete="username"
                         disabled={isLoading}
                         required
-                        className="w-full pl-10 pr-4 py-3 bg-white border border-[#d9e2ec] hover:border-[#bcccdc] rounded-xl text-sm font-medium text-[#102a43] placeholder:text-[#9fb3c8] focus:outline-none focus:ring-2 focus:ring-[#1d64db]/20 focus:border-[#1d64db] transition-all disabled:opacity-60"
+                        aria-invalid={Boolean(error)}
+                        className="w-full min-h-[46px] pl-10 pr-4 py-2.5 bg-white border border-slate-300 hover:border-slate-400 rounded-xl text-sm font-medium text-slate-950 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900 transition-colors disabled:opacity-60 [&:-webkit-autofill]:shadow-[inset_0_0_0_1000px_#ffffff] [&:-webkit-autofill]:[-webkit-text-fill-color:#020617]"
                       />
                     </div>
                   </div>
-                )}
 
-                {/* Forgot password link */}
-                {!needsSetup && (
-                  <div className="flex justify-end pt-0.5">
+                  {/* Password */}
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <label
+                        htmlFor="admin-password"
+                        className="block text-[13px] font-semibold text-slate-800"
+                      >
+                        {needsSetup ? 'Create password' : 'Password'}
+                      </label>
+                      {!needsSetup && (
+                        <button
+                          type="button"
+                          onClick={() => setShowForgotModal(true)}
+                          className="text-xs font-semibold text-slate-600 hover:text-[#e3000f] transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          Forgot password?
+                        </button>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                        <Lock className="w-[17px] h-[17px]" strokeWidth={1.8} />
+                      </div>
+                      <input
+                        ref={passwordInputRef}
+                        id="admin-password"
+                        type={showPassword ? 'text' : 'password'}
+                        value={password}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          if (error) setError(null);
+                        }}
+                        onKeyUp={handlePasswordKeyEvent}
+                        onKeyDown={handlePasswordKeyEvent}
+                        placeholder={needsSetup ? 'Minimum 8 characters' : 'Enter your password'}
+                        autoComplete={needsSetup ? 'new-password' : 'current-password'}
+                        autoFocus={Boolean(email)}
+                        disabled={isLoading}
+                        required
+                        aria-invalid={Boolean(error)}
+                        className="w-full min-h-[46px] pl-10 pr-11 py-2.5 bg-white border border-slate-300 hover:border-slate-400 rounded-xl text-sm font-medium text-slate-950 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900 transition-colors disabled:opacity-60 [&:-webkit-autofill]:shadow-[inset_0_0_0_1000px_#ffffff] [&:-webkit-autofill]:[-webkit-text-fill-color:#020617]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="absolute inset-y-0 right-0 w-11 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer transition-colors focus-visible:outline-none focus-visible:text-slate-900"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-[17px] h-[17px]" strokeWidth={1.8} />
+                        ) : (
+                          <Eye className="w-[17px] h-[17px]" strokeWidth={1.8} />
+                        )}
+                      </button>
+                    </div>
+                    {capsLockOn && (
+                      <p className="mt-1.5 text-xs font-medium text-amber-700 flex items-center gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>Caps Lock is on</span>
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Confirm Password (first-run setup only) */}
+                  {needsSetup && (
+                    <div>
+                      <label
+                        htmlFor="admin-confirm-password"
+                        className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                      >
+                        Confirm password
+                      </label>
+                      <div className="relative">
+                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                          <Lock className="w-[17px] h-[17px]" strokeWidth={1.8} />
+                        </div>
+                        <input
+                          id="admin-confirm-password"
+                          type={showPassword ? 'text' : 'password'}
+                          value={confirmPassword}
+                          onChange={(e) => {
+                            setConfirmPassword(e.target.value);
+                            if (error) setError(null);
+                          }}
+                          placeholder="Re-enter your password"
+                          autoComplete="new-password"
+                          disabled={isLoading}
+                          required
+                          className="w-full min-h-[46px] pl-10 pr-4 py-2.5 bg-white border border-slate-300 hover:border-slate-400 rounded-xl text-sm font-medium text-slate-950 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900 transition-colors disabled:opacity-60"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Primary Submit CTA */}
+                  <div className="pt-1">
                     <button
-                      type="button"
-                      onClick={() => setShowForgotModal(true)}
-                      className="min-h-[36px] text-xs font-semibold text-[#1d64db] hover:text-[#154fa8] hover:underline cursor-pointer transition-colors"
+                      type="submit"
+                      disabled={isLoading}
+                      className="w-full min-h-[48px] py-3 px-6 bg-[#e3000f] hover:bg-[#c7000d] active:scale-[0.99] text-white font-semibold rounded-xl text-sm transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e3000f] focus-visible:ring-offset-2 disabled:opacity-65 disabled:cursor-not-allowed whitespace-nowrap"
                     >
-                      Forgot password?
+                      {isLoading ? (
+                        <>
+                          <DiamondDotsSpinner
+                            size="xs"
+                            tone="white"
+                            label={needsSetup ? 'Saving password' : 'Signing in'}
+                          />
+                          <span>{needsSetup ? 'Setting Up Admin...' : 'Signing In...'}</span>
+                        </>
+                      ) : needsSetup ? (
+                        <span>Set Password & Sign In</span>
+                      ) : (
+                        <span>Sign In</span>
+                      )}
                     </button>
                   </div>
-                )}
+                </form>
 
-                {/* Submit Button */}
-                <div className="pt-1">
-                  <button
-                    type="submit"
-                    disabled={isLoading}
-                    className="w-full min-h-[48px] py-3.5 px-6 bg-[#1d64db] hover:bg-[#1755be] active:bg-[#12449a] text-white font-semibold rounded-xl text-sm transition-all shadow-[0_4px_14px_rgba(29,100,219,0.3)] hover:shadow-[0_6px_20px_rgba(29,100,219,0.35)] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed"
-                  >
-                    {isLoading ? (
-                      <>
-                        <DiamondDotsSpinner size="xs" tone="white" label={needsSetup ? 'Saving password' : 'Signing in'} />
-                        {needsSetup ? 'Setting Up Admin...' : 'Signing In...'}
-                      </>
-                    ) : needsSetup ? (
-                      'Set Password & Sign In'
-                    ) : (
-                      'Sign In'
-                    )}
-                  </button>
+                {/* Subtle Security Footnote */}
+                <div className="mt-8 pt-6 border-t border-slate-100 flex items-center justify-between gap-3 text-xs text-slate-500">
+                  <span className="inline-flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span>Signed HttpOnly session</span>
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-400">TLS Encrypted</span>
                 </div>
-              </form>
-            </>
-          )}
+              </>
+            )}
+          </motion.div>
         </div>
 
-        {/* Back to Home Link */}
-        <div className="mt-6 text-center">
-          <a
-            href={getLiveSiteUrl()}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#486581] hover:text-[#0f243e] transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Return to Tiqsey Website
-          </a>
-        </div>
-      </motion.div>
+        {/* Mobile quiet footer */}
+        <footer className="lg:hidden px-6 py-4 text-center text-xs text-slate-400 border-t border-slate-100">
+          © {new Date().getFullYear()} Tiqsey · Protected Admin Portal
+        </footer>
+      </main>
 
       {/* Forgot Password Modal */}
       <AnimatePresence>
@@ -386,44 +575,53 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
+            transition={{ duration: 0.15 }}
             onClick={() => setShowForgotModal(false)}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-xs"
           >
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 8 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="admin-recovery-title"
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 6 }}
-              transition={{ duration: 0.2, ease: ADMIN_EASE }}
+              exit={{ opacity: 0, scale: 0.96, y: 6 }}
+              transition={{ duration: 0.18, ease: ADMIN_EASE }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-200 relative"
+              className="bg-white rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 shadow-xl border border-slate-200 relative"
             >
               <button
                 type="button"
                 onClick={() => setShowForgotModal(false)}
                 aria-label="Close modal"
-                className="absolute top-3 right-3 w-9 h-9 flex items-center justify-center text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="absolute top-4 right-4 w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4.5 h-4.5" />
               </button>
-              <h3 className="text-base font-bold text-slate-900 mb-2 pr-8">
+
+              <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-900 flex items-center justify-center mb-4">
+                <KeyRound className="w-5 h-5" strokeWidth={1.8} />
+              </div>
+
+              <h3
+                id="admin-recovery-title"
+                className="text-base font-bold text-slate-950 mb-2 pr-8"
+              >
                 Administrator Password Recovery
               </h3>
-              <p className="text-xs text-slate-600 leading-relaxed mb-4">
+
+              <p className="text-sm text-slate-600 leading-relaxed mb-5">
                 {setupSource === 'env'
-                  ? 'Your admin password is managed via the server ADMIN_PASSWORD environment secret. Update ADMIN_PASSWORD in Settings → Secrets to reset it.'
-                  : 'To reset or override your claimed administrator password, set the ADMIN_PASSWORD secret in Settings → Secrets and restart the server.'}
+                  ? 'Your administrator password is controlled by the server ADMIN_PASSWORD environment variable. Update it in your hosting dashboard and redeploy to reset access.'
+                  : 'To reset your administrator password, set or update the ADMIN_PASSWORD environment variable on your server and restart the application.'}
               </p>
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1 mb-4">
-                <p className="font-semibold text-slate-700">Authorized Admin Accounts</p>
-                <p className="font-mono text-[11px] text-slate-600">bigbakket@gmail.com · admin@tiqsey.com</p>
-              </div>
+
               <button
                 type="button"
                 onClick={() => setShowForgotModal(false)}
-                className="w-full min-h-[44px] py-2.5 px-4 bg-[#1d64db] text-white text-xs font-semibold rounded-xl hover:bg-[#1755be] transition-colors cursor-pointer"
+                className="w-full min-h-[44px] py-2.5 px-4 bg-slate-950 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
               >
-                Got It
+                Close
               </button>
             </motion.div>
           </motion.div>
