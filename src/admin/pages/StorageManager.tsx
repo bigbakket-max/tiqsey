@@ -315,12 +315,14 @@ export default function StorageManager() {
     [adminEmail, showToast]
   );
 
-  // Initial load + periodic automatic connection health check (every 60s)
+  // Initial load + gentle periodic refresh (every 2 min when tab is visible)
   useEffect(() => {
     loadLibrary(false);
     const interval = setInterval(() => {
-      loadLibrary(true);
-    }, 60000);
+      if (document.visibilityState === 'visible') {
+        loadLibrary(true);
+      }
+    }, 120000);
     return () => clearInterval(interval);
   }, [loadLibrary]);
 

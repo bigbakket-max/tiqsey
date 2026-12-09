@@ -721,7 +721,7 @@ export default function Bookings() {
     selectedBookingRef.current = selectedBooking;
   }, [selectedBooking]);
 
-  // Load bookings on mount and set up automatic real-time updates (efficient silent polling)
+  // Load bookings on mount and set up gentle background refresh (45s when tab is active)
   useEffect(() => {
     loadBookings(false);
 
@@ -729,7 +729,7 @@ export default function Bookings() {
       if (document.visibilityState === 'visible') {
         loadBookings(true);
       }
-    }, 8000); // Poll every 8s when tab is active for smooth performance
+    }, 45000);
 
     return () => clearInterval(interval);
   }, []);
