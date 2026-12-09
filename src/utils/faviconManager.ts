@@ -28,9 +28,9 @@ export const DEFAULT_FAVICON_CONFIG: FaviconConfig = {
   format: 'png',
   mimeType: 'image/png',
   fileName: 'tiqsey-brand-favicon.png',
-  fileSize: 43581,
+  fileSize: 178820,
   dimensions: { width: 512, height: 512 },
-  updatedAt: '2026-09-27T07:30:10.000Z',
+  updatedAt: '2026-12-09T08:55:00.000Z',
   updatedBy: 'system',
   isDefault: true,
 };
