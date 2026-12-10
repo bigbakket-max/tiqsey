@@ -3297,45 +3297,85 @@ export function removeAttractionLocally(id: string): void {
 }
 
 let inFlightAttractionsSync: Promise<boolean> | null = null;
+let lastAttractionsSyncAt = 0;
 
 /**
- * Fetches latest persisted attractions from backend SQLite/Supabase (cache-busted)
- * and updates POPULAR_ATTRACTIONS + localStorage + reactive listeners immediately.
+ * Merges a remote attractions array (from Supabase Realtime, direct Supabase read,
+ * or cached backend API) into POPULAR_ATTRACTIONS and localStorage immediately.
  */
-export async function refreshAttractionsFromServer(): Promise<boolean> {
+export function applyRemoteAttractionsList(remoteList: Attraction[]): boolean {
+  if (typeof window === "undefined" || !Array.isArray(remoteList) || remoteList.length === 0) {
+    return false;
+  }
+  const merged = [...POPULAR_ATTRACTIONS];
+  remoteList.forEach((remoteAttr: Attraction) => {
+    if (!remoteAttr || typeof remoteAttr !== "object" || !remoteAttr.id) return;
+    const idx = merged.findIndex((m) => m.id === remoteAttr.id);
+    if (idx >= 0) {
+      merged[idx] = { ...merged[idx], ...remoteAttr };
+    } else {
+      merged.unshift(remoteAttr);
+    }
+  });
+  const clean = deduplicateAttractions(merged);
+  POPULAR_ATTRACTIONS.length = 0;
+  POPULAR_ATTRACTIONS.push(...clean);
+  lastAttractionsSyncAt = Date.now();
+  try {
+    localStorage.setItem("tiqsey_custom_attractions", JSON.stringify(clean));
+  } catch {
+    // Ignore quota errors
+  }
+  window.dispatchEvent(new Event("tiqsey_attractions_updated"));
+  return true;
+}
+
+/**
+ * Fetches latest persisted attractions from Supabase first (0 Hostinger API hits),
+ * falling back to the CDN-cached, ETag-enabled /api/inventory/attractions endpoint
+ * via safeFetch (with request deduplication and HTTP 429 circuit breaker).
+ */
+export async function refreshAttractionsFromServer(force = false): Promise<boolean> {
   if (typeof window === "undefined") return false;
+  if (!force && Date.now() - lastAttractionsSyncAt < 30_000) return true;
   if (inFlightAttractionsSync) return inFlightAttractionsSync;
 
   inFlightAttractionsSync = (async () => {
     try {
-      const { resolveApiUrl } = await import("../utils/appConfig");
-      const res = await fetch(resolveApiUrl(`/api/inventory/attractions?_t=${Date.now()}`), {
-        method: "GET",
-        cache: "no-store",
-      });
-      const contentType = res.headers.get("content-type") || "";
-      if (!res.ok || !contentType.includes("application/json")) return false;
-      const data = await res.json();
-      if (data && data.success && Array.isArray(data.attractions) && data.attractions.length > 0) {
-        const merged = [...POPULAR_ATTRACTIONS];
-        data.attractions.forEach((remoteAttr: Attraction) => {
-          const idx = merged.findIndex((m) => m.id === remoteAttr.id);
-          if (idx >= 0) {
-            merged[idx] = { ...merged[idx], ...remoteAttr };
-          } else {
-            merged.unshift(remoteAttr);
+      // Layer 1: Direct Supabase read (bypasses Hostinger origin completely)
+      try {
+        const { supabase, isSupabaseConfigured } = await import("../lib/supabase");
+        if (isSupabaseConfigured && supabase) {
+          const { data, error } = await supabase
+            .from("site_settings")
+            .select("value")
+            .eq("key", "admin_attractions_catalog")
+            .maybeSingle();
+
+          if (!error && data?.value) {
+            const parsed =
+              typeof data.value === "string" ? JSON.parse(data.value) : data.value;
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              return applyRemoteAttractionsList(parsed);
+            }
           }
-        });
-        const clean = deduplicateAttractions(merged);
-        POPULAR_ATTRACTIONS.length = 0;
-        POPULAR_ATTRACTIONS.push(...clean);
-        try {
-          localStorage.setItem("tiqsey_custom_attractions", JSON.stringify(clean));
-        } catch {
-          // Ignore quota errors
         }
-        window.dispatchEvent(new Event("tiqsey_attractions_updated"));
-        return true;
+      } catch {
+        // Fall through to cached backend API
+      }
+
+      // Layer 2: Cacheable backend API via safeFetch (ETag + hCDN + 429 circuit breaker)
+      const { fetchJsonSafely } = await import("../utils/safeFetch");
+      const res = await fetchJsonSafely<{
+        success?: boolean;
+        attractions?: Attraction[];
+      }>("/api/inventory/attractions", {
+        method: "GET",
+      });
+
+      if (res.rateLimited || !res.ok || !res.data?.success) return false;
+      if (Array.isArray(res.data.attractions) && res.data.attractions.length > 0) {
+        return applyRemoteAttractionsList(res.data.attractions);
       }
       return false;
     } catch {
@@ -3348,8 +3388,12 @@ export async function refreshAttractionsFromServer(): Promise<boolean> {
   return inFlightAttractionsSync;
 }
 
-// Fetch persisted attractions from backend database on initialization
+// On admin routes, hydrate attractions catalog once (storefront routes hydrate via startLiveSiteSync batch)
 if (typeof window !== "undefined") {
-  void refreshAttractionsFromServer();
+  void import("../utils/appConfig").then(({ isDedicatedAdminContext }) => {
+    if (isDedicatedAdminContext() || window.location.pathname.startsWith("/secure-panel")) {
+      void refreshAttractionsFromServer(false);
+    }
+  });
 }
 

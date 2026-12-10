@@ -833,8 +833,17 @@ export interface ApiIntegrationsMountOptions {
   onSupabaseConfigChanged?: () => void;
 }
 
+export interface ExchangeRatesSnapshot {
+  enabled: boolean;
+  base: string;
+  rates: Record<string, number> | null;
+  timestamp: string | null;
+  cached?: boolean;
+}
+
 export interface ApiIntegrationsRuntimeService {
   getPublicIntegrationsSnapshot: () => Record<string, PublicStorefrontIntegration>;
+  getExchangeRatesSnapshot: () => Promise<ExchangeRatesSnapshot>;
   getDecryptedRuntimeConfig: (slug: string) => {
     enabled: boolean;
     environment: IntegrationEnvironment;
@@ -2614,79 +2623,112 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
     }
   });
 
-  // Public runtime proxy: Live Currency Exchange Rates (never exposes API keys)
-  app.get('/api/site/exchange-rates', async (_req, res) => {
+  let inFlightExchangeRatesFetch: Promise<ExchangeRatesSnapshot> | null = null;
+
+  async function getExchangeRatesSnapshot(): Promise<ExchangeRatesSnapshot> {
     try {
       const cfg = getDecryptedRuntimeConfig('currency-exchange');
       if (!cfg || !cfg.enabled) {
-        return res.json({ success: true, enabled: false, rates: null });
+        return { enabled: false, base: 'EUR', rates: null, timestamp: null };
       }
       const nowMs = Date.now();
       if (exchangeRatesCache && nowMs - exchangeRatesCache.fetchedAt < 10 * 60 * 1000) {
-        return res.json({
-          success: true,
+        return {
           enabled: true,
           base: exchangeRatesCache.base,
           rates: exchangeRatesCache.rates,
           timestamp: exchangeRatesCache.timestamp,
           cached: true,
-        });
+        };
       }
 
-      const rawEndpoint = cfg.profile.endpointUrl || 'https://api.frankfurter.dev/v1/latest?base=EUR';
-      const check = await validateOutboundEndpoint(rawEndpoint);
-      if (!check.ok) {
-        return res.json({ success: true, enabled: true, rates: null, fallback: true });
+      if (inFlightExchangeRatesFetch) {
+        return inFlightExchangeRatesFetch;
       }
-      let targetUrl = check.url.toString();
-      if (targetUrl.includes('{apiKey}')) {
-        targetUrl = targetUrl.replace('{apiKey}', encodeURIComponent(cfg.profile.apiKey || ''));
-      } else if (targetUrl.includes('exchangerate-api.com') && cfg.profile.apiKey && !targetUrl.includes(cfg.profile.apiKey)) {
-        targetUrl = `${targetUrl.replace(/\/+$/, '')}/${encodeURIComponent(cfg.profile.apiKey)}/latest/EUR`;
-      }
-      const headers: Record<string, string> = { Accept: 'application/json' };
-      if (cfg.profile.apiKey && !targetUrl.includes(cfg.profile.apiKey)) {
-        headers['apikey'] = cfg.profile.apiKey;
-      }
-      const { response } = await fetchWithTimeout(targetUrl, { method: 'GET', headers }, 5000);
-      if (!response.ok) {
-        return res.json({ success: true, enabled: true, rates: null, fallback: true });
-      }
-      const json = await response.json();
-      const rawRates = json?.rates || json?.conversion_rates;
-      if (!rawRates || typeof rawRates !== 'object') {
-        return res.json({ success: true, enabled: true, rates: null, fallback: true });
-      }
-      const cleanRates: Record<string, number> = { EUR: 1 };
-      for (const [code, val] of Object.entries(rawRates)) {
-        const num = Number(val);
-        if (/^[A-Z]{3}$/.test(code) && Number.isFinite(num) && num > 0) {
-          cleanRates[code] = num;
+
+      inFlightExchangeRatesFetch = (async (): Promise<ExchangeRatesSnapshot> => {
+        try {
+          const rawEndpoint = cfg.profile.endpointUrl || 'https://api.frankfurter.dev/v1/latest?base=EUR';
+          const check = await validateOutboundEndpoint(rawEndpoint);
+          if (!('url' in check)) {
+            return { enabled: true, base: 'EUR', rates: null, timestamp: null };
+          }
+          let targetUrl = check.url.toString();
+          if (targetUrl.includes('{apiKey}')) {
+            targetUrl = targetUrl.replace('{apiKey}', encodeURIComponent(cfg.profile.apiKey || ''));
+          } else if (
+            targetUrl.includes('exchangerate-api.com') &&
+            cfg.profile.apiKey &&
+            !targetUrl.includes(cfg.profile.apiKey)
+          ) {
+            targetUrl = `${targetUrl.replace(/\/+$/, '')}/${encodeURIComponent(cfg.profile.apiKey)}/latest/EUR`;
+          }
+          const headers: Record<string, string> = { Accept: 'application/json' };
+          if (cfg.profile.apiKey && !targetUrl.includes(cfg.profile.apiKey)) {
+            headers['apikey'] = cfg.profile.apiKey;
+          }
+          const { response } = await fetchWithTimeout(targetUrl, { method: 'GET', headers }, 5000);
+          if (!response.ok) {
+            return { enabled: true, base: 'EUR', rates: null, timestamp: null };
+          }
+          const json = await response.json();
+          const rawRates = json?.rates || json?.conversion_rates;
+          if (!rawRates || typeof rawRates !== 'object') {
+            return { enabled: true, base: 'EUR', rates: null, timestamp: null };
+          }
+          const cleanRates: Record<string, number> = { EUR: 1 };
+          for (const [code, val] of Object.entries(rawRates)) {
+            const num = Number(val);
+            if (/^[A-Z]{3}$/.test(code) && Number.isFinite(num) && num > 0) {
+              cleanRates[code] = num;
+            }
+          }
+          const ts = new Date().toISOString();
+          exchangeRatesCache = {
+            fetchedAt: Date.now(),
+            provider: check.hostname,
+            base: 'EUR',
+            rates: cleanRates,
+            timestamp: ts,
+          };
+          return {
+            enabled: true,
+            base: 'EUR',
+            rates: cleanRates,
+            timestamp: ts,
+            cached: false,
+          };
+        } catch {
+          return { enabled: true, base: 'EUR', rates: null, timestamp: null };
+        } finally {
+          inFlightExchangeRatesFetch = null;
         }
-      }
-      const ts = new Date().toISOString();
-      exchangeRatesCache = {
-        fetchedAt: nowMs,
-        provider: check.hostname,
-        base: 'EUR',
-        rates: cleanRates,
-        timestamp: ts,
-      };
-      return res.json({
-        success: true,
-        enabled: true,
-        base: 'EUR',
-        rates: cleanRates,
-        timestamp: ts,
-        cached: false,
-      });
+      })();
+
+      return inFlightExchangeRatesFetch;
     } catch {
-      return res.json({ success: true, enabled: true, rates: null, fallback: true });
+      return { enabled: true, base: 'EUR', rates: null, timestamp: null };
     }
+  }
+
+  // Public runtime proxy: Live Currency Exchange Rates (never exposes API keys)
+  app.get('/api/site/exchange-rates', async (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=600');
+    res.setHeader('CDN-Cache-Control', 'public, max-age=600, stale-while-revalidate=600');
+    const snapshot = await getExchangeRatesSnapshot();
+    return res.json({
+      success: true,
+      enabled: snapshot.enabled,
+      base: snapshot.base,
+      rates: snapshot.rates,
+      timestamp: snapshot.timestamp,
+      cached: Boolean(snapshot.cached),
+    });
   });
 
   return {
     getPublicIntegrationsSnapshot,
+    getExchangeRatesSnapshot,
     getDecryptedRuntimeConfig,
   };
 }

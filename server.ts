@@ -1413,12 +1413,26 @@ async function startServer() {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
     }
 
-    // Prevent Cloudflare / Hostinger hCDN / browser caches from serving stale auth, admin, or live site config
+    // Prevent Cloudflare / Hostinger hCDN / browser caches from serving stale auth or admin mutations,
+    // while allowing short edge caching (s-maxage + stale-while-revalidate) on public read-only GETs
+    // so Hostinger hCDN absorbs burst storefront traffic without tripping HTTP 429 rate limits.
     const reqPath = req.path || '';
+    const isReadMethod = req.method === 'GET' || req.method === 'HEAD';
     if (reqPath.startsWith('/api/auth') || reqPath.startsWith('/api/admin')) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
       res.setHeader('CDN-Cache-Control', 'no-store');
       res.setHeader('Pragma', 'no-cache');
+    } else if (
+      isReadMethod &&
+      (reqPath === '/api/site/public-config' ||
+        reqPath === '/api/site/favicon' ||
+        reqPath === '/api/inventory/attractions')
+    ) {
+      res.setHeader('Cache-Control', 'public, max-age=15, s-maxage=30, stale-while-revalidate=120');
+      res.setHeader('CDN-Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    } else if (reqPath === '/api/site/exchange-rates' && isReadMethod) {
+      res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=600');
+      res.setHeader('CDN-Cache-Control', 'public, max-age=600, stale-while-revalidate=600');
     } else if (reqPath.startsWith('/api/site/') || reqPath.startsWith('/api/inventory/')) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.setHeader('CDN-Cache-Control', 'no-store');
@@ -2071,9 +2085,15 @@ async function startServer() {
     },
   });
 
-  // Public read-only sanitized site config (website_settings, theme_settings, navigation_menus, banners, public integrations)
-  app.get("/api/site/public-config", async (_req, res) => {
+  // Public read-only sanitized site config (website_settings, theme_settings, navigation_menus, banners, favicon, exchange_rates, public integrations)
+  app.get("/api/site/public-config", async (req, res) => {
     try {
+      const etag = `W/"tiqsey-site-v${liveSiteSyncVersion}-${lastLiveSiteUpdatedAt}"`;
+      res.setHeader('ETag', etag);
+      if (req.headers['if-none-match'] === etag) {
+        return res.status(304).end();
+      }
+
       const result: Record<string, any> = {};
       const localMap = new Map<string, string>();
       const missingKeys: string[] = [];
@@ -2088,6 +2108,15 @@ async function startServer() {
         } else {
           missingKeys.push(key);
         }
+      }
+
+      const faviconRow = db
+        .prepare("SELECT value FROM site_settings WHERE key = 'favicon'")
+        .get() as { value?: string } | undefined;
+      if (faviconRow?.value) {
+        localMap.set('favicon', faviconRow.value);
+      } else {
+        missingKeys.push('favicon');
       }
 
       if (missingKeys.length > 0) {
@@ -2110,9 +2139,19 @@ async function startServer() {
         }
       }
 
-      // Attach browser-safe public integration keys & statuses (strictly zero secrets)
+      const rawFavicon = localMap.get('favicon');
+      if (rawFavicon) {
+        try {
+          result.favicon = JSON.parse(rawFavicon);
+        } catch {
+          result.favicon = null;
+        }
+      }
+
+      // Attach browser-safe public integration keys & cached FX snapshot (strictly zero secrets)
       if (apiIntegrationsRuntime) {
         result.integrations_public = apiIntegrationsRuntime.getPublicIntegrationsSnapshot();
+        result.exchange_rates = await apiIntegrationsRuntime.getExchangeRatesSnapshot();
       }
 
       return res.json({
@@ -5584,10 +5623,16 @@ async function startServer() {
         }
       }).filter(Boolean);
 
-      res.json({ success: true, count: attractions.length, attractions });
+      const attrEtag = `W/"tiqsey-attr-${attractions.length}-v${liveSiteSyncVersion}"`;
+      res.setHeader('ETag', attrEtag);
+      if (req.headers['if-none-match'] === attrEtag) {
+        return res.status(304).end();
+      }
+
+      return res.json({ success: true, count: attractions.length, attractions });
     } catch (err: any) {
       console.error("[Database Error] Failed to fetch inventory attractions:", err);
-      res.status(500).json({ error: "Failed to fetch attractions", details: err.message });
+      return res.status(500).json({ error: "Failed to fetch attractions", details: err.message });
     }
   });
 
@@ -7727,6 +7772,12 @@ Do not include quotation marks or meta-commentary, output ONLY the complete Inst
       warmUpVite();
     }
   });
+
+  // Reverse-proxy tuned keep-alive timeouts (above Hostinger/Cloudflare 60s idle windows)
+  // Prevents intermittent 502/503 upstream socket resets on proxied traffic.
+  httpServer.keepAliveTimeout = 65_000;
+  httpServer.headersTimeout = 66_000;
+  httpServer.requestTimeout = 120_000;
 
   httpServer.on('error', (err) => {
     console.error('[Server] HTTP server failed to bind:', err);

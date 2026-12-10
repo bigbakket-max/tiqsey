@@ -57,8 +57,8 @@ export const MAX_FAVICON_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 export async function fetchActiveFavicon(): Promise<FaviconConfig> {
   try {
     const { fetchJsonSafely } = await import('./safeFetch');
-    const res = await fetchJsonSafely<FaviconConfig>(`/api/site/favicon?_t=${Date.now()}`, {
-      cache: 'no-store',
+    const res = await fetchJsonSafely<FaviconConfig>('/api/site/favicon', {
+      method: 'GET',
     });
     if (res.isJson && res.ok && res.data && res.data.url) {
       localStorage.setItem(FAVICON_STORAGE_KEY, JSON.stringify(res.data));
@@ -82,14 +82,16 @@ export async function fetchActiveFavicon(): Promise<FaviconConfig> {
 export function applyFaviconToDocument(config: FaviconConfig): void {
   if (typeof document === 'undefined') return;
 
-  const timestamp = Date.now();
-  // If config.url is relative, add cache buster query parameter to force browser tab refresh
-  const urlWithCache = config.url.startsWith('data:') 
-    ? config.url 
-    : `${config.url}${config.url.includes('?') ? '&' : '?'}v=${timestamp}`;
+  const versionToken = encodeURIComponent(config.updatedAt || 'v1');
+  // Use deterministic updatedAt version token so browsers cache unchanged icons instead of re-fetching
+  const urlWithCache = config.url.startsWith('data:')
+    ? config.url
+    : `${config.url}${config.url.includes('?') ? '&' : '?'}v=${versionToken}`;
 
-  const appleTouchUrl = config.appleTouchIconUrl 
-    ? (config.appleTouchIconUrl.startsWith('data:') ? config.appleTouchIconUrl : `${config.appleTouchIconUrl}${config.appleTouchIconUrl.includes('?') ? '&' : '?'}v=${timestamp}`)
+  const appleTouchUrl = config.appleTouchIconUrl
+    ? config.appleTouchIconUrl.startsWith('data:')
+      ? config.appleTouchIconUrl
+      : `${config.appleTouchIconUrl}${config.appleTouchIconUrl.includes('?') ? '&' : '?'}v=${versionToken}`
     : urlWithCache;
 
   // 1. Standard icon links

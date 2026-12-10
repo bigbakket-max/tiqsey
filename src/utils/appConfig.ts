@@ -146,3 +146,27 @@ export function resolveApiUrl(path: string): string {
   }
   return normalizedPath;
 }
+
+/**
+ * Persistent SSE streams (/api/site/events) are ideal in local/dev preview,
+ * but Hostinger shared/hCDN proxies drop long-lived streams and rate-limit
+ * reconnect loops with HTTP 429. On tiqsey.com / admin.tiqsey.com production
+ * domains we rely on Supabase Realtime + ETag-cached API fallback instead.
+ */
+export function shouldUseRealtimeSse(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = (window.location.hostname || '').toLowerCase();
+  if (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host.endsWith('.run.app') ||
+    host.endsWith('.local')
+  ) {
+    return true;
+  }
+  if (host === 'tiqsey.com' || host === 'www.tiqsey.com' || host.endsWith('.tiqsey.com')) {
+    return false;
+  }
+  return false;
+}
+

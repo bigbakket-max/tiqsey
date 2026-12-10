@@ -7,7 +7,14 @@ import {
   STATUS_TRANSLATION_MAP,
 } from '../translations';
 import { fetchJsonSafely } from '../utils/safeFetch';
-import { PUBLIC_INTEGRATIONS_UPDATED_EVENT } from '../utils/adminConfigClient';
+import {
+  EXCHANGE_RATES_STORAGE_KEY,
+  EXCHANGE_RATES_UPDATED_EVENT,
+  ExchangeRatesPayload,
+  PUBLIC_INTEGRATIONS_UPDATED_EVENT,
+} from '../utils/adminConfigClient';
+
+const EXCHANGE_RATES_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 export const LANGUAGES: Language[] = [
   { code: 'en', name: 'English', nativeName: 'English', flag: '🇬🇧', countryCode: 'gb', dir: 'ltr' },
@@ -193,61 +200,135 @@ export const SettingsProvider = ({ children }: { children: ReactNode }) => {
     return saved || 'light';
   });
 
-  // Live currency exchange rate synchronization via backend Currency Exchange API integration
-  const refreshLiveExchangeRates = useCallback(async () => {
-    try {
-      const res = await fetchJsonSafely<{
-        success?: boolean;
-        enabled?: boolean;
-        rates?: Record<string, number> | null;
-        timestamp?: string;
-      }>(`/api/site/exchange-rates?_t=${Date.now()}`, {
-        method: 'GET',
-        cache: 'no-store',
-      });
+  const applyExchangeRatesPayload = useCallback((payload: ExchangeRatesPayload | null | undefined) => {
+    if (!payload || !payload.enabled || !payload.rates || typeof payload.rates !== 'object') {
+      setLiveCurrencies(CURRENCIES);
+      setExchangeRatesTimestamp(EXCHANGE_RATES_TIMESTAMP);
+      return;
+    }
 
-      if (!res.ok || !res.data?.success) return;
-      if (!res.data.enabled || !res.data.rates || typeof res.data.rates !== 'object') {
-        setLiveCurrencies(CURRENCIES);
-        setExchangeRatesTimestamp(EXCHANGE_RATES_TIMESTAMP);
-        return;
+    const incomingRates = payload.rates;
+    const updatedList = CURRENCIES.map((c) => {
+      const liveRate = Number(incomingRates[c.code]);
+      if (Number.isFinite(liveRate) && liveRate > 0) {
+        return { ...c, rate: liveRate };
       }
+      return c;
+    });
+    setLiveCurrencies(updatedList);
+    setCurrency((prev) => updatedList.find((c) => c.code === prev.code) || prev);
+    setDetectedLocalCurrency((prev) => updatedList.find((c) => c.code === prev.code) || prev);
 
-      const incomingRates = res.data.rates;
-      const updatedList = CURRENCIES.map((c) => {
-        const liveRate = Number(incomingRates[c.code]);
-        if (Number.isFinite(liveRate) && liveRate > 0) {
-          return { ...c, rate: liveRate };
-        }
-        return c;
-      });
-      setLiveCurrencies(updatedList);
-      setCurrency((prev) => updatedList.find((c) => c.code === prev.code) || prev);
-      setDetectedLocalCurrency((prev) => updatedList.find((c) => c.code === prev.code) || prev);
-
-      if (res.data.timestamp) {
-        const parsed = new Date(res.data.timestamp);
-        if (!Number.isNaN(parsed.getTime())) {
-          setExchangeRatesTimestamp(
-            `Updated ${parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · Live API Rates`
-          );
-        }
+    if (payload.timestamp) {
+      const parsed = new Date(payload.timestamp);
+      if (!Number.isNaN(parsed.getTime())) {
+        setExchangeRatesTimestamp(
+          `Updated ${parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · Live API Rates`
+        );
       }
-    } catch {
-      // Keep default fallback rates silently when offline
     }
   }, []);
 
+  const readCachedExchangeRates = useCallback((): { payload: ExchangeRatesPayload; isFresh: boolean } | null => {
+    try {
+      const raw = localStorage.getItem(EXCHANGE_RATES_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as ExchangeRatesPayload;
+      if (!parsed || typeof parsed !== 'object') return null;
+      const cachedAt = Number(parsed.cachedAt || 0);
+      const isFresh = cachedAt > 0 && Date.now() - cachedAt < EXCHANGE_RATES_CACHE_TTL_MS;
+      return { payload: parsed, isFresh };
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // Live currency exchange rate synchronization via CDN-cached endpoint (no cache-buster)
+  const refreshLiveExchangeRates = useCallback(
+    async (force = false) => {
+      if (!force) {
+        const cached = readCachedExchangeRates();
+        if (cached?.isFresh) {
+          applyExchangeRatesPayload(cached.payload);
+          return;
+        }
+      }
+
+      try {
+        const res = await fetchJsonSafely<{
+          success?: boolean;
+          enabled?: boolean;
+          base?: string;
+          rates?: Record<string, number> | null;
+          timestamp?: string;
+          source?: string;
+        }>('/api/site/exchange-rates', {
+          method: 'GET',
+        });
+
+        if (res.rateLimited || !res.ok || !res.data?.success) return;
+
+        const payload: ExchangeRatesPayload = {
+          enabled: Boolean(res.data.enabled),
+          base: res.data.base || 'EUR',
+          rates: res.data.rates || null,
+          timestamp: res.data.timestamp || new Date().toISOString(),
+          source: res.data.source,
+          cachedAt: Date.now(),
+        };
+
+        try {
+          localStorage.setItem(EXCHANGE_RATES_STORAGE_KEY, JSON.stringify(payload));
+        } catch {
+          // Ignore storage quota errors
+        }
+
+        applyExchangeRatesPayload(payload);
+      } catch {
+        // Keep default fallback rates silently when offline
+      }
+    },
+    [applyExchangeRatesPayload, readCachedExchangeRates]
+  );
+
   useEffect(() => {
-    void refreshLiveExchangeRates();
-    const handleIntegrationSync = () => {
-      void refreshLiveExchangeRates();
+    const cached = readCachedExchangeRates();
+    if (cached) {
+      applyExchangeRatesPayload(cached.payload);
+    }
+
+    let receivedFromConsolidatedSync = false;
+    const handleConsolidatedRates = (evt: Event) => {
+      receivedFromConsolidatedSync = true;
+      const detail = (evt as CustomEvent<ExchangeRatesPayload>).detail;
+      if (detail) {
+        applyExchangeRatesPayload(detail);
+      }
     };
+
+    const handleIntegrationSync = () => {
+      void refreshLiveExchangeRates(true);
+    };
+
+    window.addEventListener(EXCHANGE_RATES_UPDATED_EVENT, handleConsolidatedRates);
     window.addEventListener(PUBLIC_INTEGRATIONS_UPDATED_EVENT, handleIntegrationSync);
+
+    // Defer fallback fetch briefly so consolidated /api/site/public-config can hydrate rates in 1 request
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    if (!cached?.isFresh) {
+      timer = setTimeout(() => {
+        if (!receivedFromConsolidatedSync) {
+          void refreshLiveExchangeRates(false);
+        }
+      }, 1500);
+    }
+
     return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener(EXCHANGE_RATES_UPDATED_EVENT, handleConsolidatedRates);
       window.removeEventListener(PUBLIC_INTEGRATIONS_UPDATED_EVENT, handleIntegrationSync);
     };
-  }, [refreshLiveExchangeRates]);
+  }, [applyExchangeRatesPayload, readCachedExchangeRates, refreshLiveExchangeRates]);
 
   // Browser language detection & prompt initialization
   useEffect(() => {

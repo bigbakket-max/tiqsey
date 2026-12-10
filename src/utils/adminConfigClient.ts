@@ -259,6 +259,34 @@ export const ANNOUNCEMENT_BAR_STORAGE_KEY = `${LOCAL_CONFIG_PREFIX}announcement_
 export const ANNOUNCEMENT_BAR_UPDATED_EVENT = 'tiqsey_announcement_bar_updated';
 export const PUBLIC_INTEGRATIONS_STORAGE_KEY = `${LOCAL_CONFIG_PREFIX}integrations_public`;
 export const PUBLIC_INTEGRATIONS_UPDATED_EVENT = 'tiqsey_public_integrations_updated';
+export const EXCHANGE_RATES_STORAGE_KEY = 'tiqsey_live_exchange_rates_v1';
+export const EXCHANGE_RATES_UPDATED_EVENT = 'tiqsey_exchange_rates_updated';
+
+export interface ExchangeRatesPayload {
+  enabled: boolean;
+  base?: string;
+  rates: Record<string, number> | null;
+  timestamp: string;
+  source?: string;
+  cachedAt?: number;
+}
+
+// Strict allowlist of public site_settings keys safe for direct browser Supabase reads & Realtime.
+// NEVER include private vault or admin-only keys (e.g. admin_api_integrations_vault).
+const PUBLIC_SUPABASE_SETTINGS_KEYS = [
+  'admin_website_settings',
+  'admin_theme_settings',
+  'admin_navigation_menus',
+  'admin_promotional_banners',
+  'admin_large_hero_banner',
+  'admin_announcement_bar',
+  'admin_blog_posts',
+  'admin_integrations_public',
+  'favicon',
+  'admin_attractions_catalog',
+] as const;
+
+const PUBLIC_SUPABASE_SETTINGS_KEY_SET = new Set<string>(PUBLIC_SUPABASE_SETTINGS_KEYS);
 
 export interface PublicStorefrontIntegration {
   slug: string;
@@ -560,6 +588,21 @@ export function applyPublicConfigSection(section: string, value: any): void {
     } catch {
       // Ignore storage errors
     }
+  } else if (section === 'exchange_rates' && typeof value === 'object' && !Array.isArray(value)) {
+    try {
+      const payload: ExchangeRatesPayload = {
+        ...value,
+        cachedAt: Date.now(),
+      };
+      localStorage.setItem(EXCHANGE_RATES_STORAGE_KEY, JSON.stringify(payload));
+      window.dispatchEvent(new CustomEvent(EXCHANGE_RATES_UPDATED_EVENT, { detail: payload }));
+    } catch {
+      // Ignore storage errors
+    }
+  } else if (section === 'favicon' && typeof value === 'object' && typeof value.url === 'string') {
+    void import('./faviconManager').then(({ applyFaviconToDocument }) => {
+      applyFaviconToDocument(value);
+    });
   }
 
   window.dispatchEvent(
@@ -661,17 +704,114 @@ export async function saveAdminConfig<T>(
   return { ok: true, source: 'local', updatedAt: fallbackUpdatedAt };
 }
 
-let inFlightPublicSync: Promise<void> | null = null;
+export interface PublicSyncResult {
+  ok: boolean;
+  hydratedFavicon: boolean;
+  hydratedExchangeRates: boolean;
+  hydratedAttractions: boolean;
+}
+
+let inFlightSupabaseSync: Promise<PublicSyncResult> | null = null;
+let lastSupabaseSyncAt = 0;
+
+/**
+ * Reads all public site settings directly from Supabase in a single lightweight query,
+ * completely bypassing Hostinger's origin server and eliminating cross-origin rate limits.
+ */
+export async function syncPublicSiteConfigFromSupabase(force = false): Promise<PublicSyncResult> {
+  if (typeof window === 'undefined') {
+    return { ok: false, hydratedFavicon: false, hydratedExchangeRates: false, hydratedAttractions: false };
+  }
+  const now = Date.now();
+  if (!force && now - lastSupabaseSyncAt < 10_000) {
+    return { ok: true, hydratedFavicon: true, hydratedExchangeRates: false, hydratedAttractions: true };
+  }
+  if (inFlightSupabaseSync) return inFlightSupabaseSync;
+
+  inFlightSupabaseSync = (async (): Promise<PublicSyncResult> => {
+    try {
+      const { supabase, isSupabaseConfigured } = await import('../lib/supabase');
+      if (!isSupabaseConfigured || !supabase) {
+        return { ok: false, hydratedFavicon: false, hydratedExchangeRates: false, hydratedAttractions: false };
+      }
+
+      const { data, error } = await supabase
+        .from('site_settings')
+        .select('key, value')
+        .in('key', [...PUBLIC_SUPABASE_SETTINGS_KEYS]);
+
+      if (error || !Array.isArray(data) || data.length === 0) {
+        return { ok: false, hydratedFavicon: false, hydratedExchangeRates: false, hydratedAttractions: false };
+      }
+
+      lastSupabaseSyncAt = Date.now();
+      let hydratedFavicon = false;
+      let hydratedAttractions = false;
+      const appliedConfig: Record<string, any> = {};
+
+      for (const row of data) {
+        const key = typeof row?.key === 'string' ? row.key : '';
+        if (!key || !PUBLIC_SUPABASE_SETTINGS_KEY_SET.has(key)) continue;
+
+        let parsed: any = row?.value;
+        if (typeof parsed === 'string') {
+          try {
+            parsed = JSON.parse(parsed);
+          } catch {
+            continue;
+          }
+        }
+        if (parsed === null || parsed === undefined) continue;
+
+        if (key === 'favicon' && typeof parsed === 'object' && typeof parsed.url === 'string') {
+          applyPublicConfigSection('favicon', parsed);
+          appliedConfig.favicon = parsed;
+          hydratedFavicon = true;
+        } else if (key === 'admin_attractions_catalog' && Array.isArray(parsed) && parsed.length > 0) {
+          const { applyRemoteAttractionsList } = await import('../data/mockData');
+          hydratedAttractions = applyRemoteAttractionsList(parsed);
+        } else if (key.startsWith('admin_')) {
+          const section = key.slice('admin_'.length);
+          if (section === 'promotional_banners' && (!Array.isArray(parsed) || parsed.length === 0)) continue;
+          if (section === 'blog_posts' && (!Array.isArray(parsed) || parsed.length === 0)) continue;
+          applyPublicConfigSection(section, parsed);
+          appliedConfig[section] = parsed;
+        }
+      }
+
+      window.dispatchEvent(new CustomEvent(PUBLIC_SITE_CONFIG_EVENT, { detail: appliedConfig }));
+      return {
+        ok: true,
+        hydratedFavicon,
+        hydratedExchangeRates: false,
+        hydratedAttractions,
+      };
+    } catch {
+      return { ok: false, hydratedFavicon: false, hydratedExchangeRates: false, hydratedAttractions: false };
+    } finally {
+      inFlightSupabaseSync = null;
+    }
+  })();
+
+  return inFlightSupabaseSync;
+}
+
+let inFlightPublicSync: Promise<PublicSyncResult> | null = null;
 let lastPublicSyncAt = 0;
 
-export async function syncPublicSiteConfigFromServer(force = false): Promise<void> {
-  if (typeof window === 'undefined') return;
+export async function syncPublicSiteConfigFromServer(force = false): Promise<PublicSyncResult> {
+  if (typeof window === 'undefined') {
+    return { ok: false, hydratedFavicon: false, hydratedExchangeRates: false, hydratedAttractions: false };
+  }
   const now = Date.now();
-  if (!force && now - lastPublicSyncAt < 1500) return;
+  if (!force && now - lastPublicSyncAt < 15_000) {
+    return { ok: true, hydratedFavicon: true, hydratedExchangeRates: true, hydratedAttractions: false };
+  }
   if (inFlightPublicSync) return inFlightPublicSync;
 
-  inFlightPublicSync = (async () => {
+  inFlightPublicSync = (async (): Promise<PublicSyncResult> => {
     try {
+      // Clean cacheable URL (no ?_t= cache-buster) so Hostinger hCDN/Cloudflare and ETag 304 work properly.
       const res = await fetchJsonSafely<{
         success?: boolean;
         version?: number;
@@ -685,15 +825,21 @@ export async function syncPublicSiteConfigFromServer(force = false): Promise<voi
           announcement_bar?: AnnouncementBarConfig | null;
           blog_posts?: any[] | null;
           integrations_public?: Record<string, PublicStorefrontIntegration> | null;
+          favicon?: any | null;
+          exchange_rates?: ExchangeRatesPayload | null;
         };
-      }>(`/api/site/public-config?_t=${Date.now()}`, {
+      }>('/api/site/public-config', {
         method: 'GET',
-        cache: 'no-store',
       });
 
-      if (!res.ok || !res.data?.success || !res.data.config) return;
+      if (res.rateLimited || !res.ok || !res.data?.success || !res.data.config) {
+        return { ok: false, hydratedFavicon: false, hydratedExchangeRates: false, hydratedAttractions: false };
+      }
+
       lastPublicSyncAt = Date.now();
       const cfg = res.data.config;
+      let hydratedFavicon = false;
+      let hydratedExchangeRates = false;
 
       if (cfg.website_settings) applyPublicConfigSection('website_settings', cfg.website_settings);
       if (cfg.theme_settings) applyPublicConfigSection('theme_settings', cfg.theme_settings);
@@ -713,10 +859,24 @@ export async function syncPublicSiteConfigFromServer(force = false): Promise<voi
       if (cfg.integrations_public && typeof cfg.integrations_public === 'object') {
         applyPublicConfigSection('integrations_public', cfg.integrations_public);
       }
+      if (cfg.favicon && typeof cfg.favicon === 'object' && typeof cfg.favicon.url === 'string') {
+        applyPublicConfigSection('favicon', cfg.favicon);
+        hydratedFavicon = true;
+      }
+      if (cfg.exchange_rates && typeof cfg.exchange_rates === 'object') {
+        applyPublicConfigSection('exchange_rates', cfg.exchange_rates);
+        hydratedExchangeRates = true;
+      }
 
       window.dispatchEvent(new CustomEvent(PUBLIC_SITE_CONFIG_EVENT, { detail: cfg }));
+      return {
+        ok: true,
+        hydratedFavicon,
+        hydratedExchangeRates,
+        hydratedAttractions: false,
+      };
     } catch {
-      // Graceful silent fallback when offline
+      return { ok: false, hydratedFavicon: false, hydratedExchangeRates: false, hydratedAttractions: false };
     } finally {
       inFlightPublicSync = null;
     }
@@ -726,18 +886,23 @@ export async function syncPublicSiteConfigFromServer(force = false): Promise<voi
 }
 
 /**
- * Establishes real-time synchronization between the Admin Panel / Backend and the live storefront:
- * 1. Immediate fresh fetch of public config + favicon (cache-busted)
- * 2. Server-Sent Events (SSE) stream from /api/site/events for sub-second push across subdomains
- * 3. Supabase Realtime postgres_changes subscription on site_settings for multi-instance durability
- * 4. Same-origin BroadcastChannel + tab-focus/visibility re-sync as instant local & resume fallback
+ * Establishes Hostinger-safe real-time synchronization between the Admin Panel and the live storefront:
+ * 1. Startup hydration reads public site_settings directly from Supabase first (0 Hostinger hits),
+ *    falling back to the consolidated, CDN-cached /api/site/public-config endpoint only when needed.
+ * 2. Supabase Realtime postgres_changes subscription pushes instant updates from Admin saves across domains.
+ * 3. Same-origin BroadcastChannel gives 0ms local cross-tab sync.
+ * 4. SSE (/api/site/events) is enabled ONLY on local/dev/preview hosts — disabled on Hostinger production
+ *    domains to prevent persistent connection drops and HTTP 429 rate-limit storms.
+ * 5. Tab-focus/visibility fallback uses a 60-second cooldown and skips Hostinger polling while Realtime is active.
  */
 export function startLiveSiteSync(): () => void {
   if (typeof window === 'undefined') return () => {};
 
   let disposed = false;
   let lastSeenVersion = 0;
-  let lastFocusSyncAt = 0;
+  let lastFocusSyncAt = Date.now();
+  let sseRetryCount = 0;
+  let isSupabaseRealtimeSubscribed = false;
   let eventSource: EventSource | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let broadcastChannel: BroadcastChannel | null = null;
@@ -756,13 +921,19 @@ export function startLiveSiteSync(): () => void {
   };
 
   const triggerAttractionsSync = (payload?: any) => {
-    void import('../data/mockData').then(({ refreshAttractionsFromServer, removeAttractionLocally }) => {
-      if (disposed) return;
-      if (payload && typeof payload === 'object' && typeof payload.deletedId === 'string') {
-        removeAttractionLocally(payload.deletedId);
+    void import('../data/mockData').then(
+      ({ refreshAttractionsFromServer, removeAttractionLocally, applyRemoteAttractionsList }) => {
+        if (disposed) return;
+        if (Array.isArray(payload) && payload.length > 0) {
+          applyRemoteAttractionsList(payload);
+          return;
+        }
+        if (payload && typeof payload === 'object' && typeof payload.deletedId === 'string') {
+          removeAttractionLocally(payload.deletedId);
+        }
+        void refreshAttractionsFromServer(true);
       }
-      void refreshAttractionsFromServer();
-    });
+    );
   };
 
   const handleLiveMessage = (msg: LiveSiteSyncMessage) => {
@@ -774,7 +945,9 @@ export function startLiveSiteSync(): () => void {
       if (msg.payload !== undefined && msg.payload !== null) {
         applyPublicConfigSection(msg.section, msg.payload);
       } else {
-        void syncPublicSiteConfigFromServer(true);
+        void syncPublicSiteConfigFromSupabase(true).then((sb) => {
+          if (!sb.ok && !disposed) void syncPublicSiteConfigFromServer(true);
+        });
       }
     } else if (msg.type === 'attractions') {
       triggerAttractionsSync(msg.payload);
@@ -783,9 +956,33 @@ export function startLiveSiteSync(): () => void {
     }
   };
 
-  // Initial fresh sync on mount
-  void syncPublicSiteConfigFromServer(true);
-  triggerFaviconSync();
+  // Initial startup sync: Supabase direct first (0 Hostinger API hits), fallback to consolidated /api/site/public-config
+  void (async () => {
+    const sbResult = await syncPublicSiteConfigFromSupabase(false);
+    if (disposed) return;
+
+    if (!sbResult.ok) {
+      const srvResult = await syncPublicSiteConfigFromServer(false);
+      if (disposed) return;
+      if (!srvResult.hydratedFavicon) {
+        triggerFaviconSync();
+      }
+      if (!srvResult.hydratedAttractions) {
+        void import('../data/mockData').then(({ refreshAttractionsFromServer }) => {
+          if (!disposed) void refreshAttractionsFromServer(false);
+        });
+      }
+    } else {
+      if (!sbResult.hydratedFavicon) {
+        triggerFaviconSync();
+      }
+      if (!sbResult.hydratedAttractions) {
+        void import('../data/mockData').then(({ refreshAttractionsFromServer }) => {
+          if (!disposed) void refreshAttractionsFromServer(false);
+        });
+      }
+    }
+  })();
 
   // Layer 1: Same-origin BroadcastChannel (0ms cross-tab sync in dual/local preview)
   if (typeof BroadcastChannel !== 'undefined') {
@@ -799,25 +996,26 @@ export function startLiveSiteSync(): () => void {
     }
   }
 
-  // Layer 2: Server-Sent Events (SSE) push stream across tiqsey.com <-> admin.tiqsey.com
+  // Layer 2: Server-Sent Events (SSE) — strictly gated to local/dev/preview hosts only.
+  // Never opened on Hostinger production domains (tiqsey.com / admin.tiqsey.com) where proxy drops cause 429 storms.
   const connectSse = () => {
     if (disposed || typeof EventSource === 'undefined') return;
-    void import('./appConfig').then(({ resolveApiUrl }) => {
-      if (disposed) return;
+    void import('./appConfig').then(({ resolveApiUrl, shouldUseRealtimeSse }) => {
+      if (disposed || !shouldUseRealtimeSse()) return;
+      if (sseRetryCount >= 4) return;
       try {
         const sseUrl = resolveApiUrl('/api/site/events');
         const es = new EventSource(sseUrl);
         eventSource = es;
 
         es.addEventListener('connected', (evt: MessageEvent) => {
+          sseRetryCount = 0;
           try {
             const info = JSON.parse(evt.data);
             const serverVersion = Number(info?.version || 0);
             if (lastSeenVersion > 0 && serverVersion > lastSeenVersion) {
-              // Missed updates while reconnecting — pull full fresh state
               void syncPublicSiteConfigFromServer(true);
               triggerAttractionsSync();
-              triggerFaviconSync();
             }
             if (serverVersion > lastSeenVersion) {
               lastSeenVersion = serverVersion;
@@ -838,7 +1036,6 @@ export function startLiveSiteSync(): () => void {
 
         es.onerror = () => {
           if (disposed) return;
-          // Close and reconnect cleanly with gentle backoff to avoid Hostinger rate limits
           try {
             es.close();
           } catch {
@@ -847,12 +1044,15 @@ export function startLiveSiteSync(): () => void {
           if (eventSource === es) {
             eventSource = null;
           }
+          sseRetryCount += 1;
+          if (sseRetryCount >= 4) return;
+          const backoffMs = Math.min(60_000, 10_000 * Math.pow(2, sseRetryCount - 1));
           if (reconnectTimer) clearTimeout(reconnectTimer);
           reconnectTimer = setTimeout(() => {
             if (!disposed && document.visibilityState !== 'hidden') {
               connectSse();
             }
-          }, 8000);
+          }, backoffMs);
         };
       } catch {
         // Fallback layers still active
@@ -862,7 +1062,7 @@ export function startLiveSiteSync(): () => void {
 
   connectSse();
 
-  // Layer 3: Supabase Realtime postgres_changes subscription on site_settings
+  // Layer 3: Supabase Realtime postgres_changes subscription on site_settings (primary cross-domain live transport)
   void import('../lib/supabase').then(({ supabase, isSupabaseConfigured }) => {
     if (disposed || !isSupabaseConfigured || !supabase) return;
     try {
@@ -876,53 +1076,70 @@ export function startLiveSiteSync(): () => void {
             if (disposed) return;
             const row = payload?.new;
             const key = typeof row?.key === 'string' ? row.key : '';
-            const rawVal = typeof row?.value === 'string' ? row.value : '';
-            if (!key || !rawVal) return;
+            const rawVal = row?.value;
+            if (!key || !PUBLIC_SUPABASE_SETTINGS_KEY_SET.has(key) || !rawVal) return;
+
+            let parsed: any = rawVal;
+            if (typeof rawVal === 'string') {
+              try {
+                parsed = JSON.parse(rawVal);
+              } catch {
+                parsed = null;
+              }
+            }
 
             if (key === 'favicon') {
-              try {
-                triggerFaviconSync(JSON.parse(rawVal));
-              } catch {
+              if (parsed && typeof parsed === 'object' && typeof parsed.url === 'string') {
+                triggerFaviconSync(parsed);
+              } else {
                 triggerFaviconSync();
               }
             } else if (key === 'admin_attractions_catalog') {
-              triggerAttractionsSync();
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                triggerAttractionsSync(parsed);
+              } else {
+                triggerAttractionsSync();
+              }
             } else if (key.startsWith('admin_')) {
               const section = key.slice('admin_'.length);
-              try {
-                applyPublicConfigSection(section, JSON.parse(rawVal));
-              } catch {
-                void syncPublicSiteConfigFromServer(true);
+              if (parsed !== null && parsed !== undefined) {
+                applyPublicConfigSection(section, parsed);
+              } else {
+                void syncPublicSiteConfigFromSupabase(true);
               }
             }
           }
         )
-        .subscribe();
+        .subscribe((status: string) => {
+          isSupabaseRealtimeSubscribed = status === 'SUBSCRIBED';
+        });
     } catch {
       // Realtime optional when publication is disabled on project
     }
   });
 
-  // Layer 4: Instant re-sync when switching back to the live website tab
+  // Layer 4: Gentle tab-resume re-sync (60s cooldown, skipped when Supabase Realtime is actively connected)
   const handleResumeSync = () => {
     if (disposed || document.visibilityState === 'hidden') return;
+    if (isSupabaseRealtimeSubscribed) return;
+
     const now = Date.now();
-    if (now - lastFocusSyncAt < 3000) return;
+    if (now - lastFocusSyncAt < 60_000) return;
     lastFocusSyncAt = now;
-    void syncPublicSiteConfigFromServer(true);
-    triggerAttractionsSync();
-    if (!eventSource) {
-      connectSse();
-    }
+
+    void syncPublicSiteConfigFromSupabase(false).then((sb) => {
+      if (!sb.ok && !disposed) {
+        void syncPublicSiteConfigFromServer(false);
+      }
+    });
   };
 
   document.addEventListener('visibilitychange', handleResumeSync);
-  window.addEventListener('focus', handleResumeSync);
 
   return () => {
     disposed = true;
+    isSupabaseRealtimeSubscribed = false;
     document.removeEventListener('visibilitychange', handleResumeSync);
-    window.removeEventListener('focus', handleResumeSync);
     if (reconnectTimer) clearTimeout(reconnectTimer);
     if (eventSource) {
       try {
@@ -1093,10 +1310,8 @@ export async function fetchAdminLiveBookings(adminEmail?: string): Promise<LiveB
 export async function fetchAdminLiveAttractions(): Promise<
   Array<{ id: string; name: string; city: string; category: string; price: number }>
 > {
-  const res = await fetchJsonSafely<any>(`/api/inventory/attractions?_t=${Date.now()}`, {
+  const res = await fetchJsonSafely<any>('/api/inventory/attractions', {
     method: 'GET',
-    credentials: 'include',
-    cache: 'no-store',
   });
   let list: any[] = [];
   if (res.ok && res.data) {
