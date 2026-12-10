@@ -2041,6 +2041,29 @@ async function startServer() {
       if (typeof payload.linkUrl === 'string' && payload.linkUrl.trim() && !isSafeExternalOrRelativeUrl(payload.linkUrl)) {
         return res.status(400).json({ error: "Announcement bar link must be a relative path (e.g. /hot-deals) or valid http/https URL." });
       }
+      if (payload.customColors && typeof payload.customColors === 'object') {
+        const hexFields = [
+          'solidColor',
+          'gradientFrom',
+          'gradientVia',
+          'gradientTo',
+          'textColor',
+          'timerBgColor',
+          'timerTextColor',
+        ] as const;
+        for (const field of hexFields) {
+          const val = payload.customColors[field];
+          if (val !== undefined && (typeof val !== 'string' || !/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(val.trim()))) {
+            return res.status(400).json({ error: `Invalid hex color for ${field}. Use #RRGGBB format.` });
+          }
+        }
+        if (payload.customColors.gradientAngle !== undefined) {
+          const angle = Number(payload.customColors.gradientAngle);
+          if (!Number.isFinite(angle) || angle < 0 || angle > 360) {
+            return res.status(400).json({ error: "Gradient angle must be a number between 0 and 360." });
+          }
+        }
+      }
     }
 
     const serialized = JSON.stringify(payload);

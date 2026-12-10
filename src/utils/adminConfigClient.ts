@@ -20,7 +20,23 @@ export type AnnouncementBarThemePreset =
   | 'ocean-escape'
   | 'emerald-deal'
   | 'midnight-luxe'
-  | 'royal-sunset';
+  | 'royal-sunset'
+  | 'custom';
+
+export type AnnouncementBarCustomStyleType = 'solid' | 'gradient';
+
+export interface AnnouncementBarCustomColors {
+  mode: AnnouncementBarCustomStyleType;
+  solidColor: string;
+  gradientFrom: string;
+  gradientVia: string;
+  useMiddleStop: boolean;
+  gradientTo: string;
+  gradientAngle: number;
+  textColor: string;
+  timerBgColor: string;
+  timerTextColor: string;
+}
 
 export interface AnnouncementBarConfig {
   enabled: boolean;
@@ -36,6 +52,7 @@ export interface AnnouncementBarConfig {
   showSeconds: boolean;
   autoHideOnExpiry: boolean;
   themePreset: AnnouncementBarThemePreset;
+  customColors?: AnnouncementBarCustomColors;
   showDiagonalAccents: boolean;
   dismissible: boolean;
   stickyDesktop: boolean;
@@ -247,6 +264,58 @@ export function buildDefaultAnnouncementEndIso(): string {
   return new Date(Date.now() + offsetMs).toISOString();
 }
 
+export function normalizeHexColor(raw: string | undefined | null, fallback: string): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toLowerCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+    const [, r, g, b] = trimmed;
+    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+  }
+  return fallback;
+}
+
+export const DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS: AnnouncementBarCustomColors = {
+  mode: 'gradient',
+  solidColor: '#e3000f',
+  gradientFrom: '#b8000c',
+  gradientVia: '#e3000f',
+  useMiddleStop: true,
+  gradientTo: '#0f172a',
+  gradientAngle: 90,
+  textColor: '#ffffff',
+  timerBgColor: '#071124',
+  timerTextColor: '#ffffff',
+};
+
+export function sanitizeAnnouncementCustomColors(
+  raw?: Partial<AnnouncementBarCustomColors> | null
+): AnnouncementBarCustomColors {
+  const mode: AnnouncementBarCustomStyleType = raw?.mode === 'solid' ? 'solid' : 'gradient';
+  const rawAngle = Number(raw?.gradientAngle);
+  const gradientAngle = Number.isFinite(rawAngle)
+    ? Math.max(0, Math.min(360, Math.round(rawAngle)))
+    : DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS.gradientAngle;
+  return {
+    mode,
+    solidColor: normalizeHexColor(raw?.solidColor, DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS.solidColor),
+    gradientFrom: normalizeHexColor(raw?.gradientFrom, DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS.gradientFrom),
+    gradientVia: normalizeHexColor(raw?.gradientVia, DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS.gradientVia),
+    useMiddleStop:
+      typeof raw?.useMiddleStop === 'boolean'
+        ? raw.useMiddleStop
+        : DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS.useMiddleStop,
+    gradientTo: normalizeHexColor(raw?.gradientTo, DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS.gradientTo),
+    gradientAngle,
+    textColor: normalizeHexColor(raw?.textColor, DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS.textColor),
+    timerBgColor: normalizeHexColor(raw?.timerBgColor, DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS.timerBgColor),
+    timerTextColor: normalizeHexColor(
+      raw?.timerTextColor,
+      DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS.timerTextColor
+    ),
+  };
+}
+
 export const DEFAULT_ANNOUNCEMENT_BAR_CONFIG: AnnouncementBarConfig = {
   enabled: true,
   badgeText: 'FESTIVE SALE',
@@ -261,6 +330,7 @@ export const DEFAULT_ANNOUNCEMENT_BAR_CONFIG: AnnouncementBarConfig = {
   showSeconds: false,
   autoHideOnExpiry: false,
   themePreset: 'tiqsey-brand',
+  customColors: DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS,
   showDiagonalAccents: true,
   dismissible: false,
   stickyDesktop: false,
@@ -276,6 +346,7 @@ export function readLocalAnnouncementBarConfig(): AnnouncementBarConfig {
         return {
           ...DEFAULT_ANNOUNCEMENT_BAR_CONFIG,
           ...parsed,
+          customColors: sanitizeAnnouncementCustomColors(parsed.customColors),
         };
       }
     }

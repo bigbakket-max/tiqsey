@@ -12,6 +12,8 @@ import {
   Loader2,
   AlertCircle,
   ExternalLink,
+  ArrowLeftRight,
+  Sliders,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
@@ -19,15 +21,20 @@ import {
   ANNOUNCEMENT_BAR_STORAGE_KEY,
   ANNOUNCEMENT_BAR_UPDATED_EVENT,
   DEFAULT_ANNOUNCEMENT_BAR_CONFIG,
+  DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS,
   buildDefaultAnnouncementEndIso,
   loadAdminConfig,
+  normalizeHexColor,
+  sanitizeAnnouncementCustomColors,
   saveAdminConfig,
   type AnnouncementBarConfig,
+  type AnnouncementBarCustomColors,
 } from '../../utils/adminConfigClient';
 import { isSafeNavigationUrl } from '../../utils/safeFetch';
 import { getLiveSiteUrl } from '../../utils/appConfig';
 import PromotionalAnnouncementBar, {
   ANNOUNCEMENT_BAR_PRESET_LIST,
+  buildAnnouncementCustomBackground,
 } from '../../components/PromotionalAnnouncementBar';
 
 function isoToLocalDateTimeInput(iso: string): string {
@@ -45,6 +52,71 @@ function localDateTimeInputToIso(value: string): string {
   if (Number.isNaN(d.getTime())) return '';
   return d.toISOString();
 }
+
+const GRADIENT_DIRECTION_PRESETS: Array<{ label: string; angle: number }> = [
+  { label: '→ 90°', angle: 90 },
+  { label: '↘ 135°', angle: 135 },
+  { label: '↓ 180°', angle: 180 },
+  { label: '↗ 45°', angle: 45 },
+  { label: '← 270°', angle: 270 },
+];
+
+interface HexColorFieldProps {
+  label: string;
+  value: string;
+  fallback: string;
+  onChange: (hex: string) => void;
+}
+
+const HexColorField: React.FC<HexColorFieldProps> = ({ label, value, fallback, onChange }) => {
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  const safeColor = normalizeHexColor(value, fallback);
+
+  return (
+    <div>
+      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+        {label}
+      </label>
+      <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 focus-within:ring-2 focus-within:ring-[#e3000f]/20 focus-within:border-[#e3000f]">
+        <input
+          type="color"
+          value={safeColor}
+          onChange={(e) => {
+            const next = e.target.value.toLowerCase();
+            setDraft(next);
+            onChange(next);
+          }}
+          aria-label={label}
+          className="h-6 w-7 shrink-0 cursor-pointer rounded border border-slate-200 dark:border-slate-700 bg-transparent p-0"
+        />
+        <input
+          type="text"
+          value={draft}
+          maxLength={7}
+          spellCheck={false}
+          onChange={(e) => {
+            const raw = e.target.value;
+            setDraft(raw);
+            if (/^#[0-9a-fA-F]{6}$/.test(raw.trim())) {
+              onChange(raw.trim().toLowerCase());
+            }
+          }}
+          onBlur={() => {
+            const normalized = normalizeHexColor(draft, safeColor);
+            setDraft(normalized);
+            onChange(normalized);
+          }}
+          className="w-full min-w-0 bg-transparent text-xs font-mono uppercase text-slate-800 dark:text-slate-100 focus:outline-none"
+        />
+      </div>
+    </div>
+  );
+};
 
 export default function AnnouncementBarManager() {
   const { user } = useAuth();
@@ -67,7 +139,11 @@ export default function AnnouncementBarManager() {
     )
       .then((res) => {
         if (!active) return;
-        setConfig({ ...DEFAULT_ANNOUNCEMENT_BAR_CONFIG, ...res.data });
+        setConfig({
+          ...DEFAULT_ANNOUNCEMENT_BAR_CONFIG,
+          ...res.data,
+          customColors: sanitizeAnnouncementCustomColors(res.data?.customColors),
+        });
         setLastUpdated(res.updatedAt);
       })
       .finally(() => {
@@ -77,6 +153,8 @@ export default function AnnouncementBarManager() {
       active = false;
     };
   }, [user?.email]);
+
+  const activeCustomColors = sanitizeAnnouncementCustomColors(config.customColors);
 
   const updateField = <K extends keyof AnnouncementBarConfig>(
     key: K,
@@ -91,6 +169,18 @@ export default function AnnouncementBarManager() {
       }
     }
     setConfig((prev) => ({ ...prev, [key]: value }));
+    setHasUnsavedChanges(true);
+  };
+
+  const updateCustomColors = (patch: Partial<AnnouncementBarCustomColors>) => {
+    setConfig((prev) => ({
+      ...prev,
+      themePreset: 'custom',
+      customColors: {
+        ...sanitizeAnnouncementCustomColors(prev.customColors),
+        ...patch,
+      },
+    }));
     setHasUnsavedChanges(true);
   };
 
@@ -120,6 +210,7 @@ export default function AnnouncementBarManager() {
         suffixText: config.suffixText.trim(),
         ctaLabel: config.ctaLabel.trim(),
         linkUrl: trimmedUrl,
+        customColors: sanitizeAnnouncementCustomColors(config.customColors),
       };
       const result = await saveAdminConfig('announcement_bar', sanitized, user?.email);
       if (!result.ok) {
@@ -596,44 +687,258 @@ export default function AnnouncementBarManager() {
                   Visual Theme & Display Behavior
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Uses your website font (Plus Jakarta Sans) and Tiqsey brand colors by default.
+                  Choose a theme preset or design your own solid color or custom gradient.
                 </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {ANNOUNCEMENT_BAR_PRESET_LIST.map((preset) => {
-                const selected = config.themePreset === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => updateField('themePreset', preset.id)}
-                    className={`text-left p-2.5 rounded-xl border transition-all ${
-                      selected
-                        ? 'border-[#e3000f] ring-2 ring-[#e3000f]/15 bg-red-50/40 dark:bg-red-950/20'
-                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                    }`}
-                  >
-                    <div
-                      className={`h-6 w-full rounded-md ${preset.swatchClass} flex items-center justify-end px-2`}
-                    >
-                      {selected && (
-                        <span className="w-4 h-4 rounded-full bg-white text-slate-900 flex items-center justify-center shadow-xs">
-                          <Check className="w-3 h-3" />
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-2 text-xs font-bold text-slate-900 dark:text-white truncate">
-                      {preset.name}
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                      {preset.description}
-                    </p>
-                  </button>
-                );
-              })}
+            {/* Preset vs Custom Color & Gradient Switcher */}
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  if (config.themePreset === 'custom') {
+                    updateField('themePreset', 'tiqsey-brand');
+                  }
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                  config.themePreset !== 'custom'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Palette className="w-3.5 h-3.5" />
+                <span>Theme Presets</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => updateField('themePreset', 'custom')}
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                  config.themePreset === 'custom'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Sliders className="w-3.5 h-3.5" />
+                <span>Custom Color & Gradient</span>
+              </button>
             </div>
+
+            {config.themePreset !== 'custom' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {ANNOUNCEMENT_BAR_PRESET_LIST.map((preset) => {
+                  const selected = config.themePreset === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => updateField('themePreset', preset.id)}
+                      className={`text-left p-2.5 rounded-xl border transition-all ${
+                        selected
+                          ? 'border-[#e3000f] ring-2 ring-[#e3000f]/15 bg-red-50/40 dark:bg-red-950/20'
+                          : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                      }`}
+                    >
+                      <div
+                        className={`h-6 w-full rounded-md ${preset.swatchClass} flex items-center justify-end px-2`}
+                      >
+                        {selected && (
+                          <span className="w-4 h-4 rounded-full bg-white text-slate-900 flex items-center justify-center shadow-xs">
+                            <Check className="w-3 h-3" />
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-2 text-xs font-bold text-slate-900 dark:text-white truncate">
+                        {preset.name}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                        {preset.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="space-y-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4">
+                {/* Live Custom Swatch Strip */}
+                <div
+                  style={{
+                    background: buildAnnouncementCustomBackground(activeCustomColors),
+                    color: activeCustomColors.textColor,
+                  }}
+                  className="h-10 w-full rounded-lg border border-black/10 flex items-center justify-between px-3.5 text-xs font-bold tracking-tight font-sans shadow-xs"
+                >
+                  <span className="truncate">
+                    {config.badgeText || 'FESTIVE SALE'} {config.highlightText || '40% off'}
+                  </span>
+                  <span
+                    style={{
+                      backgroundColor: activeCustomColors.timerBgColor,
+                      color: activeCustomColors.timerTextColor,
+                    }}
+                    className="px-2 py-0.5 rounded text-[11px] font-bold tabular-nums shrink-0"
+                  >
+                    06d : 16h : 31m
+                  </span>
+                </div>
+
+                {/* Solid vs Gradient Fill Mode */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => updateCustomColors({ mode: 'solid' })}
+                      className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                        activeCustomColors.mode === 'solid'
+                          ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      Solid Color
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateCustomColors({ mode: 'gradient' })}
+                      className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                        activeCustomColors.mode === 'gradient'
+                          ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      Gradient
+                    </button>
+                  </div>
+
+                  {activeCustomColors.mode === 'gradient' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateCustomColors({
+                          gradientFrom: activeCustomColors.gradientTo,
+                          gradientTo: activeCustomColors.gradientFrom,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                    >
+                      <ArrowLeftRight className="w-3 h-3" />
+                      <span>Swap</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Background Color Pickers */}
+                {activeCustomColors.mode === 'solid' ? (
+                  <HexColorField
+                    label="Background Color"
+                    value={activeCustomColors.solidColor}
+                    fallback={DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS.solidColor}
+                    onChange={(solidColor) => updateCustomColors({ solidColor })}
+                  />
+                ) : (
+                  <div className="space-y-3">
+                    <div
+                      className={`grid gap-2.5 ${
+                        activeCustomColors.useMiddleStop
+                          ? 'grid-cols-1 sm:grid-cols-3'
+                          : 'grid-cols-1 sm:grid-cols-2'
+                      }`}
+                    >
+                      <HexColorField
+                        label="Start Color"
+                        value={activeCustomColors.gradientFrom}
+                        fallback={DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS.gradientFrom}
+                        onChange={(gradientFrom) => updateCustomColors({ gradientFrom })}
+                      />
+                      {activeCustomColors.useMiddleStop && (
+                        <HexColorField
+                          label="Middle Color"
+                          value={activeCustomColors.gradientVia}
+                          fallback={DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS.gradientVia}
+                          onChange={(gradientVia) => updateCustomColors({ gradientVia })}
+                        />
+                      )}
+                      <HexColorField
+                        label="End Color"
+                        value={activeCustomColors.gradientTo}
+                        fallback={DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS.gradientTo}
+                        onChange={(gradientTo) => updateCustomColors({ gradientTo })}
+                      />
+                    </div>
+
+                    <label className="flex items-center justify-between gap-3 cursor-pointer">
+                      <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                        Use 3-color gradient (add middle stop)
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={activeCustomColors.useMiddleStop}
+                        onChange={(e) => updateCustomColors({ useMiddleStop: e.target.checked })}
+                        className="h-4 w-4 rounded border-slate-300 text-[#e3000f] focus:ring-[#e3000f]"
+                      />
+                    </label>
+
+                    {/* Gradient Angle Controls */}
+                    <div className="space-y-2 pt-1">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                        <span>Gradient Direction</span>
+                        <span className="font-mono tabular-nums text-slate-900 dark:text-white">
+                          {activeCustomColors.gradientAngle}°
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={360}
+                        step={5}
+                        value={activeCustomColors.gradientAngle}
+                        onChange={(e) =>
+                          updateCustomColors({ gradientAngle: Number(e.target.value) })
+                        }
+                        className="w-full accent-[#e3000f] cursor-pointer"
+                      />
+                      <div className="flex flex-wrap gap-1.5">
+                        {GRADIENT_DIRECTION_PRESETS.map((dir) => (
+                          <button
+                            key={dir.angle}
+                            type="button"
+                            onClick={() => updateCustomColors({ gradientAngle: dir.angle })}
+                            className={`px-2 py-1 rounded-md text-[11px] font-semibold tabular-nums transition-colors ${
+                              activeCustomColors.gradientAngle === dir.angle
+                                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950'
+                                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            {dir.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Text & Countdown Badge Colors */}
+                <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <HexColorField
+                    label="Text Color"
+                    value={activeCustomColors.textColor}
+                    fallback={DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS.textColor}
+                    onChange={(textColor) => updateCustomColors({ textColor })}
+                  />
+                  <HexColorField
+                    label="Timer Background"
+                    value={activeCustomColors.timerBgColor}
+                    fallback={DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS.timerBgColor}
+                    onChange={(timerBgColor) => updateCustomColors({ timerBgColor })}
+                  />
+                  <HexColorField
+                    label="Timer Text"
+                    value={activeCustomColors.timerTextColor}
+                    fallback={DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS.timerTextColor}
+                    onChange={(timerTextColor) => updateCustomColors({ timerTextColor })}
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
               <label className="flex items-center justify-between gap-3 cursor-pointer">

@@ -5,13 +5,17 @@ import {
   ANNOUNCEMENT_BAR_UPDATED_EVENT,
   PUBLIC_SITE_CONFIG_EVENT,
   readLocalAnnouncementBarConfig,
+  sanitizeAnnouncementCustomColors,
   type AnnouncementBarConfig,
+  type AnnouncementBarCustomColors,
   type AnnouncementBarThemePreset,
 } from '../utils/adminConfigClient';
 import { isSafeNavigationUrl } from '../utils/safeFetch';
 
+export type BuiltInAnnouncementPresetId = Exclude<AnnouncementBarThemePreset, 'custom'>;
+
 export interface AnnouncementPresetStyle {
-  id: AnnouncementBarThemePreset;
+  id: BuiltInAnnouncementPresetId;
   name: string;
   description: string;
   barClass: string;
@@ -23,7 +27,20 @@ export interface AnnouncementPresetStyle {
   swatchClass: string;
 }
 
-export const ANNOUNCEMENT_BAR_PRESETS: Record<AnnouncementBarThemePreset, AnnouncementPresetStyle> = {
+export function buildAnnouncementCustomBackground(
+  raw?: Partial<AnnouncementBarCustomColors> | null
+): string {
+  const c = sanitizeAnnouncementCustomColors(raw);
+  if (c.mode === 'solid') {
+    return c.solidColor;
+  }
+  if (c.useMiddleStop) {
+    return `linear-gradient(${c.gradientAngle}deg, ${c.gradientFrom} 0%, ${c.gradientVia} 50%, ${c.gradientTo} 100%)`;
+  }
+  return `linear-gradient(${c.gradientAngle}deg, ${c.gradientFrom} 0%, ${c.gradientTo} 100%)`;
+}
+
+export const ANNOUNCEMENT_BAR_PRESETS: Record<BuiltInAnnouncementPresetId, AnnouncementPresetStyle> = {
   'tiqsey-brand': {
     id: 'tiqsey-brand',
     name: 'Tiqsey Brand Red',
@@ -229,8 +246,13 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
     if (config.showCountdown && config.autoHideOnExpiry && countdown.expired) return null;
   }
 
+  const isCustomTheme = config.themePreset === 'custom';
+  const customColors = isCustomTheme ? sanitizeAnnouncementCustomColors(config.customColors) : null;
+  const customBackground = customColors ? buildAnnouncementCustomBackground(customColors) : undefined;
   const preset =
-    ANNOUNCEMENT_BAR_PRESETS[config.themePreset] || ANNOUNCEMENT_BAR_PRESETS['tiqsey-brand'];
+    !isCustomTheme && config.themePreset in ANNOUNCEMENT_BAR_PRESETS
+      ? ANNOUNCEMENT_BAR_PRESETS[config.themePreset as BuiltInAnnouncementPresetId]
+      : ANNOUNCEMENT_BAR_PRESETS['tiqsey-brand'];
 
   const safeHref =
     config.linkUrl && config.linkUrl.trim() && isSafeNavigationUrl(config.linkUrl)
@@ -287,9 +309,10 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
         )}
 
         <p
-          className={`font-sans text-center leading-snug tracking-tight ${preset.textClass} ${
-            forceCompact ? 'text-[12.5px]' : 'text-[13px] sm:text-[14.5px]'
-          }`}
+          style={customColors ? { color: customColors.textColor } : undefined}
+          className={`font-sans text-center leading-snug tracking-tight ${
+            isCustomTheme ? '' : preset.textClass
+          } ${forceCompact ? 'text-[12.5px]' : 'text-[13px] sm:text-[14.5px]'}`}
         >
           {config.badgeText && (
             <span className="font-extrabold uppercase tracking-[0.04em] mr-1.5">
@@ -309,7 +332,20 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
 
         {config.ctaLabel && (
           <span
-            className={`font-sans inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold tracking-tight whitespace-nowrap shrink-0 transition-colors ${preset.ctaClass}`}
+            style={
+              customColors
+                ? {
+                    backgroundColor: customColors.textColor,
+                    color:
+                      customColors.mode === 'solid'
+                        ? customColors.solidColor
+                        : customColors.gradientFrom,
+                  }
+                : undefined
+            }
+            className={`font-sans inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold tracking-tight whitespace-nowrap shrink-0 transition-colors ${
+              isCustomTheme ? 'shadow-xs hover:opacity-90' : preset.ctaClass
+            }`}
           >
             <span>{config.ctaLabel}</span>
             <ArrowRight className="w-3 h-3" />
@@ -327,9 +363,17 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
           } ${config.dismissible && !forceCompact ? 'md:right-12 lg:right-14' : ''} shrink-0`}
         >
           <div
-            className={`font-sans inline-flex items-baseline gap-1 px-3 sm:px-3.5 py-1 rounded-lg font-semibold tracking-tight tabular-nums shadow-xs ${preset.timerClass} ${
-              forceCompact ? 'text-xs' : 'text-[12px] sm:text-[13.5px]'
-            }`}
+            style={
+              customColors
+                ? {
+                    backgroundColor: customColors.timerBgColor,
+                    color: customColors.timerTextColor,
+                  }
+                : undefined
+            }
+            className={`font-sans inline-flex items-baseline gap-1 px-3 sm:px-3.5 py-1 rounded-lg font-semibold tracking-tight tabular-nums shadow-xs ${
+              isCustomTheme ? 'border border-white/20' : preset.timerClass
+            } ${forceCompact ? 'text-xs' : 'text-[12px] sm:text-[13.5px]'}`}
             aria-label={`Sale ends in ${countdown.days} days, ${countdown.hours} hours, ${countdown.minutes} minutes`}
           >
             {countdown.expired ? (
@@ -379,6 +423,7 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
           type="button"
           onClick={handleDismiss}
           aria-label="Dismiss promotional announcement"
+          style={customColors ? { color: customColors.textColor } : undefined}
           className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-white/85 hover:text-white hover:bg-black/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
         >
           <X className="w-3.5 h-3.5" />
@@ -387,13 +432,21 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
     </div>
   );
 
-  const wrapperClasses = `font-sans antialiased w-full overflow-hidden select-none ${preset.barClass} ${
-    !isPreview && config.stickyDesktop ? 'md:sticky md:top-0 z-[55]' : 'relative z-[55]'
-  } ${safeHref ? 'cursor-pointer' : ''}`;
+  const wrapperClasses = `font-sans antialiased w-full overflow-hidden select-none ${
+    isCustomTheme ? 'border-b border-black/10' : preset.barClass
+  } ${!isPreview && config.stickyDesktop ? 'md:sticky md:top-0 z-[55]' : 'relative z-[55]'} ${
+    safeHref ? 'cursor-pointer' : ''
+  }`;
+  const wrapperStyle = customBackground ? { background: customBackground } : undefined;
 
   if (safeHref) {
     return (
-      <div role="region" aria-label="Promotional announcement" className={wrapperClasses}>
+      <div
+        role="region"
+        aria-label="Promotional announcement"
+        className={wrapperClasses}
+        style={wrapperStyle}
+      >
         <a
           href={safeHref}
           target={config.openInNewTab ? '_blank' : undefined}
@@ -408,7 +461,12 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
   }
 
   return (
-    <div role="region" aria-label="Promotional announcement" className={wrapperClasses}>
+    <div
+      role="region"
+      aria-label="Promotional announcement"
+      className={wrapperClasses}
+      style={wrapperStyle}
+    >
       {contentInner}
     </div>
   );
