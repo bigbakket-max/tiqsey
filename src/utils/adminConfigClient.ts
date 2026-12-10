@@ -744,8 +744,10 @@ export async function saveAdminConfig<T>(
       body: JSON.stringify({ value, adminEmail }),
     });
 
-  const isTransientStatus = (status: number) =>
-    status === 429 || status === 502 || status === 503 || status === 504;
+  // Never retry HTTP 429: repeating a rate-limited request amplifies the burst.
+  // Retry only transient upstream/server errors after the direct Supabase fallback fails.
+  const isRetryableServerStatus = (status: number) =>
+    status === 502 || status === 503 || status === 504;
 
   let res = await sendSave();
 
@@ -793,10 +795,10 @@ export async function saveAdminConfig<T>(
     };
   }
 
-  // If Supabase direct write wasn't permitted (e.g. RLS requires service_role on backend)
-  // and Hostinger returned a transient 429/5xx, wait out the Hostinger edge burst window with 3 progressive retries.
+  // If the direct Supabase write was denied by RLS, do not bypass that security boundary.
+  // Never retry 429 responses. Only retry 502/503/504 with progressive backoff.
   const retryDelaysMs = [2500, 5000, 8000];
-  for (let i = 0; i < retryDelaysMs.length && isTransientStatus(res.status); i += 1) {
+  for (let i = 0; i < retryDelaysMs.length && isRetryableServerStatus(res.status); i += 1) {
     const waitMs =
       res.retryAfterMs && res.retryAfterMs >= 1500 && res.retryAfterMs <= 10_000
         ? res.retryAfterMs
@@ -836,7 +838,7 @@ export async function saveAdminConfig<T>(
       ok: false,
       source: 'local',
       error:
-        'Hostinger edge rate-limited this save after 3 automatic retries (HTTP 429). Wait 20 seconds or check Hostinger hCDN / Supabase site_settings write policy.',
+        'The save endpoint returned HTTP 429 (rate limited). No repeated save requests were sent. Wait briefly, then retry once; if it persists, inspect the response headers and rate-limit source.',
     };
   }
 
