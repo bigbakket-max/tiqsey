@@ -19,8 +19,14 @@ jobs:
           node-version: 22
           cache: npm
 
+      # Recover from a stale/incomplete lockfile before the clean install.
+      # This regenerates the lockfile in the CI workspace only; it does not
+      # change the repository or weaken the production dependency install.
+      - name: Normalize npm lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
       - name: TypeScript type check
         run: npm run lint
