@@ -465,13 +465,81 @@ function buildAdminHeaders(adminEmail?: string): Record<string, string> {
   return headers;
 }
 
+async function loadAdminConfigFromSupabaseDirect<T>(
+  section: AdminConfigSection
+): Promise<{ data: T; updatedAt: string | null } | null> {
+  try {
+    const { supabase, isSupabaseConfigured } = await import('../lib/supabase');
+    if (!isSupabaseConfigured || !supabase) return null;
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('value, updated_at')
+      .eq('key', `admin_${section}`)
+      .maybeSingle();
+
+    if (error || !data || data.value === null || data.value === undefined) return null;
+    const parsed =
+      typeof data.value === 'string' ? (JSON.parse(data.value) as T) : (data.value as T);
+    return {
+      data: parsed,
+      updatedAt: typeof data.updated_at === 'string' ? data.updated_at : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function saveAdminConfigToSupabaseDirect<T>(
+  section: AdminConfigSection,
+  value: T
+): Promise<{ ok: boolean; updatedAt?: string; error?: string }> {
+  try {
+    const { supabase, isSupabaseConfigured } = await import('../lib/supabase');
+    if (!isSupabaseConfigured || !supabase) {
+      return { ok: false, error: 'Supabase client is not configured.' };
+    }
+    const updatedAt = new Date().toISOString();
+    const { error } = await supabase
+      .from('site_settings')
+      .upsert(
+        {
+          key: `admin_${section}`,
+          value: JSON.stringify(value),
+          updated_at: updatedAt,
+        },
+        { onConflict: 'key' }
+      );
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+    return { ok: true, updatedAt };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Direct Supabase save failed.' };
+  }
+}
+
 export async function loadAdminConfig<T>(
   section: AdminConfigSection,
   adminEmail: string | undefined,
   fallback: T
 ): Promise<{ data: T; source: 'server' | 'local' | 'default'; updatedAt: string | null }> {
+  // Prefer direct Supabase read first on Hostinger/static hosts to avoid tripping edge 429 rate limits
+  const supabaseDirect = await loadAdminConfigFromSupabaseDirect<T>(section);
+  if (supabaseDirect) {
+    try {
+      localStorage.setItem(`${LOCAL_CONFIG_PREFIX}${section}`, JSON.stringify(supabaseDirect.data));
+    } catch {
+      // Ignore storage quota error
+    }
+    return {
+      data: supabaseDirect.data,
+      source: 'server',
+      updatedAt: supabaseDirect.updatedAt,
+    };
+  }
+
   const res = await fetchJsonSafely<{ success?: boolean; value?: T | null; updatedAt?: string | null }>(
-    `/api/admin/config/${encodeURIComponent(section)}?_t=${Date.now()}`,
+    `/api/admin/config/${encodeURIComponent(section)}`,
     {
       method: 'GET',
       headers: buildAdminHeaders(adminEmail),
@@ -635,19 +703,33 @@ export async function saveAdminConfig<T>(
   updatedAt?: string;
   syncedToSupabase?: boolean;
 }> {
-  const res = await fetchJsonSafely<{
-    success?: boolean;
-    error?: string;
-    updatedAt?: string;
-    syncedToSupabase?: boolean;
-    version?: number;
-  }>(`/api/admin/config/${encodeURIComponent(section)}`, {
-    method: 'PUT',
-    headers: buildAdminHeaders(adminEmail),
-    credentials: 'include',
-    cache: 'no-store',
-    body: JSON.stringify({ value, adminEmail }),
-  });
+  const sendPut = () =>
+    fetchJsonSafely<{
+      success?: boolean;
+      error?: string;
+      updatedAt?: string;
+      syncedToSupabase?: boolean;
+      version?: number;
+    }>(`/api/admin/config/${encodeURIComponent(section)}`, {
+      method: 'PUT',
+      headers: buildAdminHeaders(adminEmail),
+      credentials: 'include',
+      cache: 'no-store',
+      body: JSON.stringify({ value, adminEmail }),
+    });
+
+  let res = await sendPut();
+
+  // Retry once automatically on transient rate-limit / upstream gateway hiccup
+  if (
+    res.status === 429 ||
+    res.status === 502 ||
+    res.status === 503 ||
+    res.status === 504
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, 1400));
+    res = await sendPut();
+  }
 
   if (res.ok && res.data?.success) {
     const updatedAt = res.data.updatedAt || new Date().toISOString();
@@ -672,7 +754,7 @@ export async function saveAdminConfig<T>(
     };
   }
 
-  // Surface authentication, validation, or server errors explicitly — never silently fake success
+  // Surface authentication or validation errors explicitly — never bypass auth
   if (res.status === 401 || res.status === 403) {
     return {
       ok: false,
@@ -680,6 +762,48 @@ export async function saveAdminConfig<T>(
       error:
         res.data?.error ||
         'Your admin session has expired or is unauthorized. Please sign in again to publish changes.',
+    };
+  }
+
+  if (res.status === 400 || res.status === 422) {
+    return {
+      ok: false,
+      source: 'local',
+      error: res.data?.error || `Invalid settings payload (HTTP ${res.status}).`,
+    };
+  }
+
+  // When Hostinger edge rate-limits (429), times out (5xx/networkError), or static hosting returns 404,
+  // persist directly to Supabase site_settings so changes save cleanly and push live via Supabase Realtime.
+  const directSupabase = await saveAdminConfigToSupabaseDirect(section, value);
+  if (directSupabase.ok) {
+    const updatedAt = directSupabase.updatedAt || new Date().toISOString();
+    try {
+      localStorage.setItem(`${LOCAL_CONFIG_PREFIX}${section}`, JSON.stringify(value));
+    } catch {
+      // Ignore quota errors
+    }
+    applyPublicConfigSection(section, value);
+    broadcastLocalSiteUpdate({
+      type: 'config',
+      section,
+      updatedAt,
+      payload: value,
+    });
+    return {
+      ok: true,
+      source: 'server',
+      updatedAt,
+      syncedToSupabase: true,
+    };
+  }
+
+  if (res.status === 429) {
+    return {
+      ok: false,
+      source: 'local',
+      error:
+        'Hostinger temporarily rate-limited the save request (HTTP 429). Please wait 15–30 seconds and click Save & Publish again.',
     };
   }
 

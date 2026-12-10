@@ -55,6 +55,28 @@ export const MAX_FAVICON_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
  * Fetch current active favicon configuration from backend or fallback to cache/default
  */
 export async function fetchActiveFavicon(): Promise<FaviconConfig> {
+  // Try Supabase site_settings first (bypasses Hostinger origin completely)
+  try {
+    const { supabase, isSupabaseConfigured } = await import('../lib/supabase');
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('site_settings')
+        .select('value')
+        .eq('key', 'favicon')
+        .maybeSingle();
+
+      if (!error && data?.value) {
+        const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
+        if (parsed && typeof parsed === 'object' && typeof parsed.url === 'string') {
+          try {
+            localStorage.setItem(FAVICON_STORAGE_KEY, JSON.stringify(parsed));
+          } catch (_) {}
+          return parsed as FaviconConfig;
+        }
+      }
+    }
+  } catch (_) {}
+
   try {
     const { fetchJsonSafely } = await import('./safeFetch');
     const res = await fetchJsonSafely<FaviconConfig>('/api/site/favicon', {

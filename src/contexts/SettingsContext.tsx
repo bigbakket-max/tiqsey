@@ -313,9 +313,14 @@ export const SettingsProvider = ({ children }: { children: ReactNode }) => {
     window.addEventListener(EXCHANGE_RATES_UPDATED_EVENT, handleConsolidatedRates);
     window.addEventListener(PUBLIC_INTEGRATIONS_UPDATED_EVENT, handleIntegrationSync);
 
-    // Defer fallback fetch briefly so consolidated /api/site/public-config can hydrate rates in 1 request
+    // Defer fallback fetch briefly so consolidated /api/site/public-config can hydrate rates in 1 request.
+    // Skip storefront FX polling on Admin Panel routes to conserve Hostinger API budget.
     let timer: ReturnType<typeof setTimeout> | null = null;
-    if (!cached?.isFresh) {
+    const isAdminPath =
+      typeof window !== 'undefined' &&
+      (window.location.hostname.toLowerCase().startsWith('admin.') ||
+        window.location.pathname.startsWith('/secure-panel'));
+    if (!cached?.isFresh && !isAdminPath) {
       timer = setTimeout(() => {
         if (!receivedFromConsolidatedSync) {
           void refreshLiveExchangeRates(false);

@@ -196,7 +196,7 @@ export async function fetchJsonSafely<T = any>(
           ok: false,
           isJson: false,
           status: 429,
-          data: { error: 'Server is temporarily busy. Retrying automatically in a few seconds.' } as any,
+          data: { error: 'Server temporarily rate-limited this request (HTTP 429). Please wait a few seconds and try again.' } as any,
           rateLimited: true,
           retryAfterMs,
         };
