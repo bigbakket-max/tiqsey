@@ -47,7 +47,10 @@ import {
   BANNER_UPDATE_EVENT,
   BANNER_SYNC_ERROR_EVENT
 } from '../../utils/bannerStorage';
-import { syncPublicSiteConfigFromServer } from '../../utils/adminConfigClient';
+import {
+  syncPublicSiteConfigFromServer,
+  syncPublicSiteConfigFromSupabase,
+} from '../../utils/adminConfigClient';
 import BannerCard from '../../components/BannerCard';
 import LargeBannerManager from '../components/LargeBannerManager';
 import { AdminStatusBadge, ADMIN_EASE } from '../components/AdminMotion';
@@ -107,7 +110,9 @@ export default function PromotionalBanners() {
 
   useEffect(() => {
     loadData();
-    void syncPublicSiteConfigFromServer(true);
+    void syncPublicSiteConfigFromSupabase(false).then((sb) => {
+      if (!sb.ok) void syncPublicSiteConfigFromServer(false);
+    });
     const handleSyncError = (e: Event) => {
       const detail = (e as CustomEvent<{ error?: string }>).detail;
       notify('error', detail?.error || 'Failed to publish banner changes to the live server.');

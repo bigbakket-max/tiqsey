@@ -127,6 +127,7 @@ export default function AnnouncementBarManager() {
   const [config, setConfig] = useState<AnnouncementBarConfig>(DEFAULT_ANNOUNCEMENT_BAR_CONFIG);
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
+  const [saveStatusLabel, setSaveStatusLabel] = useState<string>('Publishing...');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
@@ -203,6 +204,7 @@ export default function AnnouncementBarManager() {
     }
 
     setSaving(true);
+    setSaveStatusLabel('Publishing...');
     try {
       const sanitized: AnnouncementBarConfig = {
         ...config,
@@ -214,7 +216,11 @@ export default function AnnouncementBarManager() {
         linkUrl: trimmedUrl,
         customColors: sanitizeAnnouncementCustomColors(config.customColors),
       };
-      const result = await saveAdminConfig('announcement_bar', sanitized, user?.email);
+      const result = await saveAdminConfig('announcement_bar', sanitized, user?.email, {
+        onRetryStatus: ({ attempt, maxAttempts }) => {
+          setSaveStatusLabel(`Retrying (${attempt}/${maxAttempts})...`);
+        },
+      });
       if (!result.ok) {
         adminToast.notify('error', result.error || 'Failed to save announcement bar.');
         return;
@@ -230,6 +236,7 @@ export default function AnnouncementBarManager() {
       );
     } finally {
       setSaving(false);
+      setSaveStatusLabel('Publishing...');
     }
   };
 
@@ -322,7 +329,7 @@ export default function AnnouncementBarManager() {
             ) : (
               <Save className="w-3.5 h-3.5" />
             )}
-            <span>{saving ? 'Publishing...' : 'Save & Publish'}</span>
+            <span>{saving ? saveStatusLabel : 'Save & Publish'}</span>
           </button>
         </div>
       </div>

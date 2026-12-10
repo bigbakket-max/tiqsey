@@ -46,7 +46,10 @@ import {
   LARGE_BANNER_UPDATE_EVENT,
   BANNER_SYNC_ERROR_EVENT
 } from '../../utils/bannerStorage';
-import { syncPublicSiteConfigFromServer } from '../../utils/adminConfigClient';
+import {
+  syncPublicSiteConfigFromServer,
+  syncPublicSiteConfigFromSupabase,
+} from '../../utils/adminConfigClient';
 import LargeFeaturedBanner from '../../components/LargeFeaturedBanner';
 import { POPULAR_ATTRACTIONS } from '../../data/mockData';
 
@@ -125,7 +128,9 @@ export default function LargeBannerManager() {
 
   useEffect(() => {
     loadData();
-    void syncPublicSiteConfigFromServer(true);
+    void syncPublicSiteConfigFromSupabase(false).then((sb) => {
+      if (!sb.ok) void syncPublicSiteConfigFromServer(false);
+    });
     const handleSyncError = (e: Event) => {
       const detail = (e as CustomEvent<{ section?: string; error?: string }>).detail;
       if (!detail?.section || detail.section === 'large_hero_banner') {

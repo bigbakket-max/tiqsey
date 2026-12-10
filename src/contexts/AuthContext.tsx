@@ -271,39 +271,51 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       storedUser && (storedUser.role === 'admin' || ADMIN_EMAILS.includes(storedUser.email.toLowerCase()))
     );
 
+    const isAdminContext =
+      typeof window !== 'undefined' &&
+      (window.location.hostname.toLowerCase().startsWith('admin.') ||
+        window.location.pathname.startsWith('/secure-panel'));
+
     if (storedUser && !storedIsAdmin) {
       // Standard customer session
       persistStoredSession(storedUser);
       setUser(storedUser);
       hydrateUserBookings(storedUser);
       setIsAuthReady(true);
+    } else if (!isAdminContext && !storedIsAdmin) {
+      // Anonymous public storefront visitor: avoid firing cross-origin uncached /api/auth/session
+      // requests from tiqsey.com to admin.tiqsey.com on every page view (prevents Hostinger 429s).
+      setIsAuthReady(true);
     } else {
-      // Always verify admin sessions (and empty sessions) against the server-signed HttpOnly session cookie
-      fetch(resolveApiUrl('/api/auth/session'), { credentials: 'include' })
-        .then(async (res) => {
-          const ct = res.headers.get('content-type') || '';
-          if (!res.ok || !ct.includes('application/json')) return { reachable: false, user: null };
-          const data = await res.json();
-          const verifiedUser = data?.authenticated && data?.user ? sanitizeSessionUser(data.user) : null;
-          return { reachable: true, user: verifiedUser };
+      // Admin context (or cached admin session): verify against server-signed HttpOnly session cookie via deduplicated safeFetch
+      void import('../utils/safeFetch').then(({ fetchJsonSafely }) => {
+        fetchJsonSafely<{ authenticated?: boolean; user?: any }>('/api/auth/session', {
+          method: 'GET',
+          credentials: 'include',
         })
-        .then(({ reachable, user: serverUser }) => {
-          if (!active) return;
-          if (serverUser) {
-            persistStoredSession(serverUser);
-            setUser(serverUser);
-            hydrateUserBookings(serverUser);
-          } else if (reachable && storedIsAdmin) {
-            // Backend confirmed no valid signed HttpOnly cookie exists; clear stale cached admin state
-            persistStoredSession(null);
-            setUser(null);
-            setBookings([]);
-          }
-          setIsAuthReady(true);
-        })
-        .catch(() => {
-          if (active) setIsAuthReady(true);
-        });
+          .then((res) => {
+            if (!active) return;
+            const reachable = res.isJson && res.status > 0 && res.status !== 429;
+            const serverUser =
+              res.ok && res.data?.authenticated && res.data?.user
+                ? sanitizeSessionUser(res.data.user)
+                : null;
+            if (serverUser) {
+              persistStoredSession(serverUser);
+              setUser(serverUser);
+              hydrateUserBookings(serverUser);
+            } else if (reachable && storedIsAdmin) {
+              // Backend confirmed no valid signed HttpOnly cookie exists; clear stale cached admin state
+              persistStoredSession(null);
+              setUser(null);
+              setBookings([]);
+            }
+            setIsAuthReady(true);
+          })
+          .catch(() => {
+            if (active) setIsAuthReady(true);
+          });
+      });
     }
 
     // Keep auth state synchronized across browser tabs

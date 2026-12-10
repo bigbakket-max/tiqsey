@@ -209,9 +209,15 @@ export function BlogProvider({ children }: { children: ReactNode }) {
     window.addEventListener('tiqsey_blog_updated', handleCustomUpdate);
     void import('../utils/appConfig').then(({ isDedicatedAdminContext }) => {
       if (isDedicatedAdminContext() || window.location.pathname.startsWith('/secure-panel')) {
-        void import('../utils/adminConfigClient').then(({ syncPublicSiteConfigFromServer }) => {
-          void syncPublicSiteConfigFromServer(true);
-        });
+        void import('../utils/adminConfigClient').then(
+          ({ syncPublicSiteConfigFromSupabase, syncPublicSiteConfigFromServer }) => {
+            void syncPublicSiteConfigFromSupabase(false).then((sb) => {
+              if (!sb.ok) {
+                void syncPublicSiteConfigFromServer(false);
+              }
+            });
+          }
+        );
       }
     });
     return () => {

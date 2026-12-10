@@ -2201,8 +2201,8 @@ async function startServer() {
     }
   });
 
-  // Admin endpoint: Save allowlisted config section
-  app.put("/api/admin/config/:section", async (req, res) => {
+  // Admin endpoint: Save allowlisted config section (supports both POST and PUT for Hostinger hCDN compatibility)
+  const saveAdminConfigHandler = async (req: express.Request, res: express.Response) => {
     if (!checkAdminAuth(req)) {
       return res.status(403).json({ error: "Access denied. Only authorized administrators can update platform configuration." });
     }
@@ -2299,7 +2299,9 @@ async function startServer() {
       console.error(`[Admin Config API] Error saving ${section}:`, err);
       return res.status(500).json({ error: "Failed to save configuration" });
     }
-  });
+  };
+  app.put("/api/admin/config/:section", saveAdminConfigHandler);
+  app.post("/api/admin/config/:section", saveAdminConfigHandler);
 
   // Admin Support Tickets API
   const ALLOWED_TICKET_PRIORITIES = new Set(['low', 'medium', 'high', 'urgent']);

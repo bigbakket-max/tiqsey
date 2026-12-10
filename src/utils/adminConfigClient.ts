@@ -692,10 +692,15 @@ export function applyPublicConfigSection(section: string, value: any): void {
   );
 }
 
+export interface SaveAdminConfigOptions {
+  onRetryStatus?: (info: { attempt: number; maxAttempts: number; waitSeconds: number }) => void;
+}
+
 export async function saveAdminConfig<T>(
   section: AdminConfigSection,
   value: T,
-  adminEmail: string | undefined
+  adminEmail: string | undefined,
+  options?: SaveAdminConfigOptions
 ): Promise<{
   ok: boolean;
   source: 'server' | 'local';
@@ -703,36 +708,10 @@ export async function saveAdminConfig<T>(
   updatedAt?: string;
   syncedToSupabase?: boolean;
 }> {
-  const sendPut = () =>
-    fetchJsonSafely<{
-      success?: boolean;
-      error?: string;
-      updatedAt?: string;
-      syncedToSupabase?: boolean;
-      version?: number;
-    }>(`/api/admin/config/${encodeURIComponent(section)}`, {
-      method: 'PUT',
-      headers: buildAdminHeaders(adminEmail),
-      credentials: 'include',
-      cache: 'no-store',
-      body: JSON.stringify({ value, adminEmail }),
-    });
-
-  let res = await sendPut();
-
-  // Retry once automatically on transient rate-limit / upstream gateway hiccup
-  if (
-    res.status === 429 ||
-    res.status === 502 ||
-    res.status === 503 ||
-    res.status === 504
-  ) {
-    await new Promise((resolve) => setTimeout(resolve, 1400));
-    res = await sendPut();
-  }
-
-  if (res.ok && res.data?.success) {
-    const updatedAt = res.data.updatedAt || new Date().toISOString();
+  const commitLocallyAndBroadcast = (
+    updatedAt: string,
+    version?: number
+  ) => {
     try {
       localStorage.setItem(`${LOCAL_CONFIG_PREFIX}${section}`, JSON.stringify(value));
     } catch {
@@ -743,9 +722,36 @@ export async function saveAdminConfig<T>(
       type: 'config',
       section,
       updatedAt,
-      version: res.data.version,
+      version,
       payload: value,
     });
+  };
+
+  // Use POST (also accepted alongside PUT on the backend) because Hostinger hCDN/WAF
+  // applies stricter rate-limiting to PUT requests than standard POST JSON payloads.
+  const sendSave = () =>
+    fetchJsonSafely<{
+      success?: boolean;
+      error?: string;
+      updatedAt?: string;
+      syncedToSupabase?: boolean;
+      version?: number;
+    }>(`/api/admin/config/${encodeURIComponent(section)}`, {
+      method: 'POST',
+      headers: buildAdminHeaders(adminEmail),
+      credentials: 'include',
+      cache: 'no-store',
+      body: JSON.stringify({ value, adminEmail }),
+    });
+
+  const isTransientStatus = (status: number) =>
+    status === 429 || status === 502 || status === 503 || status === 504;
+
+  let res = await sendSave();
+
+  if (res.ok && res.data?.success) {
+    const updatedAt = res.data.updatedAt || new Date().toISOString();
+    commitLocallyAndBroadcast(updatedAt, res.data.version);
     return {
       ok: true,
       source: 'server',
@@ -754,7 +760,7 @@ export async function saveAdminConfig<T>(
     };
   }
 
-  // Surface authentication or validation errors explicitly — never bypass auth
+  // Surface authentication or validation errors immediately — never bypass auth
   if (res.status === 401 || res.status === 403) {
     return {
       ok: false,
@@ -773,23 +779,12 @@ export async function saveAdminConfig<T>(
     };
   }
 
-  // When Hostinger edge rate-limits (429), times out (5xx/networkError), or static hosting returns 404,
-  // persist directly to Supabase site_settings so changes save cleanly and push live via Supabase Realtime.
+  // If the backend returned 429/5xx/network/404, try direct Supabase persistence immediately (<200ms)
+  // so Admin saves publish live via Supabase Realtime without waiting on Hostinger's rate-limit window.
   const directSupabase = await saveAdminConfigToSupabaseDirect(section, value);
   if (directSupabase.ok) {
     const updatedAt = directSupabase.updatedAt || new Date().toISOString();
-    try {
-      localStorage.setItem(`${LOCAL_CONFIG_PREFIX}${section}`, JSON.stringify(value));
-    } catch {
-      // Ignore quota errors
-    }
-    applyPublicConfigSection(section, value);
-    broadcastLocalSiteUpdate({
-      type: 'config',
-      section,
-      updatedAt,
-      payload: value,
-    });
+    commitLocallyAndBroadcast(updatedAt);
     return {
       ok: true,
       source: 'server',
@@ -798,12 +793,50 @@ export async function saveAdminConfig<T>(
     };
   }
 
+  // If Supabase direct write wasn't permitted (e.g. RLS requires service_role on backend)
+  // and Hostinger returned a transient 429/5xx, wait out the Hostinger edge burst window with 3 progressive retries.
+  const retryDelaysMs = [2500, 5000, 8000];
+  for (let i = 0; i < retryDelaysMs.length && isTransientStatus(res.status); i += 1) {
+    const waitMs =
+      res.retryAfterMs && res.retryAfterMs >= 1500 && res.retryAfterMs <= 10_000
+        ? res.retryAfterMs
+        : retryDelaysMs[i];
+    options?.onRetryStatus?.({
+      attempt: i + 1,
+      maxAttempts: retryDelaysMs.length,
+      waitSeconds: Math.max(1, Math.round(waitMs / 1000)),
+    });
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    res = await sendSave();
+
+    if (res.ok && res.data?.success) {
+      const updatedAt = res.data.updatedAt || new Date().toISOString();
+      commitLocallyAndBroadcast(updatedAt, res.data.version);
+      return {
+        ok: true,
+        source: 'server',
+        updatedAt,
+        syncedToSupabase: res.data.syncedToSupabase,
+      };
+    }
+
+    if (res.status === 401 || res.status === 403) {
+      return {
+        ok: false,
+        source: 'local',
+        error:
+          res.data?.error ||
+          'Your admin session has expired or is unauthorized. Please sign in again to publish changes.',
+      };
+    }
+  }
+
   if (res.status === 429) {
     return {
       ok: false,
       source: 'local',
       error:
-        'Hostinger temporarily rate-limited the save request (HTTP 429). Please wait 15–30 seconds and click Save & Publish again.',
+        'Hostinger edge rate-limited this save after 3 automatic retries (HTTP 429). Wait 20 seconds or check Hostinger hCDN / Supabase site_settings write policy.',
     };
   }
 
@@ -825,18 +858,7 @@ export async function saveAdminConfig<T>(
 
   // Static-only hosting fallback (non-JSON 404 when no backend server is attached)
   const fallbackUpdatedAt = new Date().toISOString();
-  try {
-    localStorage.setItem(`${LOCAL_CONFIG_PREFIX}${section}`, JSON.stringify(value));
-  } catch {
-    // Ignore quota errors
-  }
-  applyPublicConfigSection(section, value);
-  broadcastLocalSiteUpdate({
-    type: 'config',
-    section,
-    updatedAt: fallbackUpdatedAt,
-    payload: value,
-  });
+  commitLocallyAndBroadcast(fallbackUpdatedAt);
   return { ok: true, source: 'local', updatedAt: fallbackUpdatedAt };
 }
 
