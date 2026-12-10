@@ -6,6 +6,7 @@ import {
   PUBLIC_SITE_CONFIG_EVENT,
   readLocalAnnouncementBarConfig,
   sanitizeAnnouncementCustomColors,
+  type AnnouncementBarClockStyle,
   type AnnouncementBarConfig,
   type AnnouncementBarCustomColors,
   type AnnouncementBarThemePreset,
@@ -170,6 +171,59 @@ export const ANNOUNCEMENT_BAR_PRESET_LIST: AnnouncementPresetStyle[] = Object.va
   ANNOUNCEMENT_BAR_PRESETS
 );
 
+export interface AnnouncementClockStyleOption {
+  id: AnnouncementBarClockStyle;
+  name: string;
+  description: string;
+}
+
+export const ANNOUNCEMENT_CLOCK_STYLE_LIST: AnnouncementClockStyleOption[] = [
+  {
+    id: 'digital-tiles',
+    name: 'Digital Accent Tiles',
+    description: 'Rounded charcoal blocks with uppercase labels & highlighted seconds tile',
+  },
+  {
+    id: 'flip-clock',
+    name: 'Classic Flip Board',
+    description: 'Split-flap departure tiles with crisp center crease and subtle shine',
+  },
+  {
+    id: 'glass-capsule',
+    name: 'Frosted Glass Pill',
+    description: 'Sleek translucent capsule with compact colon-separated numerals',
+  },
+  {
+    id: 'neon-pulse',
+    name: 'Live Urgency Pulse',
+    description: 'Dark flash-sale strip with pulsing live indicator dot & mono digits',
+  },
+  {
+    id: 'outline-minimal',
+    name: 'Minimalist Outline',
+    description: 'Crisp thin-bordered transparent squares that blend into any theme',
+  },
+  {
+    id: 'bold-inline',
+    name: 'Bold Compact Strip',
+    description: 'Zero-box typographic countdown for ultra-slim bar height',
+  },
+];
+
+export function resolveAnnouncementClockStyle(raw?: string | null): AnnouncementBarClockStyle {
+  if (
+    raw === 'digital-tiles' ||
+    raw === 'flip-clock' ||
+    raw === 'glass-capsule' ||
+    raw === 'neon-pulse' ||
+    raw === 'outline-minimal' ||
+    raw === 'bold-inline'
+  ) {
+    return raw;
+  }
+  return 'digital-tiles';
+}
+
 interface CountdownParts {
   days: number;
   hours: number;
@@ -177,6 +231,294 @@ interface CountdownParts {
   seconds: number;
   expired: boolean;
 }
+
+export interface AnnouncementCountdownClockProps {
+  styleId: AnnouncementBarClockStyle;
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+  showSeconds: boolean;
+  expired?: boolean;
+  preset: AnnouncementPresetStyle;
+  isCustomTheme?: boolean;
+  customColors?: AnnouncementBarCustomColors | null;
+  forceCompact?: boolean;
+}
+
+export const AnnouncementCountdownClock: React.FC<AnnouncementCountdownClockProps> = ({
+  styleId,
+  days,
+  hours,
+  minutes,
+  seconds,
+  showSeconds,
+  expired = false,
+  preset,
+  isCustomTheme = false,
+  customColors = null,
+  forceCompact = false,
+}) => {
+  const pad2 = (n: number) => String(Math.max(0, Math.floor(n))).padStart(2, '0');
+
+  if (expired) {
+    return (
+      <div
+        style={
+          customColors
+            ? {
+                backgroundColor: customColors.timerBgColor,
+                color: customColors.timerTextColor,
+              }
+            : undefined
+        }
+        className={`font-sans inline-flex items-center px-3 py-1 rounded-md text-[11px] font-bold tracking-wider uppercase shadow-xs ${
+          isCustomTheme ? 'border border-white/20' : preset.timerTileClass
+        }`}
+      >
+        Offer Ended
+      </div>
+    );
+  }
+
+  const units = [
+    { key: 'days', value: pad2(days), label: 'DAYS', short: 'd', accent: false },
+    { key: 'hrs', value: pad2(hours), label: 'HRS', short: 'h', accent: false },
+    { key: 'min', value: pad2(minutes), label: 'MIN', short: 'm', accent: !showSeconds },
+    ...(showSeconds
+      ? [{ key: 'sec', value: pad2(seconds), label: 'SEC', short: 's', accent: true }]
+      : []),
+  ];
+
+  const ariaLabel = `Sale ends in ${days} days, ${hours} hours, ${minutes} minutes${
+    showSeconds ? `, ${seconds} seconds` : ''
+  }`;
+
+  if (styleId === 'flip-clock') {
+    return (
+      <div className="font-sans inline-flex items-center gap-1.5" aria-label={ariaLabel}>
+        {units.map((unit) => (
+          <div key={unit.key} className="flex flex-col items-center">
+            <span
+              style={
+                customColors
+                  ? {
+                      backgroundColor: customColors.timerBgColor,
+                      color: customColors.timerTextColor,
+                    }
+                  : undefined
+              }
+              className={`relative overflow-hidden inline-flex items-center justify-center rounded-[5px] font-extrabold tracking-tight tabular-nums leading-none shadow-sm border border-white/15 ${
+                forceCompact
+                  ? 'min-w-[26px] h-[23px] px-1 text-[11.5px]'
+                  : 'min-w-[29px] sm:min-w-[33px] h-[24px] sm:h-[27px] px-1.5 text-[12px] sm:text-[13.5px]'
+              } ${
+                isCustomTheme
+                  ? ''
+                  : 'bg-gradient-to-b from-[#2b2d3a] via-[#1c1e28] to-[#12131b] text-white'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-white/[0.08] border-b border-black/55"
+              />
+              <span className="relative z-10">{unit.value}</span>
+            </span>
+            <span
+              style={customColors ? { color: customColors.textColor } : undefined}
+              className={`mt-0.5 font-bold uppercase tracking-[0.09em] leading-none ${
+                forceCompact ? 'text-[7.5px]' : 'text-[8px] sm:text-[8.5px]'
+              } ${isCustomTheme ? 'opacity-85' : 'text-white/90'}`}
+            >
+              {unit.label}
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (styleId === 'glass-capsule') {
+    return (
+      <div
+        style={
+          customColors
+            ? {
+                backgroundColor: customColors.timerBgColor,
+                color: customColors.timerTextColor,
+              }
+            : undefined
+        }
+        className={`font-sans inline-flex items-center gap-1.5 rounded-full backdrop-blur-md border border-white/25 shadow-xs tabular-nums ${
+          forceCompact ? 'px-2.5 py-1 text-[11px]' : 'px-3 sm:px-3.5 py-1 text-[12px] sm:text-[13px]'
+        } ${isCustomTheme ? '' : 'bg-black/25 text-white'}`}
+        aria-label={ariaLabel}
+      >
+        {units.map((unit, idx) => (
+          <React.Fragment key={unit.key}>
+            <span className="inline-flex items-baseline gap-0.5">
+              <strong className="font-extrabold tracking-tight">{unit.value}</strong>
+              <span className="text-[9.5px] sm:text-[10px] font-semibold opacity-80 lowercase">
+                {unit.short}
+              </span>
+            </span>
+            {idx < units.length - 1 && (
+              <span className="opacity-55 font-bold leading-none">:</span>
+            )}
+          </React.Fragment>
+        ))}
+      </div>
+    );
+  }
+
+  if (styleId === 'neon-pulse') {
+    return (
+      <div
+        style={
+          customColors
+            ? {
+                backgroundColor: customColors.timerBgColor,
+                color: customColors.timerTextColor,
+              }
+            : undefined
+        }
+        className={`font-mono inline-flex items-center gap-1.5 rounded-lg border border-white/20 shadow-xs tabular-nums ${
+          forceCompact ? 'px-2 py-1 text-[11px]' : 'px-2.5 sm:px-3 py-1 text-[12px] sm:text-[13px]'
+        } ${isCustomTheme ? '' : 'bg-[#090d16]/90 text-white'}`}
+        aria-label={ariaLabel}
+      >
+        <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+          <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500" />
+        </span>
+        <div className="inline-flex items-center gap-1 font-bold tracking-tight">
+          {units.map((unit, idx) => (
+            <React.Fragment key={unit.key}>
+              <span className={unit.accent ? 'text-rose-300 font-extrabold' : ''}>
+                {unit.value}
+                <span className="text-[9px] font-semibold opacity-65 ml-0.5 uppercase">
+                  {unit.short}
+                </span>
+              </span>
+              {idx < units.length - 1 && (
+                <span className="opacity-45 text-[11px]">:</span>
+              )}
+            </React.Fragment>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (styleId === 'outline-minimal') {
+    return (
+      <div className="font-sans inline-flex items-center gap-1.5" aria-label={ariaLabel}>
+        {units.map((unit) => (
+          <div key={unit.key} className="flex flex-col items-center">
+            <span
+              style={
+                customColors
+                  ? {
+                      color: customColors.textColor,
+                      borderColor: `${customColors.textColor}66`,
+                    }
+                  : undefined
+              }
+              className={`inline-flex items-center justify-center rounded-[5px] font-extrabold tracking-tight tabular-nums leading-none border ${
+                forceCompact
+                  ? 'min-w-[25px] h-[21px] px-1 text-[11px]'
+                  : 'min-w-[28px] sm:min-w-[31px] h-[23px] sm:h-[25px] px-1.5 text-[12px] sm:text-[13px]'
+              } ${
+                unit.accent
+                  ? 'bg-white/25 border-white/80 text-white'
+                  : 'bg-white/10 border-white/40 text-white'
+              }`}
+            >
+              {unit.value}
+            </span>
+            <span
+              style={customColors ? { color: customColors.textColor } : undefined}
+              className={`mt-0.5 font-semibold uppercase tracking-[0.09em] leading-none ${
+                forceCompact ? 'text-[7px]' : 'text-[8px]'
+              } text-white/90`}
+            >
+              {unit.label}
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (styleId === 'bold-inline') {
+    return (
+      <div
+        style={customColors ? { color: customColors.textColor } : undefined}
+        className={`font-sans inline-flex items-baseline gap-1.5 tabular-nums ${
+          forceCompact ? 'text-[12px]' : 'text-[12.5px] sm:text-[14px]'
+        } ${isCustomTheme ? '' : 'text-white'}`}
+        aria-label={ariaLabel}
+      >
+        {units.map((unit, idx) => (
+          <React.Fragment key={unit.key}>
+            <span className="inline-flex items-baseline gap-0.5">
+              <strong className="font-black tracking-tight">{unit.value}</strong>
+              <span className="text-[9.5px] sm:text-[10.5px] font-bold uppercase opacity-80">
+                {unit.short}
+              </span>
+            </span>
+            {idx < units.length - 1 && (
+              <span className="opacity-45 font-bold">·</span>
+            )}
+          </React.Fragment>
+        ))}
+      </div>
+    );
+  }
+
+  // Default: 'digital-tiles' (charcoal rounded blocks + pink-accented active tile + uppercase labels)
+  return (
+    <div className="font-sans inline-flex items-center gap-1.5 sm:gap-2" aria-label={ariaLabel}>
+      {units.map((unit) => (
+        <div key={unit.key} className="flex flex-col items-center">
+          <span
+            style={
+              customColors && !unit.accent
+                ? {
+                    backgroundColor: customColors.timerBgColor,
+                    color: customColors.timerTextColor,
+                  }
+                : undefined
+            }
+            className={`inline-flex items-center justify-center rounded-[5px] font-extrabold tracking-tight tabular-nums leading-none shadow-xs ${
+              forceCompact
+                ? 'min-w-[26px] h-[22px] px-1 text-[11.5px]'
+                : 'min-w-[28px] sm:min-w-[32px] h-[23px] sm:h-[26px] px-1.5 text-[12px] sm:text-[13.5px]'
+            } ${
+              unit.accent
+                ? isCustomTheme
+                  ? 'bg-[#ff9eb8] text-[#14121d] border border-white/20'
+                  : preset.timerAccentTileClass
+                : isCustomTheme
+                  ? 'border border-white/15'
+                  : preset.timerTileClass
+            }`}
+          >
+            {unit.value}
+          </span>
+          <span
+            style={customColors ? { color: customColors.textColor } : undefined}
+            className={`mt-0.5 font-bold uppercase tracking-[0.09em] leading-none ${
+              forceCompact ? 'text-[7.5px]' : 'text-[8px] sm:text-[8.5px]'
+            } ${isCustomTheme ? 'opacity-90' : preset.timerLabelClass}`}
+          >
+            {unit.label}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+};
 
 function computeCountdown(endIso: string, nowMs: number): CountdownParts {
   const endMs = Date.parse(endIso);
@@ -338,8 +680,6 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
     }
   };
 
-  const pad2 = (n: number) => String(n).padStart(2, '0');
-
   const contentInner = (
     <div
       className={`relative z-10 max-w-[1440px] mx-auto w-full px-3 sm:px-6 ${
@@ -407,7 +747,7 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
         )}
       </div>
 
-      {/* Right-Aligned Digital Tile Countdown Clock (DAYS | HRS | MIN | SEC) */}
+      {/* Right-Aligned Live Countdown Clock (supports 6 admin-selectable styles) */}
       {config.showCountdown && (
         <div
           className={`${
@@ -416,80 +756,19 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
               : 'static lg:absolute lg:right-6 xl:right-10 lg:top-1/2 lg:-translate-y-1/2'
           } ${config.dismissible && !forceCompact ? 'lg:right-12 xl:right-14' : ''} shrink-0`}
         >
-          {countdown.expired ? (
-            <div
-              style={
-                customColors
-                  ? {
-                      backgroundColor: customColors.timerBgColor,
-                      color: customColors.timerTextColor,
-                    }
-                  : undefined
-              }
-              className={`font-sans inline-flex items-center px-3 py-1 rounded-md text-[11px] font-bold tracking-wider uppercase shadow-xs ${
-                isCustomTheme ? 'border border-white/20' : preset.timerTileClass
-              }`}
-            >
-              Offer Ended
-            </div>
-          ) : (
-            (() => {
-              const clockUnits = [
-                { key: 'days', value: pad2(countdown.days), label: 'DAYS', accent: false },
-                { key: 'hrs', value: pad2(countdown.hours), label: 'HRS', accent: false },
-                { key: 'min', value: pad2(countdown.minutes), label: 'MIN', accent: !config.showSeconds },
-                ...(config.showSeconds
-                  ? [{ key: 'sec', value: pad2(countdown.seconds), label: 'SEC', accent: true }]
-                  : []),
-              ];
-              return (
-                <div
-                  className="font-sans inline-flex items-center gap-1.5 sm:gap-2"
-                  aria-label={`Sale ends in ${countdown.days} days, ${countdown.hours} hours, ${countdown.minutes} minutes${
-                    config.showSeconds ? `, ${countdown.seconds} seconds` : ''
-                  }`}
-                >
-                  {clockUnits.map((unit) => (
-                    <div key={unit.key} className="flex flex-col items-center">
-                      <span
-                        style={
-                          customColors && !unit.accent
-                            ? {
-                                backgroundColor: customColors.timerBgColor,
-                                color: customColors.timerTextColor,
-                              }
-                            : undefined
-                        }
-                        className={`inline-flex items-center justify-center rounded-[5px] font-extrabold tracking-tight tabular-nums leading-none shadow-xs ${
-                          forceCompact
-                            ? 'min-w-[26px] h-[22px] px-1 text-[11.5px]'
-                            : 'min-w-[28px] sm:min-w-[32px] h-[23px] sm:h-[26px] px-1.5 text-[12px] sm:text-[13.5px]'
-                        } ${
-                          unit.accent
-                            ? isCustomTheme
-                              ? 'bg-[#ff9eb8] text-[#14121d] border border-white/20'
-                              : preset.timerAccentTileClass
-                            : isCustomTheme
-                              ? 'border border-white/15'
-                              : preset.timerTileClass
-                        }`}
-                      >
-                        {unit.value}
-                      </span>
-                      <span
-                        style={customColors ? { color: customColors.textColor } : undefined}
-                        className={`mt-0.5 font-bold uppercase tracking-[0.09em] leading-none ${
-                          forceCompact ? 'text-[7.5px]' : 'text-[8px] sm:text-[8.5px]'
-                        } ${isCustomTheme ? 'opacity-90' : preset.timerLabelClass}`}
-                      >
-                        {unit.label}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              );
-            })()
-          )}
+          <AnnouncementCountdownClock
+            styleId={resolveAnnouncementClockStyle(config.clockStyle)}
+            days={countdown.days}
+            hours={countdown.hours}
+            minutes={countdown.minutes}
+            seconds={countdown.seconds}
+            showSeconds={config.showSeconds}
+            expired={countdown.expired}
+            preset={preset}
+            isCustomTheme={isCustomTheme}
+            customColors={customColors}
+            forceCompact={forceCompact}
+          />
         </div>
       )}
 

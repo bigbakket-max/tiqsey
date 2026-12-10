@@ -38,6 +38,14 @@ export interface AnnouncementBarCustomColors {
   timerTextColor: string;
 }
 
+export type AnnouncementBarClockStyle =
+  | 'digital-tiles'
+  | 'flip-clock'
+  | 'glass-capsule'
+  | 'neon-pulse'
+  | 'outline-minimal'
+  | 'bold-inline';
+
 export interface AnnouncementBarConfig {
   enabled: boolean;
   badgeText: string;
@@ -51,6 +59,7 @@ export interface AnnouncementBarConfig {
   countdownEndAt: string;
   showSeconds: boolean;
   autoHideOnExpiry: boolean;
+  clockStyle?: AnnouncementBarClockStyle;
   themePreset: AnnouncementBarThemePreset;
   customColors?: AnnouncementBarCustomColors;
   showDiagonalAccents: boolean;
@@ -394,6 +403,7 @@ export const DEFAULT_ANNOUNCEMENT_BAR_CONFIG: AnnouncementBarConfig = {
   countdownEndAt: buildDefaultAnnouncementEndIso(),
   showSeconds: true,
   autoHideOnExpiry: false,
+  clockStyle: 'digital-tiles',
   themePreset: 'tiqsey-brand',
   customColors: DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS,
   showDiagonalAccents: true,

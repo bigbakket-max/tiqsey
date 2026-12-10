@@ -32,7 +32,11 @@ import { isSafeNavigationUrl } from '../../utils/safeFetch';
 import { getLiveSiteUrl } from '../../utils/appConfig';
 import PromotionalAnnouncementBar, {
   ANNOUNCEMENT_BAR_PRESET_LIST,
+  ANNOUNCEMENT_BAR_PRESETS,
+  ANNOUNCEMENT_CLOCK_STYLE_LIST,
+  AnnouncementCountdownClock,
   buildAnnouncementCustomBackground,
+  resolveAnnouncementClockStyle,
 } from '../../components/PromotionalAnnouncementBar';
 
 function isoToLocalDateTimeInput(iso: string): string {
@@ -665,6 +669,67 @@ export default function AnnouncementBarManager() {
                       className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                     />
                   </label>
+                </div>
+
+                {/* Countdown Clock Style Selector */}
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                      Countdown Clock Style
+                    </p>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Click any style to preview live
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {ANNOUNCEMENT_CLOCK_STYLE_LIST.map((clockOption) => {
+                      const activeClock = resolveAnnouncementClockStyle(config.clockStyle);
+                      const isSelected = activeClock === clockOption.id;
+                      const previewPreset =
+                        config.themePreset !== 'custom' &&
+                        config.themePreset in ANNOUNCEMENT_BAR_PRESETS
+                          ? ANNOUNCEMENT_BAR_PRESETS[
+                              config.themePreset as keyof typeof ANNOUNCEMENT_BAR_PRESETS
+                            ]
+                          : ANNOUNCEMENT_BAR_PRESETS['tiqsey-navy'];
+                      return (
+                        <button
+                          key={clockOption.id}
+                          type="button"
+                          onClick={() => updateField('clockStyle', clockOption.id)}
+                          className={`group text-left p-2.5 rounded-xl border transition-all ${
+                            isSelected
+                              ? 'border-[#e3000f] bg-red-50/40 dark:bg-red-950/20 ring-1 ring-[#e3000f]/40'
+                              : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-950/60'
+                          }`}
+                        >
+                          <div className="relative h-12 rounded-lg mb-2 flex items-center justify-center px-2 overflow-hidden bg-gradient-to-r from-[#0b1020] via-[#15192a] to-[#0b1020]">
+                            <AnnouncementCountdownClock
+                              styleId={clockOption.id}
+                              days={0}
+                              hours={21}
+                              minutes={51}
+                              seconds={18}
+                              showSeconds={config.showSeconds}
+                              preset={previewPreset}
+                              forceCompact
+                            />
+                            {isSelected && (
+                              <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-white text-[#e3000f] flex items-center justify-center shadow-xs">
+                                <Check className="w-2.5 h-2.5 stroke-[3]" />
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                            {clockOption.name}
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5 line-clamp-2">
+                            {clockOption.description}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}
