@@ -29,6 +29,10 @@ function isSafeRenderUrl(url?: string | null): url is string {
   }
 }
 
+let activeFallbackCount = 0;
+let fallbackPausedUntil = 0;
+const MAX_CONCURRENT_FALLBACKS = 2;
+
 export const ResilientMediaImage: React.FC<ResilientMediaImageProps> = ({
   file,
   adminEmail,
@@ -82,46 +86,71 @@ export const ResilientMediaImage: React.FC<ResilientMediaImageProps> = ({
   }, [file.bucket, file.path, file.publicUrl, file.previewUrl, retryCounter]);
 
   const advanceFallback = async (failedStage: number) => {
-    if (failedStage === 0) {
-      // Stage 1: Request a fresh signed URL (works for private buckets and bypasses stale CDN URLs)
-      try {
-        const signed = await createSignedMediaUrl(adminEmail, file.bucket, file.path, 3600);
-        if (!mountedRef.current) return;
-        if (signed.signedUrl && isSafeRenderUrl(signed.signedUrl) && signed.signedUrl !== src) {
-          setStage(1);
-          setLoading(true);
-          setSrc(signed.signedUrl);
-          return;
-        }
-      } catch {
-        // Proceed to authenticated proxy fallback
+    // Prevent cascading backend requests during rate-limit cooldown or mass thumbnail failures
+    const allowServerFallback = variant === 'inspector' || Boolean(file.isPrivateBucket);
+    if (
+      !allowServerFallback ||
+      Date.now() < fallbackPausedUntil ||
+      activeFallbackCount >= MAX_CONCURRENT_FALLBACKS
+    ) {
+      if (mountedRef.current) {
+        setStage(3);
+        setLoading(false);
+        setNaturalDims(null);
+        onDimensions?.(null);
       }
-      await advanceFallback(1);
       return;
     }
 
-    if (failedStage === 1) {
-      // Stage 2: Fetch authenticated inline blob via /api/admin/storage/preview
-      const blobUrl = await fetchAuthenticatedMediaBlobUrl(adminEmail, file.bucket, file.path);
-      if (!mountedRef.current) {
-        if (blobUrl) URL.revokeObjectURL(blobUrl);
-        return;
+    activeFallbackCount += 1;
+    try {
+      if (failedStage === 0) {
+        // Stage 1: Request a fresh signed URL (works for private buckets and bypasses stale CDN URLs)
+        try {
+          const signed = await createSignedMediaUrl(adminEmail, file.bucket, file.path, 3600);
+          if (!mountedRef.current) return;
+          if (signed.signedUrl && isSafeRenderUrl(signed.signedUrl) && signed.signedUrl !== src) {
+            setStage(1);
+            setLoading(true);
+            setSrc(signed.signedUrl);
+            return;
+          }
+          if (signed.error && /429|too many|unauthorized|401/i.test(signed.error)) {
+            fallbackPausedUntil = Date.now() + 60000;
+            setStage(3);
+            setLoading(false);
+            return;
+          }
+        } catch {
+          // Proceed to authenticated proxy fallback
+        }
       }
-      if (blobUrl) {
-        revokeBlob();
-        blobUrlRef.current = blobUrl;
-        setStage(2);
-        setLoading(true);
-        setSrc(blobUrl);
-        return;
-      }
-    }
 
-    if (mountedRef.current) {
-      setStage(3);
-      setLoading(false);
-      setNaturalDims(null);
-      onDimensions?.(null);
+      if (failedStage <= 1) {
+        // Stage 2: Fetch authenticated inline blob via /api/admin/storage/preview
+        const blobUrl = await fetchAuthenticatedMediaBlobUrl(adminEmail, file.bucket, file.path);
+        if (!mountedRef.current) {
+          if (blobUrl) URL.revokeObjectURL(blobUrl);
+          return;
+        }
+        if (blobUrl) {
+          revokeBlob();
+          blobUrlRef.current = blobUrl;
+          setStage(2);
+          setLoading(true);
+          setSrc(blobUrl);
+          return;
+        }
+      }
+
+      if (mountedRef.current) {
+        setStage(3);
+        setLoading(false);
+        setNaturalDims(null);
+        onDimensions?.(null);
+      }
+    } finally {
+      activeFallbackCount = Math.max(0, activeFallbackCount - 1);
     }
   };
 

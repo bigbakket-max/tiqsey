@@ -102,6 +102,8 @@ export default function AdminLayout() {
       lower.startsWith('tqx-')
     ) {
       navigate(`/bookings?search=${encodeURIComponent(query)}`);
+    } else if (lower.includes('announcement') || lower.includes('sale bar') || lower.includes('top bar')) {
+      navigate(`/marketing/announcement-bar`);
     } else if (lower.includes('coupon') || lower.includes('discount') || lower.includes('code')) {
       navigate(`/marketing/coupons`);
     } else if (lower.includes('banner') || lower.includes('promo')) {
@@ -159,9 +161,11 @@ export default function AdminLayout() {
       }
     } else if (path.includes('/customers')) {
       crumbs.push({ name: 'Customers', icon: undefined, path: '/customers' });
-    } else if (path.includes('/promotional-banners') || path.includes('/marketing')) {
+    } else if (path.includes('/promotional-banners') || path.includes('/marketing') || path.includes('/announcement-bar')) {
       crumbs.push({ name: 'Marketing', icon: undefined, path: '/promotional-banners' });
-      if (path.includes('/marketing/coupons')) {
+      if (path.includes('/announcement-bar')) {
+        crumbs.push({ name: 'Announcement Bar', icon: undefined, path: '/marketing/announcement-bar' });
+      } else if (path.includes('/marketing/coupons')) {
         crumbs.push({ name: 'Coupons & Promos', icon: undefined, path: '/marketing/coupons' });
       } else if (path.includes('/promotional-banners')) {
         crumbs.push({ name: 'Promotional Banners', icon: undefined, path: '/promotional-banners' });
@@ -223,7 +227,7 @@ export default function AdminLayout() {
   // Auto-expand the matching sidebar section when navigating to a nested route
   useEffect(() => {
     const p = location.pathname;
-    if (p.startsWith('/promotional-banners') || p.startsWith('/marketing')) {
+    if (p.startsWith('/promotional-banners') || p.startsWith('/marketing') || p.startsWith('/announcement-bar')) {
       setExpandedMenus((prev) => (prev.marketing ? prev : { ...prev, marketing: true }));
     } else if (p.startsWith('/blog') || p.startsWith('/storage')) {
       setExpandedMenus((prev) => (prev.content ? prev : { ...prev, content: true }));
@@ -440,6 +444,32 @@ export default function AdminLayout() {
                       )}
                       <Sparkles className="relative z-10 w-3.5 h-3.5 shrink-0 text-amber-400 group-hover:scale-110 transition-transform" />
                       <span className="relative z-10 truncate">Promotional Banners</span>
+                    </>
+                  )}
+                </NavLink>
+
+                <NavLink
+                  to="/marketing/announcement-bar"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={({ isActive }) =>
+                    `relative flex items-center gap-2 px-3 py-1.5 rounded-lg text-[13px] transition-all duration-150 group ${
+                      isActive 
+                        ? 'text-amber-200 font-bold' 
+                        : 'text-slate-300 hover:text-white font-medium hover:bg-white/5'
+                    }`
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      {isActive && (
+                        <motion.span
+                          layoutId={isMobile ? 'admin-mobile-active-nav' : 'admin-desktop-active-nav'}
+                          transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                          className="absolute inset-0 rounded-lg bg-amber-500/20 border border-amber-400/35 pointer-events-none"
+                        />
+                      )}
+                      <Megaphone className="relative z-10 w-3.5 h-3.5 shrink-0 text-amber-400 group-hover:scale-110 transition-transform" />
+                      <span className="relative z-10 truncate">Announcement Bar</span>
                     </>
                   )}
                 </NavLink>

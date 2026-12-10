@@ -9,7 +9,37 @@ export type AdminConfigSection =
   | 'marketing_coupons'
   | 'promotional_banners'
   | 'large_hero_banner'
+  | 'announcement_bar'
   | 'blog_posts';
+
+export type AnnouncementBarThemePreset =
+  | 'tiqsey-brand'
+  | 'tiqsey-navy'
+  | 'festive-gold'
+  | 'crimson-flash'
+  | 'ocean-escape'
+  | 'emerald-deal'
+  | 'midnight-luxe'
+  | 'royal-sunset';
+
+export interface AnnouncementBarConfig {
+  enabled: boolean;
+  badgeText: string;
+  prefixText: string;
+  highlightText: string;
+  suffixText: string;
+  ctaLabel: string;
+  linkUrl: string;
+  openInNewTab: boolean;
+  showCountdown: boolean;
+  countdownEndAt: string;
+  showSeconds: boolean;
+  autoHideOnExpiry: boolean;
+  themePreset: AnnouncementBarThemePreset;
+  showDiagonalAccents: boolean;
+  dismissible: boolean;
+  stickyDesktop: boolean;
+}
 
 export interface WebsiteSettingsConfig {
   siteName: string;
@@ -208,6 +238,52 @@ export const DEFAULT_COUPONS: MarketingCoupon[] = [
 
 const LOCAL_CONFIG_PREFIX = 'tiqsey_admin_config_v1_';
 const LOCAL_TICKETS_KEY = 'tiqsey_admin_support_tickets_v1';
+export const ANNOUNCEMENT_BAR_STORAGE_KEY = `${LOCAL_CONFIG_PREFIX}announcement_bar`;
+export const ANNOUNCEMENT_BAR_UPDATED_EVENT = 'tiqsey_announcement_bar_updated';
+
+export function buildDefaultAnnouncementEndIso(): string {
+  // Default 6 days, 16 hours, 31 minutes from now to match the festive sale campaign window
+  const offsetMs = ((6 * 24 + 16) * 60 + 31) * 60 * 1000;
+  return new Date(Date.now() + offsetMs).toISOString();
+}
+
+export const DEFAULT_ANNOUNCEMENT_BAR_CONFIG: AnnouncementBarConfig = {
+  enabled: true,
+  badgeText: 'FESTIVE SALE',
+  prefixText: 'Save Upto',
+  highlightText: '40% off',
+  suffixText: 'On your trip',
+  ctaLabel: '',
+  linkUrl: '/hot-deals',
+  openInNewTab: false,
+  showCountdown: true,
+  countdownEndAt: buildDefaultAnnouncementEndIso(),
+  showSeconds: false,
+  autoHideOnExpiry: false,
+  themePreset: 'tiqsey-brand',
+  showDiagonalAccents: true,
+  dismissible: false,
+  stickyDesktop: false,
+};
+
+export function readLocalAnnouncementBarConfig(): AnnouncementBarConfig {
+  if (typeof window === 'undefined') return DEFAULT_ANNOUNCEMENT_BAR_CONFIG;
+  try {
+    const raw = localStorage.getItem(ANNOUNCEMENT_BAR_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        return {
+          ...DEFAULT_ANNOUNCEMENT_BAR_CONFIG,
+          ...parsed,
+        };
+      }
+    }
+  } catch {
+    // Ignore malformed local storage
+  }
+  return DEFAULT_ANNOUNCEMENT_BAR_CONFIG;
+}
 
 function buildAdminHeaders(adminEmail?: string): Record<string, string> {
   const headers: Record<string, string> = {
@@ -309,6 +385,7 @@ export async function syncPublicSiteConfigFromServer(): Promise<void> {
         navigation_menus?: NavigationMenusConfig | null;
         promotional_banners?: any[] | null;
         large_hero_banner?: any | null;
+        announcement_bar?: AnnouncementBarConfig | null;
         blog_posts?: any[] | null;
       };
     }>('/api/site/public-config', { method: 'GET', cache: 'no-cache' });
@@ -361,6 +438,15 @@ export async function syncPublicSiteConfigFromServer(): Promise<void> {
       try {
         localStorage.setItem('tiqsey_large_hero_banner_config', JSON.stringify(cfg.large_hero_banner));
         window.dispatchEvent(new Event('tiqsey_large_banner_updated'));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    if (cfg.announcement_bar && typeof cfg.announcement_bar === 'object') {
+      try {
+        localStorage.setItem(ANNOUNCEMENT_BAR_STORAGE_KEY, JSON.stringify(cfg.announcement_bar));
+        window.dispatchEvent(new Event(ANNOUNCEMENT_BAR_UPDATED_EVENT));
       } catch {
         // Ignore storage errors
       }

@@ -15,6 +15,7 @@ import Blog from './pages/Blog';
 import BlogPostForm from './pages/BlogPostForm';
 import PromotionalBanners from './pages/PromotionalBanners';
 import PromotionalBannerForm from './pages/PromotionalBannerForm';
+import AnnouncementBarManager from './pages/AnnouncementBarManager';
 import GeminiLogoShowcase from './pages/GeminiLogoShowcase';
 import FaviconManagement from './pages/FaviconManagement';
 import StorageManager from './pages/StorageManager';
@@ -84,6 +85,8 @@ export default function AdminApp({ basename }: AdminAppProps = {}) {
                   <Route path="promotional-banners" element={<PromotionalBanners />} />
                   <Route path="promotional-banners/new" element={<PromotionalBannerForm />} />
                   <Route path="promotional-banners/edit/:id" element={<PromotionalBannerForm />} />
+                  <Route path="marketing/announcement-bar" element={<AnnouncementBarManager />} />
+                  <Route path="announcement-bar" element={<AnnouncementBarManager />} />
                   <Route path="marketing/coupons" element={<CouponsManager />} />
                   <Route path="blog" element={<Blog />} />
                   <Route path="blog/new" element={<BlogPostForm />} />

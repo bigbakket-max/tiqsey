@@ -1,7 +1,6 @@
 import express from "express";
 import path from "path";
 import fs from "fs";
-import { createServer as createViteServer } from "vite";
 import * as dotenv from 'dotenv';
 import { GoogleGenAI } from "@google/genai";
 import Database from 'better-sqlite3';
@@ -1302,7 +1301,20 @@ function generatePnrNumber(): string {
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  const PORT = Number(process.env.PORT) || 3000;
+
+  const readCliArg = (flag: string): string | undefined => {
+    const argv = process.argv.slice(2);
+    for (let i = 0; i < argv.length; i += 1) {
+      const arg = argv[i];
+      if (arg === flag && i + 1 < argv.length) return argv[i + 1];
+      if (arg.startsWith(`${flag}=`)) return arg.slice(flag.length + 1);
+    }
+    return undefined;
+  };
+
+  const cliPort = Number(readCliArg('--port'));
+  const PORT = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : Number(process.env.PORT)) || 3000;
+  const HOST = (readCliArg('--host') || process.env.HOST || '0.0.0.0').trim() || '0.0.0.0';
   const rawAppMode = (process.env.APP_MODE || 'dual').trim().toLowerCase();
   const APP_MODE: 'admin' | 'public' | 'dual' =
     rawAppMode === 'admin' || rawAppMode === 'public' ? rawAppMode : 'dual';
@@ -1887,6 +1899,7 @@ async function startServer() {
     'marketing_coupons',
     'promotional_banners',
     'large_hero_banner',
+    'announcement_bar',
     'blog_posts',
   ]);
 
@@ -1896,6 +1909,7 @@ async function startServer() {
     'navigation_menus',
     'promotional_banners',
     'large_hero_banner',
+    'announcement_bar',
     'blog_posts',
   ] as const;
 
@@ -2022,6 +2036,10 @@ async function startServer() {
         if (typeof linkVal === 'string' && linkVal.trim() && !isSafeExternalOrRelativeUrl(linkVal)) {
           return res.status(400).json({ error: "Social links must use valid http:// or https:// URLs." });
         }
+      }
+    } else if (section === 'announcement_bar') {
+      if (typeof payload.linkUrl === 'string' && payload.linkUrl.trim() && !isSafeExternalOrRelativeUrl(payload.linkUrl)) {
+        return res.status(400).json({ error: "Announcement bar link must be a relative path (e.g. /hot-deals) or valid http/https URL." });
       }
     }
 
@@ -2938,6 +2956,19 @@ async function startServer() {
     return files;
   }
 
+  // Short-lived in-memory cache for unified media library listings to avoid hammering Supabase / Hostinger CPU on rapid reloads
+  const STORAGE_LIBRARY_CACHE_TTL_MS = 30000;
+  let storageLibraryCache: { expiresAt: number; bucket: string; payload: any } | null = null;
+  const invalidateStorageLibraryCache = () => {
+    storageLibraryCache = null;
+  };
+  app.use('/api/admin/storage', (req, _res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+      invalidateStorageLibraryCache();
+    }
+    return next();
+  });
+
   // Admin Storage API: Unified Media Library (all 7 buckets, folders, KPI metrics, reconciled metadata)
   app.get("/api/admin/storage/library", async (req, res) => {
     if (!checkAdminAuth(req)) {
@@ -2948,6 +2979,16 @@ async function startServer() {
       const supabase = getSupabaseClient();
       const projectId = getSupabaseProjectId();
       const requestedBucket = typeof req.query.bucket === 'string' ? req.query.bucket.trim() : 'all';
+      const bypassCache = req.query.refresh === '1' || req.query.refresh === 'true';
+
+      if (
+        !bypassCache &&
+        storageLibraryCache &&
+        storageLibraryCache.bucket === requestedBucket &&
+        storageLibraryCache.expiresAt > Date.now()
+      ) {
+        return res.json(storageLibraryCache.payload);
+      }
 
       if (!supabase) {
         return res.json({
@@ -3174,7 +3215,7 @@ async function startServer() {
       const totalDocuments = allFiles.filter((f) => f.mediaType === 'document').length;
       const totalBytes = allFiles.reduce((sum, f) => sum + (Number(f.size) || 0), 0);
 
-      return res.json({
+      const payload = {
         connected: true,
         projectId,
         storageEndpoint: projectId ? `https://${projectId}.supabase.co/storage/v1` : null,
@@ -3193,7 +3234,13 @@ async function startServer() {
         buckets: bucketDetails,
         folders: scopedFolders,
         files: scopedFiles,
-      });
+      };
+      storageLibraryCache = {
+        expiresAt: Date.now() + STORAGE_LIBRARY_CACHE_TTL_MS,
+        bucket: requestedBucket,
+        payload,
+      };
+      return res.json(payload);
     } catch (err: any) {
       console.error("[Admin Storage API] Library error:", err);
       return res.status(500).json({ error: err.message || "Failed to load media library" });
@@ -7334,29 +7381,88 @@ Do not include quotation marks or meta-commentary, output ONLY the complete Inst
     return next();
   });
 
-  // Vite middleware for development; serve built assets in production or standalone admin mode
+  // Vite middleware for development ONLY; compiled production bundles (dist/server.cjs) ALWAYS serve built static assets
   const adminDistPath = path.join(process.cwd(), 'dist-admin');
+  const publicDistPath = path.join(process.cwd(), 'dist-public');
+  const defaultDistPath = path.join(process.cwd(), 'dist');
+
+  const hasAdminDist = fs.existsSync(path.join(adminDistPath, 'index.html'));
+  const hasPublicDist = fs.existsSync(path.join(publicDistPath, 'index.html'));
+  const hasDefaultDist = fs.existsSync(path.join(defaultDistPath, 'index.html'));
+  const isCompiledServerBundle =
+    typeof process.argv[1] === 'string' && /\.cjs$/i.test(process.argv[1]);
+
   const shouldServeBuiltAssets =
     process.env.NODE_ENV === "production" ||
-    (APP_MODE === "admin" && fs.existsSync(path.join(adminDistPath, 'index.html')));
+    (isCompiledServerBundle && (hasAdminDist || hasPublicDist || hasDefaultDist)) ||
+    (APP_MODE === "admin" && hasAdminDist) ||
+    (APP_MODE === "public" && hasPublicDist);
+
+  let warmUpVite: (() => void) | null = null;
 
   if (!shouldServeBuiltAssets) {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: "spa",
+    let viteInstance: Awaited<ReturnType<typeof import("vite")["createServer"]>> | null = null;
+    let viteInitPromise: Promise<Awaited<ReturnType<typeof import("vite")["createServer"]>>> | null = null;
+
+    const getViteServer = () => {
+      if (!viteInitPromise) {
+        viteInitPromise = (async () => {
+          const { createServer: createViteServer } = await import("vite");
+          const vite = await createViteServer({
+            server: {
+              middlewareMode: true,
+              hmr: process.env.DISABLE_HMR !== 'true',
+            },
+            appType: "spa",
+          });
+          viteInstance = vite;
+          return vite;
+        })().catch((err) => {
+          viteInitPromise = null;
+          throw err;
+        });
+      }
+      return viteInitPromise;
+    };
+
+    warmUpVite = () => {
+      void getViteServer().catch((err) => {
+        console.error('[Vite] Background dev server initialization failed:', err);
+      });
+    };
+
+    app.use((req, res, next) => {
+      if (viteInstance) {
+        return viteInstance.middlewares(req, res, next);
+      }
+      getViteServer()
+        .then((vite) => vite.middlewares(req, res, next))
+        .catch((err) => {
+          console.error('[Vite] Failed to serve request via dev middleware:', err);
+          if (!res.headersSent) {
+            res.status(503).send('Development server is initializing. Please refresh in a moment.');
+          }
+        });
     });
-    app.use(vite.middlewares);
   } else {
-    const publicDistPath = path.join(process.cwd(), 'dist-public');
-    const defaultDistPath = path.join(process.cwd(), 'dist');
+    const staticOptions: Parameters<typeof express.static>[1] = {
+      etag: true,
+      lastModified: true,
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('.html')) {
+          res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+        } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+          // Fingerprinted Vite bundles are immutable — cache aggressively to avoid repeated Hostinger hits
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else {
+          res.setHeader('Cache-Control', 'public, max-age=3600');
+        }
+      },
+    };
 
-    const hasAdminDist = fs.existsSync(path.join(adminDistPath, 'index.html'));
-    const hasPublicDist = fs.existsSync(path.join(publicDistPath, 'index.html'));
-    const hasDefaultDist = fs.existsSync(path.join(defaultDistPath, 'index.html'));
-
-    const adminStatic = hasAdminDist ? express.static(adminDistPath) : null;
-    const publicStatic = hasPublicDist ? express.static(publicDistPath) : null;
-    const defaultStatic = hasDefaultDist ? express.static(defaultDistPath) : null;
+    const adminStatic = hasAdminDist ? express.static(adminDistPath, staticOptions) : null;
+    const publicStatic = hasPublicDist ? express.static(publicDistPath, staticOptions) : null;
+    const defaultStatic = hasDefaultDist ? express.static(defaultDistPath, staticOptions) : null;
 
     const pickDistForRequest = (req: express.Request) => {
       if (APP_MODE === 'admin' || isAdminRequestHost(req)) {
@@ -7372,7 +7478,7 @@ Do not include quotation marks or meta-commentary, output ONLY the complete Inst
       }
       if (hasDefaultDist) return { dir: defaultDistPath, staticMw: defaultStatic! };
       if (hasAdminDist) return { dir: adminDistPath, staticMw: adminStatic! };
-      return { dir: defaultDistPath, staticMw: express.static(defaultDistPath) };
+      return { dir: defaultDistPath, staticMw: express.static(defaultDistPath, staticOptions) };
     };
 
     app.use((req, res, next) => {
@@ -7382,13 +7488,38 @@ Do not include quotation marks or meta-commentary, output ONLY the complete Inst
 
     app.get('*', (req, res) => {
       const target = pickDistForRequest(req);
-      return res.sendFile(path.join(target.dir, 'index.html'));
+      const indexFile = path.join(target.dir, 'index.html');
+      if (!fs.existsSync(indexFile)) {
+        return res.status(503).send('Application assets are still building. Please retry in a moment.');
+      }
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      return res.sendFile(indexFile);
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running on http://localhost:${PORT} (mode: ${APP_MODE})`);
+  const httpServer = app.listen(PORT, HOST, () => {
+    console.log(
+      `Server running on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT} (mode: ${APP_MODE}, static: ${shouldServeBuiltAssets})`
+    );
+    if (warmUpVite) {
+      warmUpVite();
+    }
+  });
+
+  httpServer.on('error', (err) => {
+    console.error('[Server] HTTP server failed to bind:', err);
   });
 }
 
-startServer();
+process.on('unhandledRejection', (reason) => {
+  console.error('[Server] Unhandled promise rejection:', reason);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('[Server] Uncaught exception:', err);
+});
+
+startServer().catch((err) => {
+  console.error('[Server] Fatal startup error:', err);
+  process.exit(1);
+});

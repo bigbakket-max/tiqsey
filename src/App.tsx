@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import Header from "./components/Header";
+import PromotionalAnnouncementBar from "./components/PromotionalAnnouncementBar";
 import Hero from "./components/Hero";
 import FeaturedDestinations from "./components/FeaturedDestinations";
 import PopularAttractions from "./components/PopularAttractions";
@@ -655,6 +656,21 @@ export default function App() {
   return (
     <ErrorBoundary>
       <div className="min-h-screen max-w-full overflow-x-clip bg-[#f0f4f8] dark:bg-slate-950 font-sans selection:bg-brand/10 selection:text-brand transition-colors duration-300">
+        <PromotionalAnnouncementBar
+          onNavigate={(url) => {
+            if (url === "/") {
+              navigateHome();
+            } else if (url.startsWith("/")) {
+              window.history.pushState({}, "", url);
+              const parsed = parseInitialRoute();
+              setSelectedAttractionId(parsed.attractionId);
+              setSelectedDestination(parsed.destination);
+              setCurrentPage(parsed.page);
+              setActiveCategoryFilter(null);
+              window.scrollTo(0, 0);
+            }
+          }}
+        />
         <LanguageDetectionBanner />
         <Header
           activePage={currentPage}

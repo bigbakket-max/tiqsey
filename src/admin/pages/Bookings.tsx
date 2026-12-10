@@ -721,7 +721,7 @@ export default function Bookings() {
     selectedBookingRef.current = selectedBooking;
   }, [selectedBooking]);
 
-  // Load bookings on mount and set up gentle background refresh (45s when tab is active)
+  // Load bookings on mount and set up low-frequency background refresh (5 min when tab is active)
   useEffect(() => {
     loadBookings(false);
 
@@ -729,7 +729,7 @@ export default function Bookings() {
       if (document.visibilityState === 'visible') {
         loadBookings(true);
       }
-    }, 45000);
+    }, 300000);
 
     return () => clearInterval(interval);
   }, []);

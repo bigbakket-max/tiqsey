@@ -343,15 +343,9 @@ export default function StorageManager() {
     [adminEmail, showToast]
   );
 
-  // Initial load + gentle periodic refresh (every 2 min when tab is visible)
+  // Initial load (refreshes automatically after uploads, deletes, renames, or manual Refresh click)
   useEffect(() => {
     loadLibrary(false);
-    const interval = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        loadLibrary(true);
-      }
-    }, 120000);
-    return () => clearInterval(interval);
   }, [loadLibrary]);
 
   // Reset folder breadcrumb when switching buckets
