@@ -231,11 +231,13 @@ export default function Hero({ onSelectDestination, onSearch }: HeroProps) {
               <span className="block font-black text-brand">
                 {t('heroTitle3', 'experiences')}
               </span>
-              <span className="inline-flex items-center justify-center flex-wrap gap-x-2 font-['Caveat',cursive] font-bold text-[32px] sm:text-4xl md:text-5xl lg:text-[56px] xl:text-[62px] tracking-normal leading-tight mt-0.5 max-w-full">
-                <span className="relative inline-block text-amber-500 dark:text-amber-400">
-                  {t('heroTitle4', 'around the world')}
+              <span className="inline-flex items-center justify-center flex-wrap gap-x-2 font-['Sedgwick_Ave','Caveat_Brush','Caveat',cursive] font-normal text-[32px] sm:text-[42px] md:text-[50px] lg:text-[56px] xl:text-[62px] tracking-[0.01em] leading-[1.15] mt-1 max-w-full">
+                <span className="relative inline-block -rotate-[1.5deg] px-2 pb-1">
+                  <span className="bg-gradient-to-r from-[#ea580c] via-[#f97316] to-[#f59e0b] dark:from-[#fb923c] dark:via-[#f97316] dark:to-[#fbbf24] bg-clip-text text-transparent">
+                    {t('heroTitle4', 'around the world')}
+                  </span>
                   <svg
-                    className="absolute -bottom-2 sm:-bottom-3 left-0 w-full h-3 text-amber-500 dark:text-amber-400 pointer-events-none"
+                    className="absolute -bottom-1.5 sm:-bottom-2 left-1 right-1 w-[calc(100%-8px)] h-3 text-[#f97316] dark:text-[#fb923c] pointer-events-none"
                     viewBox="0 0 100 12"
                     fill="none"
                     xmlns="http://www.w3.org/2000/svg"
