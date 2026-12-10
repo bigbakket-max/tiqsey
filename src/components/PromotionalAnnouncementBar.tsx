@@ -690,15 +690,15 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
     >
       {/* Centered Promo Lockup with Optional Angled Ribbon Accents */}
       <div className="flex items-center justify-center gap-2.5 sm:gap-3.5 min-w-0">
-        {config.showDiagonalAccents && (
+        {config.showDiagonalAccents && config.enableShimmer === false && (
           <div
             aria-hidden="true"
             className={`${
               forceCompact ? 'hidden' : 'hidden sm:flex'
             } items-stretch h-10 -my-2.5 mr-1 shrink-0 select-none pointer-events-none`}
           >
-            <span className={`w-[3px] -skew-x-[18deg] ${preset.accentThinClass}`} />
-            <span className={`w-[10px] ml-1.5 -skew-x-[18deg] ${preset.accentThickClass}`} />
+            <span className={`w-[5px] -skew-x-[20deg] ${preset.accentThinClass}`} />
+            <span className={`w-[18px] ml-2 -skew-x-[20deg] ${preset.accentThickClass}`} />
           </div>
         )}
 
@@ -793,7 +793,24 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
         aria-hidden="true"
         className="absolute inset-0 overflow-hidden pointer-events-none select-none z-0"
       >
-        <div className="tiqsey-announcement-sheen" />
+        <div className="tiqsey-announcement-sheen-track">
+          {config.showDiagonalAccents ? (
+            <div className="tiqsey-announcement-sheen-ribbons">
+              <span
+                className={`w-[6px] h-full ${
+                  isCustomTheme ? 'bg-white/35' : preset.accentThinClass
+                }`}
+              />
+              <span
+                className={`w-[20px] h-full ml-[8px] ${
+                  isCustomTheme ? 'bg-white/35' : preset.accentThickClass
+                }`}
+              />
+            </div>
+          ) : (
+            <div className="tiqsey-announcement-sheen-soft" />
+          )}
+        </div>
       </div>
     ) : null;
 

@@ -122,40 +122,66 @@
 /* Top Promotional Announcement Bar: Diagonal Shimmer / Sheen Sweep */
 @keyframes tiqsey-announcement-sheen {
   0% {
-    transform: translate3d(-65%, 0, 0);
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
   }
   58% {
-    transform: translate3d(65%, 0, 0);
+    transform: translate3d(calc(100% + 180px), 0, 0);
+    opacity: 1;
+  }
+  64% {
+    transform: translate3d(calc(100% + 180px), 0, 0);
+    opacity: 0;
   }
   100% {
-    transform: translate3d(65%, 0, 0);
+    transform: translate3d(calc(100% + 180px), 0, 0);
+    opacity: 0;
   }
 }
 
-.tiqsey-announcement-sheen {
+.tiqsey-announcement-sheen-track {
   position: absolute;
-  top: -35%;
-  bottom: -35%;
-  left: 0;
+  inset: 0;
   width: 100%;
-  background: linear-gradient(
-    112deg,
-    transparent 35%,
-    rgba(255, 255, 255, 0.06) 41%,
-    rgba(255, 255, 255, 0.28) 46.5%,
-    rgba(255, 255, 255, 0.38) 48%,
-    rgba(255, 255, 255, 0.12) 50.5%,
-    rgba(255, 255, 255, 0.03) 52%,
-    rgba(255, 255, 255, 0.22) 53.5%,
-    transparent 58%
-  );
-  animation: tiqsey-announcement-sheen 4.4s cubic-bezier(0.35, 0, 0.25, 1) infinite;
-  will-change: transform;
+  height: 100%;
+  animation: tiqsey-announcement-sheen 3.4s cubic-bezier(0.35, 0.04, 0.25, 1) infinite;
+  will-change: transform, opacity;
   pointer-events: none;
 }
 
+.tiqsey-announcement-sheen-ribbons {
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: -48px;
+  display: flex;
+  align-items: stretch;
+  transform: skewX(-20deg);
+  filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.22));
+}
+
+.tiqsey-announcement-sheen-soft {
+  position: absolute;
+  top: -35%;
+  bottom: -35%;
+  left: -170px;
+  width: 160px;
+  transform: skewX(-20deg);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.08) 25%,
+    rgba(255, 255, 255, 0.34) 50%,
+    rgba(255, 255, 255, 0.08) 75%,
+    transparent 100%
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .tiqsey-announcement-sheen {
+  .tiqsey-announcement-sheen-track {
     display: none;
   }
 }
