@@ -392,7 +392,7 @@ export const DEFAULT_ANNOUNCEMENT_BAR_CONFIG: AnnouncementBarConfig = {
   openInNewTab: false,
   showCountdown: true,
   countdownEndAt: buildDefaultAnnouncementEndIso(),
-  showSeconds: false,
+  showSeconds: true,
   autoHideOnExpiry: false,
   themePreset: 'tiqsey-brand',
   customColors: DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS,

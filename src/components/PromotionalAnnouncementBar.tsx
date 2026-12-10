@@ -23,6 +23,9 @@ export interface AnnouncementPresetStyle {
   accentThickClass: string;
   textClass: string;
   timerClass: string;
+  timerTileClass: string;
+  timerAccentTileClass: string;
+  timerLabelClass: string;
   ctaClass: string;
   swatchClass: string;
 }
@@ -50,6 +53,9 @@ export const ANNOUNCEMENT_BAR_PRESETS: Record<BuiltInAnnouncementPresetId, Annou
     accentThickClass: 'bg-white/20',
     textClass: 'text-white',
     timerClass: 'bg-[#071124]/70 border border-white/20 text-white backdrop-blur-xs',
+    timerTileClass: 'bg-[#231f2a]/90 border border-white/15 text-white',
+    timerAccentTileClass: 'bg-[#ff9eb8] text-[#14121d] border border-white/25',
+    timerLabelClass: 'text-white/95',
     ctaClass: 'bg-white text-[#e3000f] hover:bg-slate-50 shadow-xs',
     swatchClass: 'bg-gradient-to-r from-[#b8000c] via-[#e3000f] to-[#b8000c]',
   },
@@ -62,6 +68,9 @@ export const ANNOUNCEMENT_BAR_PRESETS: Record<BuiltInAnnouncementPresetId, Annou
     accentThickClass: 'bg-[#e3000f]/45',
     textClass: 'text-white',
     timerClass: 'bg-[#e3000f] text-white shadow-xs',
+    timerTileClass: 'bg-[#33313b] border border-white/10 text-white',
+    timerAccentTileClass: 'bg-[#ff9eb8] text-[#14121d]',
+    timerLabelClass: 'text-[#ff7597]',
     ctaClass: 'bg-[#e3000f] hover:bg-[#c7000d] text-white',
     swatchClass: 'bg-gradient-to-r from-[#040a17] via-[#0f172a] to-[#e3000f]',
   },
@@ -74,6 +83,9 @@ export const ANNOUNCEMENT_BAR_PRESETS: Record<BuiltInAnnouncementPresetId, Annou
     accentThickClass: 'bg-white/35',
     textClass: 'text-white',
     timerClass: 'bg-[#6E4500]/70 text-white',
+    timerTileClass: 'bg-[#2a1e16]/85 border border-white/20 text-white',
+    timerAccentTileClass: 'bg-[#ff9eb8] text-[#14121d] border border-white/25',
+    timerLabelClass: 'text-white/95',
     ctaClass: 'bg-white/20 hover:bg-white/30 text-white border border-white/35',
     swatchClass: 'bg-gradient-to-r from-[#FFCF1B] via-[#FF7300] to-[#FFCF1B]',
   },
@@ -86,6 +98,9 @@ export const ANNOUNCEMENT_BAR_PRESETS: Record<BuiltInAnnouncementPresetId, Annou
     accentThickClass: 'bg-white/20',
     textClass: 'text-white',
     timerClass: 'bg-[#040a17]/65 border border-white/15 text-white',
+    timerTileClass: 'bg-[#231f2a]/90 border border-white/15 text-white',
+    timerAccentTileClass: 'bg-[#ff9eb8] text-[#14121d] border border-white/25',
+    timerLabelClass: 'text-white/95',
     ctaClass: 'bg-white text-[#c7000d] hover:bg-red-50',
     swatchClass: 'bg-gradient-to-r from-[#ff2a3b] via-[#e3000f] to-[#9e000a]',
   },
@@ -98,6 +113,9 @@ export const ANNOUNCEMENT_BAR_PRESETS: Record<BuiltInAnnouncementPresetId, Annou
     accentThickClass: 'bg-white/25',
     textClass: 'text-white',
     timerClass: 'bg-slate-950/35 text-white',
+    timerTileClass: 'bg-[#172136]/85 border border-white/15 text-white',
+    timerAccentTileClass: 'bg-[#ff9eb8] text-[#14121d] border border-white/25',
+    timerLabelClass: 'text-white/95',
     ctaClass: 'bg-white text-blue-700 hover:bg-blue-50',
     swatchClass: 'bg-gradient-to-r from-[#0EA5E9] via-[#2563EB] to-[#0284C7]',
   },
@@ -110,6 +128,9 @@ export const ANNOUNCEMENT_BAR_PRESETS: Record<BuiltInAnnouncementPresetId, Annou
     accentThickClass: 'bg-white/25',
     textClass: 'text-white',
     timerClass: 'bg-slate-950/35 text-white',
+    timerTileClass: 'bg-[#122620]/85 border border-white/15 text-white',
+    timerAccentTileClass: 'bg-[#ff9eb8] text-[#14121d] border border-white/25',
+    timerLabelClass: 'text-white/95',
     ctaClass: 'bg-white text-emerald-800 hover:bg-emerald-50',
     swatchClass: 'bg-gradient-to-r from-[#10B981] via-[#059669] to-[#047857]',
   },
@@ -122,6 +143,9 @@ export const ANNOUNCEMENT_BAR_PRESETS: Record<BuiltInAnnouncementPresetId, Annou
     accentThickClass: 'bg-amber-400/30',
     textClass: 'text-white',
     timerClass: 'bg-amber-500/20 border border-amber-400/40 text-amber-200',
+    timerTileClass: 'bg-[#33313b] border border-white/10 text-white',
+    timerAccentTileClass: 'bg-[#ff9eb8] text-[#14121d]',
+    timerLabelClass: 'text-[#ff7597]',
     ctaClass: 'bg-amber-400 text-slate-950 hover:bg-amber-300',
     swatchClass: 'bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#0F172A]',
   },
@@ -134,6 +158,9 @@ export const ANNOUNCEMENT_BAR_PRESETS: Record<BuiltInAnnouncementPresetId, Annou
     accentThickClass: 'bg-white/25',
     textClass: 'text-white',
     timerClass: 'bg-black/35 text-white',
+    timerTileClass: 'bg-[#261b26]/85 border border-white/15 text-white',
+    timerAccentTileClass: 'bg-[#ff9eb8] text-[#14121d] border border-white/25',
+    timerLabelClass: 'text-white/95',
     ctaClass: 'bg-white/20 hover:bg-white/30 text-white border border-white/35',
     swatchClass: 'bg-gradient-to-r from-[#F59E0B] via-[#EA580C] to-[#DB2777]',
   },
@@ -380,67 +407,89 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
         )}
       </div>
 
-      {/* Right-Aligned Countdown Timer Badge (matches website slate & tabular Plus Jakarta Sans) */}
+      {/* Right-Aligned Digital Tile Countdown Clock (DAYS | HRS | MIN | SEC) */}
       {config.showCountdown && (
         <div
           className={`${
             forceCompact
               ? 'static'
-              : 'static md:absolute md:right-6 lg:right-10 md:top-1/2 md:-translate-y-1/2'
-          } ${config.dismissible && !forceCompact ? 'md:right-12 lg:right-14' : ''} shrink-0`}
+              : 'static lg:absolute lg:right-6 xl:right-10 lg:top-1/2 lg:-translate-y-1/2'
+          } ${config.dismissible && !forceCompact ? 'lg:right-12 xl:right-14' : ''} shrink-0`}
         >
-          <div
-            style={
-              customColors
-                ? {
-                    backgroundColor: customColors.timerBgColor,
-                    color: customColors.timerTextColor,
-                  }
-                : undefined
-            }
-            className={`font-sans inline-flex items-baseline gap-1 px-3 sm:px-3.5 py-1 rounded-lg font-semibold tracking-tight tabular-nums shadow-xs ${
-              isCustomTheme ? 'border border-white/20' : preset.timerClass
-            } ${forceCompact ? 'text-xs' : 'text-[12px] sm:text-[13.5px]'}`}
-            aria-label={`Sale ends in ${countdown.days} days, ${countdown.hours} hours, ${countdown.minutes} minutes`}
-          >
-            {countdown.expired ? (
-              <span className="text-xs font-bold tracking-tight uppercase">Offer Ended</span>
-            ) : (
-              <>
-                <span>
-                  <strong className="font-extrabold">{countdown.days}</strong>
-                  <span className="text-[10px] sm:text-[11px] font-semibold opacity-90 ml-0.5">
-                    days
-                  </span>
-                </span>
-                <span className="opacity-70 font-bold mx-0.5">:</span>
-                <span>
-                  <strong className="font-extrabold">{pad2(countdown.hours)}</strong>
-                  <span className="text-[10px] sm:text-[11px] font-semibold opacity-90 ml-0.5">
-                    hrs
-                  </span>
-                </span>
-                <span className="opacity-70 font-bold mx-0.5">:</span>
-                <span>
-                  <strong className="font-extrabold">{pad2(countdown.minutes)}</strong>
-                  <span className="text-[10px] sm:text-[11px] font-semibold opacity-90 ml-0.5">
-                    min
-                  </span>
-                </span>
-                {config.showSeconds && (
-                  <>
-                    <span className="opacity-70 font-bold mx-0.5">:</span>
-                    <span>
-                      <strong className="font-extrabold">{pad2(countdown.seconds)}</strong>
-                      <span className="text-[10px] sm:text-[11px] font-semibold opacity-90 ml-0.5">
-                        sec
+          {countdown.expired ? (
+            <div
+              style={
+                customColors
+                  ? {
+                      backgroundColor: customColors.timerBgColor,
+                      color: customColors.timerTextColor,
+                    }
+                  : undefined
+              }
+              className={`font-sans inline-flex items-center px-3 py-1 rounded-md text-[11px] font-bold tracking-wider uppercase shadow-xs ${
+                isCustomTheme ? 'border border-white/20' : preset.timerTileClass
+              }`}
+            >
+              Offer Ended
+            </div>
+          ) : (
+            (() => {
+              const clockUnits = [
+                { key: 'days', value: pad2(countdown.days), label: 'DAYS', accent: false },
+                { key: 'hrs', value: pad2(countdown.hours), label: 'HRS', accent: false },
+                { key: 'min', value: pad2(countdown.minutes), label: 'MIN', accent: !config.showSeconds },
+                ...(config.showSeconds
+                  ? [{ key: 'sec', value: pad2(countdown.seconds), label: 'SEC', accent: true }]
+                  : []),
+              ];
+              return (
+                <div
+                  className="font-sans inline-flex items-center gap-1.5 sm:gap-2"
+                  aria-label={`Sale ends in ${countdown.days} days, ${countdown.hours} hours, ${countdown.minutes} minutes${
+                    config.showSeconds ? `, ${countdown.seconds} seconds` : ''
+                  }`}
+                >
+                  {clockUnits.map((unit) => (
+                    <div key={unit.key} className="flex flex-col items-center">
+                      <span
+                        style={
+                          customColors && !unit.accent
+                            ? {
+                                backgroundColor: customColors.timerBgColor,
+                                color: customColors.timerTextColor,
+                              }
+                            : undefined
+                        }
+                        className={`inline-flex items-center justify-center rounded-[5px] font-extrabold tracking-tight tabular-nums leading-none shadow-xs ${
+                          forceCompact
+                            ? 'min-w-[26px] h-[22px] px-1 text-[11.5px]'
+                            : 'min-w-[28px] sm:min-w-[32px] h-[23px] sm:h-[26px] px-1.5 text-[12px] sm:text-[13.5px]'
+                        } ${
+                          unit.accent
+                            ? isCustomTheme
+                              ? 'bg-[#ff9eb8] text-[#14121d] border border-white/20'
+                              : preset.timerAccentTileClass
+                            : isCustomTheme
+                              ? 'border border-white/15'
+                              : preset.timerTileClass
+                        }`}
+                      >
+                        {unit.value}
                       </span>
-                    </span>
-                  </>
-                )}
-              </>
-            )}
-          </div>
+                      <span
+                        style={customColors ? { color: customColors.textColor } : undefined}
+                        className={`mt-0.5 font-bold uppercase tracking-[0.09em] leading-none ${
+                          forceCompact ? 'text-[7.5px]' : 'text-[8px] sm:text-[8.5px]'
+                        } ${isCustomTheme ? 'opacity-90' : preset.timerLabelClass}`}
+                      >
+                        {unit.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()
+          )}
         </div>
       )}
 
