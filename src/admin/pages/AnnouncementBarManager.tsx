@@ -18,8 +18,6 @@ import {
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
 import {
-  ANNOUNCEMENT_BAR_STORAGE_KEY,
-  ANNOUNCEMENT_BAR_UPDATED_EVENT,
   DEFAULT_ANNOUNCEMENT_BAR_CONFIG,
   DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS,
   buildDefaultAnnouncementEndIso,
@@ -220,16 +218,10 @@ export default function AnnouncementBarManager() {
       setConfig(sanitized);
       setHasUnsavedChanges(false);
       setLastUpdated(result.updatedAt || new Date().toISOString());
-      try {
-        localStorage.setItem(ANNOUNCEMENT_BAR_STORAGE_KEY, JSON.stringify(sanitized));
-        window.dispatchEvent(new Event(ANNOUNCEMENT_BAR_UPDATED_EVENT));
-      } catch {
-        // Ignore storage errors
-      }
       adminToast.notify(
         'success',
         result.source === 'server'
-          ? 'Announcement bar saved and published to the live website.'
+          ? 'Announcement bar saved and pushed live to the website.'
           : 'Announcement bar saved locally.'
       );
     } finally {

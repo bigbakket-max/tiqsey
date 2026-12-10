@@ -1472,8 +1472,26 @@ export default function Inventory() {
         fetch(resolveApiUrl(`/api/inventory/attractions/${encodeURIComponent(id)}`), {
           method: "DELETE",
           credentials: "include",
+          cache: "no-store",
           headers: { "X-Requested-With": "XMLHttpRequest" },
-        }).catch(() => {});
+        })
+          .then((res) => {
+            if (res.ok) {
+              void import("../../utils/adminConfigClient").then(({ broadcastLocalSiteUpdate }) => {
+                broadcastLocalSiteUpdate({
+                  type: "attractions",
+                  section: "attractions",
+                  updatedAt: new Date().toISOString(),
+                  payload: { deletedId: id },
+                });
+              });
+            } else {
+              triggerInventoryToast("Deleted locally, but server sync returned an error. Please check your admin session.", "error");
+            }
+          })
+          .catch(() => {
+            triggerInventoryToast("Deleted locally, but could not reach the server to sync.", "error");
+          });
         setConfirmDialog(null);
         triggerInventoryToast("Activity deleted and catalog synced.", "success");
       }
@@ -1733,17 +1751,42 @@ export default function Inventory() {
     const cleanList = deduplicateAttractions(updatedList);
     setAttractions(cleanList);
     syncCustomAttractions(cleanList);
-    fetch(resolveApiUrl("/api/inventory/attractions"), {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Requested-With": "XMLHttpRequest",
-      },
-      body: JSON.stringify(attractionData)
-    }).catch(() => {});
+    try {
+      const saveResp = await fetch(resolveApiUrl("/api/inventory/attractions"), {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        body: JSON.stringify(attractionData)
+      });
+      if (!saveResp.ok) {
+        let errMessage = `Failed to publish attraction to the live server (HTTP ${saveResp.status}).`;
+        try {
+          const errJson = await saveResp.json();
+          if (errJson?.error) errMessage = errJson.error;
+        } catch {
+          // Non-JSON response
+        }
+        triggerInventoryToast(errMessage, "error");
+        return;
+      }
+      void import("../../utils/adminConfigClient").then(({ broadcastLocalSiteUpdate }) => {
+        broadcastLocalSiteUpdate({
+          type: "attractions",
+          section: "attractions",
+          updatedAt: new Date().toISOString(),
+        });
+      });
+    } catch {
+      triggerInventoryToast("Could not connect to the backend server to publish attraction changes.", "error");
+      return;
+    }
     loadedIdRef.current = null;
     setShowSaveConfirm(false);
+    triggerInventoryToast("Attraction saved and published live to the website.", "success");
     navigate("/inventory");
     } finally {
       hideLoader();
@@ -1889,8 +1932,22 @@ export default function Inventory() {
           fetch(resolveApiUrl(`/api/inventory/attractions/${encodeURIComponent(delId)}`), {
             method: "DELETE",
             credentials: "include",
+            cache: "no-store",
             headers: { "X-Requested-With": "XMLHttpRequest" },
-          }).catch(() => {});
+          })
+            .then((res) => {
+              if (res.ok) {
+                void import("../../utils/adminConfigClient").then(({ broadcastLocalSiteUpdate }) => {
+                  broadcastLocalSiteUpdate({
+                    type: "attractions",
+                    section: "attractions",
+                    updatedAt: new Date().toISOString(),
+                    payload: { deletedId: delId },
+                  });
+                });
+              }
+            })
+            .catch(() => {});
         });
         setSelectedProductIds([]);
         setConfirmDialog(null);

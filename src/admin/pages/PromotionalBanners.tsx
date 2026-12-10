@@ -44,8 +44,10 @@ import {
   reorderBanners, 
   duplicateBanner, 
   resetToDefaultBanners,
-  BANNER_UPDATE_EVENT 
+  BANNER_UPDATE_EVENT,
+  BANNER_SYNC_ERROR_EVENT
 } from '../../utils/bannerStorage';
+import { syncPublicSiteConfigFromServer } from '../../utils/adminConfigClient';
 import BannerCard from '../../components/BannerCard';
 import LargeBannerManager from '../components/LargeBannerManager';
 import { AdminStatusBadge, ADMIN_EASE } from '../components/AdminMotion';
@@ -105,8 +107,17 @@ export default function PromotionalBanners() {
 
   useEffect(() => {
     loadData();
+    void syncPublicSiteConfigFromServer(true);
+    const handleSyncError = (e: Event) => {
+      const detail = (e as CustomEvent<{ error?: string }>).detail;
+      notify('error', detail?.error || 'Failed to publish banner changes to the live server.');
+    };
     window.addEventListener(BANNER_UPDATE_EVENT, loadData);
-    return () => window.removeEventListener(BANNER_UPDATE_EVENT, loadData);
+    window.addEventListener(BANNER_SYNC_ERROR_EVENT, handleSyncError);
+    return () => {
+      window.removeEventListener(BANNER_UPDATE_EVENT, loadData);
+      window.removeEventListener(BANNER_SYNC_ERROR_EVENT, handleSyncError);
+    };
   }, []);
 
   const handleToggleActive = (id: string, e: React.MouseEvent) => {

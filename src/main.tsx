@@ -8,7 +8,7 @@ import { WishlistProvider } from './contexts/WishlistContext';
 import { BlogProvider } from './contexts/BlogContext';
 import { HelmetProvider } from 'react-helmet-async';
 import { fetchActiveFavicon, applyFaviconToDocument, FAVICON_STORAGE_KEY } from './utils/faviconManager';
-import { syncPublicSiteConfigFromServer } from './utils/adminConfigClient';
+import { startLiveSiteSync } from './utils/adminConfigClient';
 import ErrorBoundary from './components/ErrorBoundary';
 import {
   APP_MODE,
@@ -44,12 +44,15 @@ function Root() {
     }
   }, [isBlockedAdminPath]);
 
-  // Synchronize and apply live dynamic favicon across the entire application and tabs
+  // Synchronize live site config, banners, announcement bar, attractions, and favicon in real time
   useEffect(() => {
     if (isBlockedAdminPath) return;
-    fetchActiveFavicon().then(applyFaviconToDocument).catch(() => {});
+
+    let stopLiveSync: (() => void) | null = null;
     if (!isAdminRoute) {
-      syncPublicSiteConfigFromServer().catch(() => {});
+      stopLiveSync = startLiveSiteSync();
+    } else {
+      fetchActiveFavicon().then(applyFaviconToDocument).catch(() => {});
     }
 
     const handleStorage = (e: StorageEvent) => {
@@ -63,8 +66,11 @@ function Root() {
     };
 
     window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
-  }, [isBlockedAdminPath]);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      stopLiveSync?.();
+    };
+  }, [isBlockedAdminPath, isAdminRoute]);
 
   if (isBlockedAdminPath) {
     return (

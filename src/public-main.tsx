@@ -8,11 +8,10 @@ import { WishlistProvider } from './contexts/WishlistContext';
 import { BlogProvider } from './contexts/BlogContext';
 import { HelmetProvider } from 'react-helmet-async';
 import {
-  fetchActiveFavicon,
   applyFaviconToDocument,
   FAVICON_STORAGE_KEY,
 } from './utils/faviconManager';
-import { syncPublicSiteConfigFromServer } from './utils/adminConfigClient';
+import { startLiveSiteSync } from './utils/adminConfigClient';
 import ErrorBoundary from './components/ErrorBoundary';
 
 function PublicRoot() {
@@ -26,8 +25,7 @@ function PublicRoot() {
 
   useEffect(() => {
     if (isBlockedAdminPath) return;
-    fetchActiveFavicon().then(applyFaviconToDocument).catch(() => {});
-    syncPublicSiteConfigFromServer().catch(() => {});
+    const stopLiveSync = startLiveSiteSync();
 
     const handleStorage = (e: StorageEvent) => {
       if (e.key === FAVICON_STORAGE_KEY && e.newValue) {
@@ -40,7 +38,10 @@ function PublicRoot() {
     };
 
     window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      stopLiveSync();
+    };
   }, [isBlockedAdminPath]);
 
   if (isBlockedAdminPath) {

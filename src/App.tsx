@@ -36,6 +36,11 @@ import LanguageDetectionBanner from "./components/LanguageDetectionBanner";
 import MobileBottomNav from "./components/MobileBottomNav";
 
 import ErrorBoundary from "./components/ErrorBoundary";
+import {
+  PUBLIC_SITE_CONFIG_EVENT,
+  readLocalWebsiteSettings,
+  type WebsiteSettingsConfig,
+} from "./utils/adminConfigClient";
 
 type AppPage =
   | "home"
@@ -182,13 +187,25 @@ export default function App() {
   const [wishlistOpen, setWishlistOpen] = useState(false);
 
   const [attractionsRev, setAttractionsRev] = useState(0);
+  const [websiteSettings, setWebsiteSettings] = useState<WebsiteSettingsConfig>(() =>
+    readLocalWebsiteSettings()
+  );
 
   useEffect(() => {
     const handleUpdate = () => {
       setAttractionsRev((prev) => prev + 1);
     };
+    const handleConfigUpdate = () => {
+      setWebsiteSettings(readLocalWebsiteSettings());
+    };
     window.addEventListener("tiqsey_attractions_updated", handleUpdate);
-    return () => window.removeEventListener("tiqsey_attractions_updated", handleUpdate);
+    window.addEventListener(PUBLIC_SITE_CONFIG_EVENT, handleConfigUpdate);
+    window.addEventListener("storage", handleConfigUpdate);
+    return () => {
+      window.removeEventListener("tiqsey_attractions_updated", handleUpdate);
+      window.removeEventListener(PUBLIC_SITE_CONFIG_EVENT, handleConfigUpdate);
+      window.removeEventListener("storage", handleConfigUpdate);
+    };
   }, []);
 
   // Synchronize route when user clicks Browser Back/Forward buttons
@@ -656,6 +673,14 @@ export default function App() {
   return (
     <ErrorBoundary>
       <div className="min-h-screen max-w-full overflow-x-clip bg-[#f0f4f8] dark:bg-slate-950 font-sans selection:bg-brand/10 selection:text-brand transition-colors duration-300">
+        {websiteSettings.maintenanceMode && websiteSettings.maintenanceMessage && (
+          <div
+            role="status"
+            className="w-full bg-amber-500 text-slate-950 text-xs sm:text-sm font-semibold px-4 py-2 text-center"
+          >
+            {websiteSettings.maintenanceMessage}
+          </div>
+        )}
         <PromotionalAnnouncementBar
           onNavigate={(url) => {
             if (url === "/") {

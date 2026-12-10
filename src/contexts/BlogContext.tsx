@@ -207,6 +207,13 @@ export function BlogProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener('storage', handleStorageChange);
     window.addEventListener('tiqsey_blog_updated', handleCustomUpdate);
+    void import('../utils/appConfig').then(({ isDedicatedAdminContext }) => {
+      if (isDedicatedAdminContext() || window.location.pathname.startsWith('/secure-panel')) {
+        void import('../utils/adminConfigClient').then(({ syncPublicSiteConfigFromServer }) => {
+          void syncPublicSiteConfigFromServer(true);
+        });
+      }
+    });
     return () => {
       window.removeEventListener('storage', handleStorageChange);
       window.removeEventListener('tiqsey_blog_updated', handleCustomUpdate);
@@ -221,7 +228,11 @@ export function BlogProvider({ children }: { children: ReactNode }) {
       void import('../utils/appConfig').then(({ isDedicatedAdminContext }) => {
         if (isDedicatedAdminContext() || window.location.pathname.startsWith('/secure-panel')) {
           void import('../utils/adminConfigClient').then(({ saveAdminConfig }) => {
-            void saveAdminConfig('blog_posts', next, undefined);
+            void saveAdminConfig('blog_posts', next, undefined).then((res) => {
+              if (!res.ok) {
+                console.error('[Blog Live Sync Error]:', res.error);
+              }
+            });
           });
         }
       });

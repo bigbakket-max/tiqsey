@@ -43,8 +43,10 @@ import {
   toggleLargeBannerSlide,
   reorderLargeBannerSlides,
   resetLargeHeroBannerConfig,
-  LARGE_BANNER_UPDATE_EVENT 
+  LARGE_BANNER_UPDATE_EVENT,
+  BANNER_SYNC_ERROR_EVENT
 } from '../../utils/bannerStorage';
+import { syncPublicSiteConfigFromServer } from '../../utils/adminConfigClient';
 import LargeFeaturedBanner from '../../components/LargeFeaturedBanner';
 import { POPULAR_ATTRACTIONS } from '../../data/mockData';
 
@@ -123,8 +125,19 @@ export default function LargeBannerManager() {
 
   useEffect(() => {
     loadData();
+    void syncPublicSiteConfigFromServer(true);
+    const handleSyncError = (e: Event) => {
+      const detail = (e as CustomEvent<{ section?: string; error?: string }>).detail;
+      if (!detail?.section || detail.section === 'large_hero_banner') {
+        showToast(detail?.error || 'Failed to publish hero banner to live server.', 'info');
+      }
+    };
     window.addEventListener(LARGE_BANNER_UPDATE_EVENT, loadData);
-    return () => window.removeEventListener(LARGE_BANNER_UPDATE_EVENT, loadData);
+    window.addEventListener(BANNER_SYNC_ERROR_EVENT, handleSyncError);
+    return () => {
+      window.removeEventListener(LARGE_BANNER_UPDATE_EVENT, loadData);
+      window.removeEventListener(BANNER_SYNC_ERROR_EVENT, handleSyncError);
+    };
   }, []);
 
   const handleMasterToggle = () => {

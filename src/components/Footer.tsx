@@ -30,6 +30,12 @@ import {
 import { useSettings } from '../contexts/SettingsContext';
 import SettingsModal from './SettingsModal';
 import { getCurrencyCountryCode, getCurrencyFlag } from '../utils/currencyFlags';
+import {
+  PUBLIC_SITE_CONFIG_EVENT,
+  readLocalWebsiteSettings,
+  sanitizeUrlOrEmpty,
+  type WebsiteSettingsConfig,
+} from '../utils/adminConfigClient';
 
 const SafeFlag = ({ src, alt, fallbackEmoji, className }: { src: string; alt: string; fallbackEmoji: string; className?: string }) => {
   const [error, setError] = useState(false);
@@ -52,7 +58,26 @@ export default function Footer({ onExplore, onNavigate }: { onExplore?: () => vo
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [emailInput, setEmailInput] = useState('');
   const [subscribed, setSubscribed] = useState(false);
+  const [siteSettings, setSiteSettings] = useState<WebsiteSettingsConfig>(() => readLocalWebsiteSettings());
   const { currency, language } = useSettings();
+
+  React.useEffect(() => {
+    const refresh = () => setSiteSettings(readLocalWebsiteSettings());
+    window.addEventListener(PUBLIC_SITE_CONFIG_EVENT, refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener(PUBLIC_SITE_CONFIG_EVENT, refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
+
+  const facebookHref =
+    sanitizeUrlOrEmpty(siteSettings.socialLinks?.facebook || '') ||
+    'https://www.facebook.com/people/Tiqsy/61581389273998';
+  const instagramHref =
+    sanitizeUrlOrEmpty(siteSettings.socialLinks?.instagram || '') ||
+    'https://www.instagram.com/tiqsey_official/';
+  const supportEmailAddr = (siteSettings.supportEmail || 'support@tiqsey.com').trim();
 
   const currentYear = new Date().getFullYear();
 
@@ -88,7 +113,7 @@ export default function Footer({ onExplore, onNavigate }: { onExplore?: () => vo
               {/* Social Media Icon Row - Facebook, Instagram, Gmail */}
               <div className="flex items-center gap-2.5 pt-1">
                 <a
-                  href="https://www.facebook.com/people/Tiqsy/61581389273998"
+                  href={facebookHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-9 h-9 rounded-full bg-[#0e1d38] hover:bg-[#e3000f] text-slate-300 hover:text-white flex items-center justify-center transition-all duration-200 border border-slate-800/80 shadow-xs"
@@ -98,7 +123,7 @@ export default function Footer({ onExplore, onNavigate }: { onExplore?: () => vo
                   <Facebook className="w-4 h-4 fill-current" />
                 </a>
                 <a
-                  href="https://www.instagram.com/tiqsey_official/"
+                  href={instagramHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-9 h-9 rounded-full bg-[#0e1d38] hover:bg-[#e3000f] text-slate-300 hover:text-white flex items-center justify-center transition-all duration-200 border border-slate-800/80 shadow-xs"
@@ -108,10 +133,10 @@ export default function Footer({ onExplore, onNavigate }: { onExplore?: () => vo
                   <Instagram className="w-4 h-4" />
                 </a>
                 <a
-                  href="mailto:support@tiqsey.com"
+                  href={`mailto:${supportEmailAddr}`}
                   className="w-9 h-9 rounded-full bg-[#0e1d38] hover:bg-[#e3000f] text-slate-300 hover:text-white flex items-center justify-center transition-all duration-200 border border-slate-800/80 shadow-xs"
                   aria-label="Gmail / Email Support"
-                  title="Email Us (support@tiqsey.com)"
+                  title={`Email Us (${supportEmailAddr})`}
                 >
                   <Mail className="w-4 h-4" />
                 </a>

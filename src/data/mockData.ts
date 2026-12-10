@@ -3249,7 +3249,7 @@ export function syncCustomAttractions(newAttractions: Attraction[]) {
     POPULAR_ATTRACTIONS.push(...cleanList);
     window.dispatchEvent(new Event("tiqsey_attractions_updated"));
 
-    // Async sync to SQLite backend (only from Admin Panel context with verified admin cookie)
+    // Async sync to SQLite + Supabase backend (only from Admin Panel context with verified admin cookie)
     void import("../utils/appConfig").then(({ resolveApiUrl, isDedicatedAdminContext }) => {
       if (!isDedicatedAdminContext() && !window.location.pathname.startsWith("/secure-panel")) {
         return;
@@ -3257,49 +3257,99 @@ export function syncCustomAttractions(newAttractions: Attraction[]) {
       fetch(resolveApiUrl("/api/inventory/attractions"), {
         method: "POST",
         credentials: "include",
+        cache: "no-store",
         headers: {
           "Content-Type": "application/json",
           "X-Requested-With": "XMLHttpRequest",
         },
         body: JSON.stringify(cleanList)
-      }).catch((err) => {
-        console.warn("[Backend Attractions Sync Warning]:", err);
-      });
+      })
+        .then((res) => {
+          if (res.ok) {
+            void import("../utils/adminConfigClient").then(({ broadcastLocalSiteUpdate }) => {
+              broadcastLocalSiteUpdate({
+                type: "attractions",
+                section: "attractions",
+                updatedAt: new Date().toISOString(),
+              });
+            });
+          }
+        })
+        .catch((err) => {
+          console.warn("[Backend Attractions Sync Warning]:", err);
+        });
     });
   }
 }
 
+export function removeAttractionLocally(id: string): void {
+  if (typeof window === "undefined" || !id) return;
+  const idx = POPULAR_ATTRACTIONS.findIndex((a) => a.id === id);
+  if (idx >= 0) {
+    POPULAR_ATTRACTIONS.splice(idx, 1);
+    try {
+      localStorage.setItem("tiqsey_custom_attractions", JSON.stringify(POPULAR_ATTRACTIONS));
+    } catch {
+      // Ignore quota errors
+    }
+    window.dispatchEvent(new Event("tiqsey_attractions_updated"));
+  }
+}
+
+let inFlightAttractionsSync: Promise<boolean> | null = null;
+
+/**
+ * Fetches latest persisted attractions from backend SQLite/Supabase (cache-busted)
+ * and updates POPULAR_ATTRACTIONS + localStorage + reactive listeners immediately.
+ */
+export async function refreshAttractionsFromServer(): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  if (inFlightAttractionsSync) return inFlightAttractionsSync;
+
+  inFlightAttractionsSync = (async () => {
+    try {
+      const { resolveApiUrl } = await import("../utils/appConfig");
+      const res = await fetch(resolveApiUrl(`/api/inventory/attractions?_t=${Date.now()}`), {
+        method: "GET",
+        cache: "no-store",
+      });
+      const contentType = res.headers.get("content-type") || "";
+      if (!res.ok || !contentType.includes("application/json")) return false;
+      const data = await res.json();
+      if (data && data.success && Array.isArray(data.attractions) && data.attractions.length > 0) {
+        const merged = [...POPULAR_ATTRACTIONS];
+        data.attractions.forEach((remoteAttr: Attraction) => {
+          const idx = merged.findIndex((m) => m.id === remoteAttr.id);
+          if (idx >= 0) {
+            merged[idx] = { ...merged[idx], ...remoteAttr };
+          } else {
+            merged.unshift(remoteAttr);
+          }
+        });
+        const clean = deduplicateAttractions(merged);
+        POPULAR_ATTRACTIONS.length = 0;
+        POPULAR_ATTRACTIONS.push(...clean);
+        try {
+          localStorage.setItem("tiqsey_custom_attractions", JSON.stringify(clean));
+        } catch {
+          // Ignore quota errors
+        }
+        window.dispatchEvent(new Event("tiqsey_attractions_updated"));
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      inFlightAttractionsSync = null;
+    }
+  })();
+
+  return inFlightAttractionsSync;
+}
+
 // Fetch persisted attractions from backend database on initialization
 if (typeof window !== "undefined") {
-  void import("../utils/appConfig").then(({ resolveApiUrl }) => {
-    fetch(resolveApiUrl("/api/inventory/attractions"))
-      .then((res) => {
-        const contentType = res.headers.get("content-type") || "";
-        if (res.ok && contentType.includes("application/json")) {
-          return res.json();
-        }
-        return null;
-      })
-      .then((data) => {
-        if (data && data.success && Array.isArray(data.attractions) && data.attractions.length > 0) {
-          // Merge backend attractions (backend overrides default mockData)
-          const merged = [...POPULAR_ATTRACTIONS];
-          data.attractions.forEach((remoteAttr: Attraction) => {
-            const idx = merged.findIndex((m) => m.id === remoteAttr.id);
-            if (idx >= 0) {
-              merged[idx] = { ...merged[idx], ...remoteAttr };
-            } else {
-              merged.unshift(remoteAttr);
-            }
-          });
-          const clean = deduplicateAttractions(merged);
-          POPULAR_ATTRACTIONS.length = 0;
-          POPULAR_ATTRACTIONS.push(...clean);
-          window.dispatchEvent(new Event("tiqsey_attractions_updated"));
-          console.log(`[Attractions Sync] Merged ${data.attractions.length} attractions from SQLite backend.`);
-        }
-      })
-      .catch(() => {});
-  });
+  void refreshAttractionsFromServer();
 }
 

@@ -356,6 +356,29 @@ export function readLocalAnnouncementBarConfig(): AnnouncementBarConfig {
   return DEFAULT_ANNOUNCEMENT_BAR_CONFIG;
 }
 
+export function readLocalWebsiteSettings(): WebsiteSettingsConfig {
+  if (typeof window === 'undefined') return DEFAULT_WEBSITE_SETTINGS;
+  try {
+    const raw = localStorage.getItem(`${LOCAL_CONFIG_PREFIX}website_settings`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        return {
+          ...DEFAULT_WEBSITE_SETTINGS,
+          ...parsed,
+          socialLinks: {
+            ...DEFAULT_WEBSITE_SETTINGS.socialLinks,
+            ...(parsed.socialLinks || {}),
+          },
+        };
+      }
+    }
+  } catch {
+    // Ignore malformed local storage
+  }
+  return DEFAULT_WEBSITE_SETTINGS;
+}
+
 function buildAdminHeaders(adminEmail?: string): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -372,11 +395,12 @@ export async function loadAdminConfig<T>(
   fallback: T
 ): Promise<{ data: T; source: 'server' | 'local' | 'default'; updatedAt: string | null }> {
   const res = await fetchJsonSafely<{ success?: boolean; value?: T | null; updatedAt?: string | null }>(
-    `/api/admin/config/${encodeURIComponent(section)}`,
+    `/api/admin/config/${encodeURIComponent(section)}?_t=${Date.now()}`,
     {
       method: 'GET',
       headers: buildAdminHeaders(adminEmail),
       credentials: 'include',
+      cache: 'no-store',
     }
   );
 
@@ -409,133 +433,474 @@ export async function loadAdminConfig<T>(
   return { data: fallback, source: 'default', updatedAt: null };
 }
 
+export const LIVE_SYNC_CHANNEL_NAME = 'tiqsey_live_sync_v1';
+export const PUBLIC_SITE_CONFIG_EVENT = 'tiqsey_public_site_config_updated';
+
+export interface LiveSiteSyncMessage {
+  type: 'config' | 'attractions' | 'favicon';
+  section?: string;
+  updatedAt?: string;
+  version?: number;
+  payload?: any;
+}
+
+export function broadcastLocalSiteUpdate(message: LiveSiteSyncMessage): void {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return;
+  try {
+    const channel = new BroadcastChannel(LIVE_SYNC_CHANNEL_NAME);
+    channel.postMessage(message);
+    channel.close();
+  } catch {
+    // Ignore BroadcastChannel errors in restricted contexts
+  }
+}
+
+export function applyPublicConfigSection(section: string, value: any): void {
+  if (typeof window === 'undefined' || value === null || value === undefined) return;
+
+  if (section === 'website_settings' && typeof value === 'object') {
+    try {
+      localStorage.setItem(`${LOCAL_CONFIG_PREFIX}website_settings`, JSON.stringify(value));
+    } catch {
+      // Ignore storage errors
+    }
+    if (value.seoTitle) {
+      document.title = value.seoTitle;
+    }
+    if (value.seoDescription) {
+      const meta = document.querySelector('meta[name="description"]');
+      if (meta) meta.setAttribute('content', value.seoDescription);
+    }
+  } else if (section === 'theme_settings' && typeof value === 'object') {
+    try {
+      localStorage.setItem(`${LOCAL_CONFIG_PREFIX}theme_settings`, JSON.stringify(value));
+    } catch {
+      // Ignore storage errors
+    }
+  } else if (section === 'navigation_menus' && typeof value === 'object') {
+    try {
+      localStorage.setItem(`${LOCAL_CONFIG_PREFIX}navigation_menus`, JSON.stringify(value));
+    } catch {
+      // Ignore storage errors
+    }
+  } else if (section === 'promotional_banners' && Array.isArray(value)) {
+    try {
+      localStorage.setItem('tiqsey_promotional_banners', JSON.stringify(value));
+      localStorage.setItem('tiqsey_promotional_banners_version', 'v4_rich_travel_scenery_4grid');
+      window.dispatchEvent(new Event('tiqsey_banners_updated'));
+    } catch {
+      // Ignore storage errors
+    }
+  } else if (section === 'large_hero_banner' && typeof value === 'object' && Array.isArray(value.slides)) {
+    try {
+      localStorage.setItem('tiqsey_large_hero_banner_config', JSON.stringify(value));
+      window.dispatchEvent(new Event('tiqsey_large_banner_updated'));
+    } catch {
+      // Ignore storage errors
+    }
+  } else if (section === 'announcement_bar' && typeof value === 'object') {
+    try {
+      const normalized = {
+        ...DEFAULT_ANNOUNCEMENT_BAR_CONFIG,
+        ...value,
+        customColors: sanitizeAnnouncementCustomColors(value.customColors),
+      };
+      localStorage.setItem(ANNOUNCEMENT_BAR_STORAGE_KEY, JSON.stringify(normalized));
+      window.dispatchEvent(new CustomEvent(ANNOUNCEMENT_BAR_UPDATED_EVENT, { detail: normalized }));
+    } catch {
+      // Ignore storage errors
+    }
+  } else if (section === 'blog_posts' && Array.isArray(value)) {
+    try {
+      localStorage.setItem('tiqsey_blog_posts', JSON.stringify(value));
+      window.dispatchEvent(new Event('tiqsey_blog_updated'));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  window.dispatchEvent(
+    new CustomEvent(PUBLIC_SITE_CONFIG_EVENT, {
+      detail: { [section]: value },
+    })
+  );
+}
+
 export async function saveAdminConfig<T>(
   section: AdminConfigSection,
   value: T,
   adminEmail: string | undefined
-): Promise<{ ok: boolean; source: 'server' | 'local'; error?: string; updatedAt?: string }> {
+): Promise<{
+  ok: boolean;
+  source: 'server' | 'local';
+  error?: string;
+  updatedAt?: string;
+  syncedToSupabase?: boolean;
+}> {
+  const res = await fetchJsonSafely<{
+    success?: boolean;
+    error?: string;
+    updatedAt?: string;
+    syncedToSupabase?: boolean;
+    version?: number;
+  }>(`/api/admin/config/${encodeURIComponent(section)}`, {
+    method: 'PUT',
+    headers: buildAdminHeaders(adminEmail),
+    credentials: 'include',
+    cache: 'no-store',
+    body: JSON.stringify({ value, adminEmail }),
+  });
+
+  if (res.ok && res.data?.success) {
+    const updatedAt = res.data.updatedAt || new Date().toISOString();
+    try {
+      localStorage.setItem(`${LOCAL_CONFIG_PREFIX}${section}`, JSON.stringify(value));
+    } catch {
+      // Ignore quota errors
+    }
+    applyPublicConfigSection(section, value);
+    broadcastLocalSiteUpdate({
+      type: 'config',
+      section,
+      updatedAt,
+      version: res.data.version,
+      payload: value,
+    });
+    return {
+      ok: true,
+      source: 'server',
+      updatedAt,
+      syncedToSupabase: res.data.syncedToSupabase,
+    };
+  }
+
+  // Surface authentication, validation, or server errors explicitly — never silently fake success
+  if (res.status === 401 || res.status === 403) {
+    return {
+      ok: false,
+      source: 'local',
+      error:
+        res.data?.error ||
+        'Your admin session has expired or is unauthorized. Please sign in again to publish changes.',
+    };
+  }
+
+  if (res.status >= 400 && res.status !== 404) {
+    return {
+      ok: false,
+      source: 'local',
+      error: res.data?.error || `Failed to save changes on the server (HTTP ${res.status}).`,
+    };
+  }
+
+  if (res.networkError) {
+    return {
+      ok: false,
+      source: 'local',
+      error: 'Could not connect to the backend server. Please check your connection and try again.',
+    };
+  }
+
+  // Static-only hosting fallback (non-JSON 404 when no backend server is attached)
+  const fallbackUpdatedAt = new Date().toISOString();
   try {
     localStorage.setItem(`${LOCAL_CONFIG_PREFIX}${section}`, JSON.stringify(value));
   } catch {
     // Ignore quota errors
   }
-
-  const res = await fetchJsonSafely<{ success?: boolean; error?: string; updatedAt?: string }>(
-    `/api/admin/config/${encodeURIComponent(section)}`,
-    {
-      method: 'PUT',
-      headers: buildAdminHeaders(adminEmail),
-      credentials: 'include',
-      body: JSON.stringify({ value, adminEmail }),
-    }
-  );
-
-  if (res.ok && res.data?.success) {
-    return { ok: true, source: 'server', updatedAt: res.data.updatedAt };
-  }
-
-  // If server returned a validation/auth error JSON, propagate it
-  if (res.isJson && res.status >= 400 && res.status < 500 && res.data?.error) {
-    return { ok: false, source: 'local', error: res.data.error };
-  }
-
-  // Static deployment or offline fallback succeeded via localStorage
-  return { ok: true, source: 'local', updatedAt: new Date().toISOString() };
+  applyPublicConfigSection(section, value);
+  broadcastLocalSiteUpdate({
+    type: 'config',
+    section,
+    updatedAt: fallbackUpdatedAt,
+    payload: value,
+  });
+  return { ok: true, source: 'local', updatedAt: fallbackUpdatedAt };
 }
 
-export const PUBLIC_SITE_CONFIG_EVENT = 'tiqsey_public_site_config_updated';
+let inFlightPublicSync: Promise<void> | null = null;
+let lastPublicSyncAt = 0;
 
-export async function syncPublicSiteConfigFromServer(): Promise<void> {
+export async function syncPublicSiteConfigFromServer(force = false): Promise<void> {
   if (typeof window === 'undefined') return;
-  try {
-    const res = await fetchJsonSafely<{
-      success?: boolean;
-      config?: {
-        website_settings?: WebsiteSettingsConfig | null;
-        theme_settings?: ThemeSettingsConfig | null;
-        navigation_menus?: NavigationMenusConfig | null;
-        promotional_banners?: any[] | null;
-        large_hero_banner?: any | null;
-        announcement_bar?: AnnouncementBarConfig | null;
-        blog_posts?: any[] | null;
+  const now = Date.now();
+  if (!force && now - lastPublicSyncAt < 1500) return;
+  if (inFlightPublicSync) return inFlightPublicSync;
+
+  inFlightPublicSync = (async () => {
+    try {
+      const res = await fetchJsonSafely<{
+        success?: boolean;
+        version?: number;
+        updatedAt?: string;
+        config?: {
+          website_settings?: WebsiteSettingsConfig | null;
+          theme_settings?: ThemeSettingsConfig | null;
+          navigation_menus?: NavigationMenusConfig | null;
+          promotional_banners?: any[] | null;
+          large_hero_banner?: any | null;
+          announcement_bar?: AnnouncementBarConfig | null;
+          blog_posts?: any[] | null;
+        };
+      }>(`/api/site/public-config?_t=${Date.now()}`, {
+        method: 'GET',
+        cache: 'no-store',
+      });
+
+      if (!res.ok || !res.data?.success || !res.data.config) return;
+      lastPublicSyncAt = Date.now();
+      const cfg = res.data.config;
+
+      if (cfg.website_settings) applyPublicConfigSection('website_settings', cfg.website_settings);
+      if (cfg.theme_settings) applyPublicConfigSection('theme_settings', cfg.theme_settings);
+      if (cfg.navigation_menus) applyPublicConfigSection('navigation_menus', cfg.navigation_menus);
+      if (Array.isArray(cfg.promotional_banners) && cfg.promotional_banners.length > 0) {
+        applyPublicConfigSection('promotional_banners', cfg.promotional_banners);
+      }
+      if (cfg.large_hero_banner && Array.isArray(cfg.large_hero_banner.slides)) {
+        applyPublicConfigSection('large_hero_banner', cfg.large_hero_banner);
+      }
+      if (cfg.announcement_bar && typeof cfg.announcement_bar === 'object') {
+        applyPublicConfigSection('announcement_bar', cfg.announcement_bar);
+      }
+      if (Array.isArray(cfg.blog_posts) && cfg.blog_posts.length > 0) {
+        applyPublicConfigSection('blog_posts', cfg.blog_posts);
+      }
+
+      window.dispatchEvent(new CustomEvent(PUBLIC_SITE_CONFIG_EVENT, { detail: cfg }));
+    } catch {
+      // Graceful silent fallback when offline
+    } finally {
+      inFlightPublicSync = null;
+    }
+  })();
+
+  return inFlightPublicSync;
+}
+
+/**
+ * Establishes real-time synchronization between the Admin Panel / Backend and the live storefront:
+ * 1. Immediate fresh fetch of public config + favicon (cache-busted)
+ * 2. Server-Sent Events (SSE) stream from /api/site/events for sub-second push across subdomains
+ * 3. Supabase Realtime postgres_changes subscription on site_settings for multi-instance durability
+ * 4. Same-origin BroadcastChannel + tab-focus/visibility re-sync as instant local & resume fallback
+ */
+export function startLiveSiteSync(): () => void {
+  if (typeof window === 'undefined') return () => {};
+
+  let disposed = false;
+  let lastSeenVersion = 0;
+  let lastFocusSyncAt = 0;
+  let eventSource: EventSource | null = null;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let broadcastChannel: BroadcastChannel | null = null;
+  let supabaseChannel: any = null;
+  let supabaseClientRef: any = null;
+
+  const triggerFaviconSync = (payload?: any) => {
+    void import('./faviconManager').then(({ applyFaviconToDocument, fetchActiveFavicon }) => {
+      if (disposed) return;
+      if (payload && typeof payload === 'object' && typeof payload.url === 'string') {
+        applyFaviconToDocument(payload);
+      } else {
+        fetchActiveFavicon().then(applyFaviconToDocument).catch(() => {});
+      }
+    });
+  };
+
+  const triggerAttractionsSync = (payload?: any) => {
+    void import('../data/mockData').then(({ refreshAttractionsFromServer, removeAttractionLocally }) => {
+      if (disposed) return;
+      if (payload && typeof payload === 'object' && typeof payload.deletedId === 'string') {
+        removeAttractionLocally(payload.deletedId);
+      }
+      void refreshAttractionsFromServer();
+    });
+  };
+
+  const handleLiveMessage = (msg: LiveSiteSyncMessage) => {
+    if (disposed || !msg || typeof msg !== 'object') return;
+    if (typeof msg.version === 'number' && msg.version > lastSeenVersion) {
+      lastSeenVersion = msg.version;
+    }
+    if (msg.type === 'config' && msg.section) {
+      if (msg.payload !== undefined && msg.payload !== null) {
+        applyPublicConfigSection(msg.section, msg.payload);
+      } else {
+        void syncPublicSiteConfigFromServer(true);
+      }
+    } else if (msg.type === 'attractions') {
+      triggerAttractionsSync(msg.payload);
+    } else if (msg.type === 'favicon') {
+      triggerFaviconSync(msg.payload);
+    }
+  };
+
+  // Initial fresh sync on mount
+  void syncPublicSiteConfigFromServer(true);
+  triggerFaviconSync();
+
+  // Layer 1: Same-origin BroadcastChannel (0ms cross-tab sync in dual/local preview)
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      broadcastChannel = new BroadcastChannel(LIVE_SYNC_CHANNEL_NAME);
+      broadcastChannel.onmessage = (event) => {
+        handleLiveMessage(event.data as LiveSiteSyncMessage);
       };
-    }>('/api/site/public-config', { method: 'GET', cache: 'no-cache' });
-
-    if (!res.ok || !res.data?.success || !res.data.config) return;
-    const cfg = res.data.config;
-
-    if (cfg.website_settings) {
-      try {
-        localStorage.setItem(`${LOCAL_CONFIG_PREFIX}website_settings`, JSON.stringify(cfg.website_settings));
-      } catch {
-        // Ignore storage errors
-      }
-      if (cfg.website_settings.seoTitle) {
-        document.title = cfg.website_settings.seoTitle;
-      }
-      if (cfg.website_settings.seoDescription) {
-        const meta = document.querySelector('meta[name="description"]');
-        if (meta) meta.setAttribute('content', cfg.website_settings.seoDescription);
-      }
+    } catch {
+      // Ignore if blocked
     }
-
-    if (cfg.theme_settings) {
-      try {
-        localStorage.setItem(`${LOCAL_CONFIG_PREFIX}theme_settings`, JSON.stringify(cfg.theme_settings));
-      } catch {
-        // Ignore storage errors
-      }
-    }
-
-    if (cfg.navigation_menus) {
-      try {
-        localStorage.setItem(`${LOCAL_CONFIG_PREFIX}navigation_menus`, JSON.stringify(cfg.navigation_menus));
-      } catch {
-        // Ignore storage errors
-      }
-    }
-
-    if (Array.isArray(cfg.promotional_banners) && cfg.promotional_banners.length > 0) {
-      try {
-        localStorage.setItem('tiqsey_promotional_banners', JSON.stringify(cfg.promotional_banners));
-        localStorage.setItem('tiqsey_promotional_banners_version', 'v4_rich_travel_scenery_4grid');
-        window.dispatchEvent(new Event('tiqsey_banners_updated'));
-      } catch {
-        // Ignore storage errors
-      }
-    }
-
-    if (cfg.large_hero_banner && Array.isArray(cfg.large_hero_banner.slides)) {
-      try {
-        localStorage.setItem('tiqsey_large_hero_banner_config', JSON.stringify(cfg.large_hero_banner));
-        window.dispatchEvent(new Event('tiqsey_large_banner_updated'));
-      } catch {
-        // Ignore storage errors
-      }
-    }
-
-    if (cfg.announcement_bar && typeof cfg.announcement_bar === 'object') {
-      try {
-        localStorage.setItem(ANNOUNCEMENT_BAR_STORAGE_KEY, JSON.stringify(cfg.announcement_bar));
-        window.dispatchEvent(new Event(ANNOUNCEMENT_BAR_UPDATED_EVENT));
-      } catch {
-        // Ignore storage errors
-      }
-    }
-
-    if (Array.isArray(cfg.blog_posts) && cfg.blog_posts.length > 0) {
-      try {
-        localStorage.setItem('tiqsey_blog_posts', JSON.stringify(cfg.blog_posts));
-        window.dispatchEvent(new Event('tiqsey_blog_updated'));
-      } catch {
-        // Ignore storage errors
-      }
-    }
-
-    window.dispatchEvent(new CustomEvent(PUBLIC_SITE_CONFIG_EVENT, { detail: cfg }));
-  } catch {
-    // Graceful silent fallback when offline
   }
+
+  // Layer 2: Server-Sent Events (SSE) push stream across tiqsey.com <-> admin.tiqsey.com
+  const connectSse = () => {
+    if (disposed || typeof EventSource === 'undefined') return;
+    void import('./appConfig').then(({ resolveApiUrl }) => {
+      if (disposed) return;
+      try {
+        const sseUrl = resolveApiUrl('/api/site/events');
+        const es = new EventSource(sseUrl);
+        eventSource = es;
+
+        es.addEventListener('connected', (evt: MessageEvent) => {
+          try {
+            const info = JSON.parse(evt.data);
+            const serverVersion = Number(info?.version || 0);
+            if (lastSeenVersion > 0 && serverVersion > lastSeenVersion) {
+              // Missed updates while reconnecting — pull full fresh state
+              void syncPublicSiteConfigFromServer(true);
+              triggerAttractionsSync();
+              triggerFaviconSync();
+            }
+            if (serverVersion > lastSeenVersion) {
+              lastSeenVersion = serverVersion;
+            }
+          } catch {
+            // Ignore malformed handshake
+          }
+        });
+
+        es.addEventListener('site_update', (evt: MessageEvent) => {
+          try {
+            const payload = JSON.parse(evt.data) as LiveSiteSyncMessage;
+            handleLiveMessage(payload);
+          } catch {
+            void syncPublicSiteConfigFromServer(true);
+          }
+        });
+
+        es.onerror = () => {
+          if (disposed) return;
+          // Close and reconnect cleanly with gentle backoff to avoid Hostinger rate limits
+          try {
+            es.close();
+          } catch {
+            // Ignore
+          }
+          if (eventSource === es) {
+            eventSource = null;
+          }
+          if (reconnectTimer) clearTimeout(reconnectTimer);
+          reconnectTimer = setTimeout(() => {
+            if (!disposed && document.visibilityState !== 'hidden') {
+              connectSse();
+            }
+          }, 8000);
+        };
+      } catch {
+        // Fallback layers still active
+      }
+    });
+  };
+
+  connectSse();
+
+  // Layer 3: Supabase Realtime postgres_changes subscription on site_settings
+  void import('../lib/supabase').then(({ supabase, isSupabaseConfigured }) => {
+    if (disposed || !isSupabaseConfigured || !supabase) return;
+    try {
+      supabaseClientRef = supabase;
+      supabaseChannel = supabase
+        .channel('tiqsey-live-site-settings')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'site_settings' },
+          (payload: any) => {
+            if (disposed) return;
+            const row = payload?.new;
+            const key = typeof row?.key === 'string' ? row.key : '';
+            const rawVal = typeof row?.value === 'string' ? row.value : '';
+            if (!key || !rawVal) return;
+
+            if (key === 'favicon') {
+              try {
+                triggerFaviconSync(JSON.parse(rawVal));
+              } catch {
+                triggerFaviconSync();
+              }
+            } else if (key === 'admin_attractions_catalog') {
+              triggerAttractionsSync();
+            } else if (key.startsWith('admin_')) {
+              const section = key.slice('admin_'.length);
+              try {
+                applyPublicConfigSection(section, JSON.parse(rawVal));
+              } catch {
+                void syncPublicSiteConfigFromServer(true);
+              }
+            }
+          }
+        )
+        .subscribe();
+    } catch {
+      // Realtime optional when publication is disabled on project
+    }
+  });
+
+  // Layer 4: Instant re-sync when switching back to the live website tab
+  const handleResumeSync = () => {
+    if (disposed || document.visibilityState === 'hidden') return;
+    const now = Date.now();
+    if (now - lastFocusSyncAt < 3000) return;
+    lastFocusSyncAt = now;
+    void syncPublicSiteConfigFromServer(true);
+    triggerAttractionsSync();
+    if (!eventSource) {
+      connectSse();
+    }
+  };
+
+  document.addEventListener('visibilitychange', handleResumeSync);
+  window.addEventListener('focus', handleResumeSync);
+
+  return () => {
+    disposed = true;
+    document.removeEventListener('visibilitychange', handleResumeSync);
+    window.removeEventListener('focus', handleResumeSync);
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    if (eventSource) {
+      try {
+        eventSource.close();
+      } catch {
+        // Ignore
+      }
+      eventSource = null;
+    }
+    if (broadcastChannel) {
+      try {
+        broadcastChannel.close();
+      } catch {
+        // Ignore
+      }
+      broadcastChannel = null;
+    }
+    if (supabaseChannel && supabaseClientRef) {
+      try {
+        supabaseClientRef.removeChannel(supabaseChannel);
+      } catch {
+        // Ignore
+      }
+    }
+  };
 }
 
 export function parseSafeTimestamp(val?: string | null): number {
@@ -681,9 +1046,10 @@ export async function fetchAdminLiveBookings(adminEmail?: string): Promise<LiveB
 export async function fetchAdminLiveAttractions(): Promise<
   Array<{ id: string; name: string; city: string; category: string; price: number }>
 > {
-  const res = await fetchJsonSafely<any>('/api/inventory/attractions', {
+  const res = await fetchJsonSafely<any>(`/api/inventory/attractions?_t=${Date.now()}`, {
     method: 'GET',
     credentials: 'include',
+    cache: 'no-store',
   });
   let list: any[] = [];
   if (res.ok && res.data) {

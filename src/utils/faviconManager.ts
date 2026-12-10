@@ -57,7 +57,9 @@ export const MAX_FAVICON_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 export async function fetchActiveFavicon(): Promise<FaviconConfig> {
   try {
     const { fetchJsonSafely } = await import('./safeFetch');
-    const res = await fetchJsonSafely<FaviconConfig>('/api/site/favicon', { cache: 'no-cache' });
+    const res = await fetchJsonSafely<FaviconConfig>(`/api/site/favicon?_t=${Date.now()}`, {
+      cache: 'no-store',
+    });
     if (res.isJson && res.ok && res.data && res.data.url) {
       localStorage.setItem(FAVICON_STORAGE_KEY, JSON.stringify(res.data));
       return res.data;
@@ -293,6 +295,14 @@ export async function saveFaviconToBackend(payload: {
     }
     const config = res.data.favicon;
     applyFaviconToDocument(config);
+    void import('./adminConfigClient').then(({ broadcastLocalSiteUpdate }) => {
+      broadcastLocalSiteUpdate({
+        type: 'favicon',
+        section: 'favicon',
+        updatedAt: config.updatedAt,
+        payload: config,
+      });
+    });
     return config;
   }
 
@@ -359,6 +369,14 @@ export async function resetFaviconToDefault(adminEmail: string): Promise<Favicon
     }
     const config = res.data?.favicon || DEFAULT_FAVICON_CONFIG;
     applyFaviconToDocument(config);
+    void import('./adminConfigClient').then(({ broadcastLocalSiteUpdate }) => {
+      broadcastLocalSiteUpdate({
+        type: 'favicon',
+        section: 'favicon',
+        updatedAt: config.updatedAt,
+        payload: config,
+      });
+    });
     return config;
   }
 

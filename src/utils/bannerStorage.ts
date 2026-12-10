@@ -2,6 +2,7 @@ import { PromotionalBanner, LargeHeroBannerConfig, LargeHeroBannerSlide } from '
 
 export const BANNER_STORAGE_KEY = 'tiqsey_promotional_banners';
 export const BANNER_UPDATE_EVENT = 'tiqsey_banners_updated';
+export const BANNER_SYNC_ERROR_EVENT = 'tiqsey_banner_sync_error';
 export const PROMOTIONAL_BANNERS_VERSION_KEY = 'tiqsey_promotional_banners_version';
 export const PROMOTIONAL_BANNERS_VERSION = 'v4_rich_travel_scenery_4grid';
 
@@ -159,7 +160,18 @@ export function saveStoredBanners(banners: PromotionalBanner[]): void {
     void import('./appConfig').then(({ isDedicatedAdminContext }) => {
       if (isDedicatedAdminContext() || window.location.pathname.startsWith('/secure-panel')) {
         void import('./adminConfigClient').then(({ saveAdminConfig }) => {
-          void saveAdminConfig('promotional_banners', sorted, undefined);
+          void saveAdminConfig('promotional_banners', sorted, undefined).then((result) => {
+            if (!result.ok) {
+              window.dispatchEvent(
+                new CustomEvent(BANNER_SYNC_ERROR_EVENT, {
+                  detail: {
+                    section: 'promotional_banners',
+                    error: result.error || 'Failed to publish promotional banners to the live server.',
+                  },
+                })
+              );
+            }
+          });
         });
       }
     });
@@ -399,7 +411,18 @@ export function saveStoredLargeHeroBannerConfig(config: LargeHeroBannerConfig): 
     void import('./appConfig').then(({ isDedicatedAdminContext }) => {
       if (isDedicatedAdminContext() || window.location.pathname.startsWith('/secure-panel')) {
         void import('./adminConfigClient').then(({ saveAdminConfig }) => {
-          void saveAdminConfig('large_hero_banner', sorted, undefined);
+          void saveAdminConfig('large_hero_banner', sorted, undefined).then((result) => {
+            if (!result.ok) {
+              window.dispatchEvent(
+                new CustomEvent(BANNER_SYNC_ERROR_EVENT, {
+                  detail: {
+                    section: 'large_hero_banner',
+                    error: result.error || 'Failed to publish hero banner to the live server.',
+                  },
+                })
+              );
+            }
+          });
         });
       }
     });

@@ -200,26 +200,53 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
 
   const config = previewConfig || liveConfig;
 
-  // Listen to live config updates from admin saves or public-config sync
+  // Listen to live config updates from admin saves, SSE, Supabase Realtime, or BroadcastChannel
   useEffect(() => {
     if (isPreview) return;
 
-    const refresh = () => {
-      setLiveConfig(readLocalAnnouncementBarConfig());
+    const applyLatest = (incoming?: AnnouncementBarConfig | null) => {
+      const next = incoming && typeof incoming === 'object' ? incoming : readLocalAnnouncementBarConfig();
+      setLiveConfig((prev) => {
+        const prevSig = JSON.stringify(prev);
+        const nextSig = JSON.stringify(next);
+        if (prevSig !== nextSig && next.enabled) {
+          setDismissed(false);
+          try {
+            sessionStorage.removeItem(DISMISS_SESSION_KEY);
+          } catch {
+            // Ignore storage errors
+          }
+        }
+        return next;
+      });
+    };
+
+    const handleAnnouncementEvent = (evt: Event) => {
+      const detail = (evt as CustomEvent<AnnouncementBarConfig | undefined>)?.detail;
+      applyLatest(detail);
+    };
+
+    const handlePublicConfigEvent = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ announcement_bar?: AnnouncementBarConfig } | undefined>)?.detail;
+      if (detail && detail.announcement_bar) {
+        applyLatest(detail.announcement_bar);
+      } else {
+        applyLatest();
+      }
     };
 
     const handleStorage = (e: StorageEvent) => {
       if (e.key === ANNOUNCEMENT_BAR_STORAGE_KEY) {
-        refresh();
+        applyLatest();
       }
     };
 
-    window.addEventListener(ANNOUNCEMENT_BAR_UPDATED_EVENT, refresh);
-    window.addEventListener(PUBLIC_SITE_CONFIG_EVENT, refresh);
+    window.addEventListener(ANNOUNCEMENT_BAR_UPDATED_EVENT, handleAnnouncementEvent);
+    window.addEventListener(PUBLIC_SITE_CONFIG_EVENT, handlePublicConfigEvent);
     window.addEventListener('storage', handleStorage);
     return () => {
-      window.removeEventListener(ANNOUNCEMENT_BAR_UPDATED_EVENT, refresh);
-      window.removeEventListener(PUBLIC_SITE_CONFIG_EVENT, refresh);
+      window.removeEventListener(ANNOUNCEMENT_BAR_UPDATED_EVENT, handleAnnouncementEvent);
+      window.removeEventListener(PUBLIC_SITE_CONFIG_EVENT, handlePublicConfigEvent);
       window.removeEventListener('storage', handleStorage);
     };
   }, [isPreview]);

@@ -1390,14 +1390,16 @@ async function startServer() {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
     }
 
-    // Prevent Cloudflare / proxy caches from storing private auth or admin API responses
+    // Prevent Cloudflare / Hostinger hCDN / browser caches from serving stale auth, admin, or live site config
     const reqPath = req.path || '';
     if (reqPath.startsWith('/api/auth') || reqPath.startsWith('/api/admin')) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
       res.setHeader('CDN-Cache-Control', 'no-store');
       res.setHeader('Pragma', 'no-cache');
-    } else if (reqPath.startsWith('/api/site/')) {
-      res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60');
+    } else if (reqPath.startsWith('/api/site/') || reqPath.startsWith('/api/inventory/')) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('CDN-Cache-Control', 'no-store');
+      res.setHeader('Pragma', 'no-cache');
     }
 
     const origin = String(req.headers.origin || '').trim();
@@ -1912,6 +1914,93 @@ async function startServer() {
     'announcement_bar',
     'blog_posts',
   ] as const;
+  const PUBLIC_CONFIG_SECTION_SET = new Set<string>(PUBLIC_CONFIG_SECTIONS);
+
+  // Real-Time Server-Sent Events (SSE) Broadcast Hub for instant Admin -> Live Website sync
+  const MAX_LIVE_SSE_CLIENTS = 500;
+  const liveSiteSseClients = new Set<express.Response>();
+  let liveSiteSyncVersion = 1;
+  let lastLiveSiteUpdatedAt = new Date().toISOString();
+
+  interface LiveSiteUpdateEvent {
+    type: 'config' | 'attractions' | 'favicon';
+    section?: string;
+    updatedAt: string;
+    version: number;
+    payload?: unknown;
+  }
+
+  const broadcastLiveSiteEvent = (
+    event: Omit<LiveSiteUpdateEvent, 'version'>
+  ): number => {
+    liveSiteSyncVersion += 1;
+    lastLiveSiteUpdatedAt = event.updatedAt || new Date().toISOString();
+    const envelope: LiveSiteUpdateEvent = {
+      ...event,
+      updatedAt: lastLiveSiteUpdatedAt,
+      version: liveSiteSyncVersion,
+    };
+    const serialized = `id: ${envelope.version}\nevent: site_update\ndata: ${JSON.stringify(envelope)}\n\n`;
+    for (const client of Array.from(liveSiteSseClients)) {
+      try {
+        if (client.writableEnded || client.destroyed) {
+          liveSiteSseClients.delete(client);
+          continue;
+        }
+        client.write(serialized);
+      } catch {
+        liveSiteSseClients.delete(client);
+      }
+    }
+    return liveSiteSyncVersion;
+  };
+
+  // Public read-only SSE endpoint: pushes instant updates to live website tabs when admin saves
+  app.get("/api/site/events", (req, res) => {
+    if (liveSiteSseClients.size >= MAX_LIVE_SSE_CLIENTS) {
+      return res.status(503).json({ error: "Live sync stream at capacity; retry shortly." });
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, no-transform');
+    res.setHeader('CDN-Cache-Control', 'no-store');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    liveSiteSseClients.add(res);
+
+    try {
+      res.write(
+        `retry: 3000\nevent: connected\ndata: ${JSON.stringify({
+          version: liveSiteSyncVersion,
+          updatedAt: lastLiveSiteUpdatedAt,
+        })}\n\n`
+      );
+    } catch {
+      liveSiteSseClients.delete(res);
+      return;
+    }
+
+    const heartbeat = setInterval(() => {
+      if (res.writableEnded || res.destroyed) {
+        clearInterval(heartbeat);
+        liveSiteSseClients.delete(res);
+        return;
+      }
+      try {
+        res.write(`: ping ${Date.now()}\n\n`);
+      } catch {
+        clearInterval(heartbeat);
+        liveSiteSseClients.delete(res);
+      }
+    }, 25000);
+
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      liveSiteSseClients.delete(res);
+    });
+  });
 
   const isSafeExternalOrRelativeUrl = (val: unknown): boolean => {
     if (typeof val !== 'string') return false;
@@ -1964,7 +2053,12 @@ async function startServer() {
           result[section] = null;
         }
       }
-      return res.json({ success: true, config: result });
+      return res.json({
+        success: true,
+        version: liveSiteSyncVersion,
+        updatedAt: lastLiveSiteUpdatedAt,
+        config: result,
+      });
     } catch (err: any) {
       console.error("[Public Config API] Error:", err);
       return res.status(500).json({ error: "Failed to load public site configuration" });
@@ -2010,6 +2104,9 @@ async function startServer() {
   app.put("/api/admin/config/:section", async (req, res) => {
     if (!checkAdminAuth(req)) {
       return res.status(403).json({ error: "Access denied. Only authorized administrators can update platform configuration." });
+    }
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin." });
     }
     const section = String(req.params.section || '').trim();
     if (!ALLOWED_ADMIN_CONFIG_SECTIONS.has(section)) {
@@ -2080,7 +2177,23 @@ async function startServer() {
         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
       `).run(key, serialized, now);
       const syncedToSupabase = await syncSiteSettingToSupabase(key, serialized, now);
-      return res.json({ success: true, section, value: payload, updatedAt: now, syncedToSupabase });
+      let version = liveSiteSyncVersion;
+      if (PUBLIC_CONFIG_SECTION_SET.has(section)) {
+        version = broadcastLiveSiteEvent({
+          type: 'config',
+          section,
+          updatedAt: now,
+          payload,
+        });
+      }
+      return res.json({
+        success: true,
+        section,
+        value: payload,
+        updatedAt: now,
+        syncedToSupabase,
+        version,
+      });
     } catch (err: any) {
       console.error(`[Admin Config API] Error saving ${section}:`, err);
       return res.status(500).json({ error: "Failed to save configuration" });
@@ -2407,7 +2520,14 @@ async function startServer() {
         }).catch(() => {});
       }
 
-      return res.json({ success: true, favicon: faviconConfig });
+      const version = broadcastLiveSiteEvent({
+        type: 'favicon',
+        section: 'favicon',
+        updatedAt: faviconConfig.updatedAt,
+        payload: faviconConfig,
+      });
+
+      return res.json({ success: true, favicon: faviconConfig, version });
     } catch (err: any) {
       console.error("[Favicon Admin API] Error saving favicon:", err);
       return res.status(500).json({ error: err.message || "Failed to save favicon" });
@@ -4343,7 +4463,7 @@ async function startServer() {
   });
 
   // Admin endpoint: Reset / Remove custom favicon back to default brand favicon
-  app.delete("/api/admin/favicon", (req, res) => {
+  app.delete("/api/admin/favicon", async (req, res) => {
     if (!checkAdminAuth(req)) {
       return res.status(403).json({ error: "Access denied. Only authorized administrators can reset the favicon." });
     }
@@ -4389,9 +4509,15 @@ async function startServer() {
         serializedDefaultFavicon,
         defaultFavicon.updatedAt
       );
-      void syncSiteSettingToSupabase("favicon", serializedDefaultFavicon, defaultFavicon.updatedAt);
+      await syncSiteSettingToSupabase("favicon", serializedDefaultFavicon, defaultFavicon.updatedAt);
+      const version = broadcastLiveSiteEvent({
+        type: 'favicon',
+        section: 'favicon',
+        updatedAt: defaultFavicon.updatedAt,
+        payload: defaultFavicon,
+      });
 
-      return res.json({ success: true, favicon: defaultFavicon });
+      return res.json({ success: true, favicon: defaultFavicon, version });
     } catch (err: any) {
       console.error("[Favicon Admin API] Error resetting favicon:", err);
       return res.status(500).json({ error: err.message || "Failed to reset favicon" });
@@ -5499,7 +5625,12 @@ async function startServer() {
       }
 
       mirrorAttractionsCatalogToSupabase();
-      res.json({ success: true, savedCount: items.length });
+      const version = broadcastLiveSiteEvent({
+        type: 'attractions',
+        section: 'attractions',
+        updatedAt: now,
+      });
+      res.json({ success: true, savedCount: items.length, version });
     } catch (err: any) {
       console.error("[Database Error] Failed to save attraction:", err);
       res.status(500).json({ error: "Failed to save attraction", details: err.message });
@@ -5519,7 +5650,13 @@ async function startServer() {
       console.log(`[Database] Deleting attraction: ${id}`);
       db.prepare('DELETE FROM attractions WHERE id = ?').run(id);
       mirrorAttractionsCatalogToSupabase();
-      res.json({ success: true, message: `Attraction ${id} deleted successfully` });
+      const version = broadcastLiveSiteEvent({
+        type: 'attractions',
+        section: 'attractions',
+        updatedAt: new Date().toISOString(),
+        payload: { deletedId: id },
+      });
+      res.json({ success: true, message: `Attraction ${id} deleted successfully`, version });
     } catch (err: any) {
       console.error("[Database Error] Failed to delete attraction:", err);
       res.status(500).json({ error: "Failed to delete attraction", details: err.message });
