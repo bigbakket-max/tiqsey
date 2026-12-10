@@ -6,11 +6,18 @@ import { GoogleGenAI } from "@google/genai";
 import Database from 'better-sqlite3';
 import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
+import {
+  initApiIntegrationsModule,
+  type ApiIntegrationsRuntimeService,
+} from './server/apiIntegrations';
 
 dotenv.config();
 
 // Initialize SQLite database
 const db = new Database('bookings.db');
+
+// Runtime API Integrations vault service (initialized inside startServer)
+let apiIntegrationsRuntime: ApiIntegrationsRuntimeService | null = null;
 
 // Supabase Optional Integration
 let supabaseClient: any = null;
@@ -23,10 +30,26 @@ let lastSupabaseStorageError: string | null = null;
 const SUPABASE_COOLDOWN_MS = 30000; // 30 seconds cooldown on true network failures
 
 function getSupabaseUrl(): string {
+  const runtimeCfg = apiIntegrationsRuntime?.getDecryptedRuntimeConfig('supabase');
+  if (runtimeCfg?.enabled && runtimeCfg.profile.endpointUrl) {
+    return runtimeCfg.profile.endpointUrl.trim();
+  }
   return (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
 }
 
 function getSupabaseKey(): string {
+  const runtimeCfg = apiIntegrationsRuntime?.getDecryptedRuntimeConfig('supabase');
+  if (runtimeCfg?.enabled) {
+    const runtimeSecret = (
+      runtimeCfg.profile.apiSecret ||
+      runtimeCfg.profile.apiKey ||
+      runtimeCfg.profile.publicKey ||
+      ''
+    ).trim();
+    if (runtimeSecret) {
+      return runtimeSecret;
+    }
+  }
   return (
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_KEY ||
@@ -2015,7 +2038,40 @@ async function startServer() {
     }
   };
 
-  // Public read-only sanitized site config (website_settings, theme_settings, navigation_menus, banners)
+  // Mount centralized API Keys & Integrations vault, probes, audit logs, and runtime exchange-rate proxy
+  apiIntegrationsRuntime = initApiIntegrationsModule({
+    app,
+    db,
+    checkAdminAuth,
+    isValidCsrfRequest,
+    getActorEmail: (req) => {
+      const sessionUser = getSignedSessionUser(req);
+      if (sessionUser?.email && typeof sessionUser.email === 'string') {
+        return sessionUser.email.trim().toLowerCase();
+      }
+      const headerEmail = String(req.headers['x-admin-email'] || '').trim().toLowerCase();
+      return headerEmail || 'admin@tiqsey.com';
+    },
+    syncSiteSettingToSupabase,
+    fetchSiteSettingFromSupabase,
+    broadcastLiveSiteEvent: (event) =>
+      broadcastLiveSiteEvent({
+        type: event.type,
+        section: event.section,
+        updatedAt: event.updatedAt || new Date().toISOString(),
+        payload: event.payload,
+      }),
+    onSupabaseConfigChanged: () => {
+      supabaseClient = null;
+      supabaseClientConfigKey = '';
+      isSupabaseOffline = false;
+      lastSupabaseCheckTime = 0;
+      lastSupabaseDbError = null;
+      lastSupabaseStorageError = null;
+    },
+  });
+
+  // Public read-only sanitized site config (website_settings, theme_settings, navigation_menus, banners, public integrations)
   app.get("/api/site/public-config", async (_req, res) => {
     try {
       const result: Record<string, any> = {};
@@ -2053,6 +2109,12 @@ async function startServer() {
           result[section] = null;
         }
       }
+
+      // Attach browser-safe public integration keys & statuses (strictly zero secrets)
+      if (apiIntegrationsRuntime) {
+        result.integrations_public = apiIntegrationsRuntime.getPublicIntegrationsSnapshot();
+      }
+
       return res.json({
         success: true,
         version: liveSiteSyncVersion,

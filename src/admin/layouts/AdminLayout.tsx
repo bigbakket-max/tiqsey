@@ -31,7 +31,8 @@ import {
   Tag,
   Sliders,
   LayoutList,
-  LineChart
+  LineChart,
+  KeyRound
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -126,6 +127,19 @@ export default function AdminLayout() {
       navigate(`/analytics`);
     } else if (lower.includes('support') || lower.includes('ticket') || lower.includes('help')) {
       navigate(`/support`);
+    } else if (
+      lower.includes('api') ||
+      lower.includes('key') ||
+      lower.includes('integration') ||
+      lower.includes('stripe') ||
+      lower.includes('paypal') ||
+      lower.includes('smtp') ||
+      lower.includes('oauth') ||
+      lower.includes('maps') ||
+      lower.includes('getyourguide') ||
+      lower.includes('supabase')
+    ) {
+      navigate(`/integrations`);
     } else if (lower.includes('setting') || lower.includes('currency') || lower.includes('tax')) {
       navigate(`/settings`);
     } else if (lower.includes('storage') || lower.includes('bucket') || lower.includes('media')) {
@@ -209,6 +223,8 @@ export default function AdminLayout() {
       }
     } else if (path.includes('/support')) {
       crumbs.push({ name: 'Support', icon: undefined, path: '/support' });
+    } else if (path.includes('/integrations') || path.includes('/api-keys')) {
+      crumbs.push({ name: 'API Keys & Integrations', icon: undefined, path: '/integrations' });
     } else if (path.includes('/settings')) {
       crumbs.push({ name: 'Settings', icon: undefined, path: '/settings' });
     } else if (path.includes('/gemini-logo')) {
@@ -911,7 +927,39 @@ export default function AdminLayout() {
           )}
         </NavLink>
 
-        {/* 11. Settings */}
+        {/* 11. API Keys & Integrations */}
+        <NavLink
+          to="/integrations"
+          onClick={() => setMobileMenuOpen(false)}
+          title={collapsed ? "API Keys & Integrations" : undefined}
+          className={({ isActive }) =>
+            `relative flex items-center transition-all duration-150 text-sm group ${
+              collapsed ? 'justify-center mx-auto w-10 h-10 rounded-xl' : `w-full gap-2.5 px-3 ${isMobile ? 'py-2.5' : 'py-2'} rounded-xl`
+            } ${
+              isActive 
+                ? 'text-white font-bold' 
+                : 'text-slate-300 hover:bg-white/10 hover:text-white font-medium active:scale-[0.98]'
+            }`
+          }
+        >
+          {({ isActive }) => (
+            <>
+              {isActive && (
+                <motion.span
+                  layoutId={isMobile ? 'admin-mobile-active-nav' : 'admin-desktop-active-nav'}
+                  transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                  className="absolute inset-0 rounded-xl bg-sky-500/20 border border-sky-400/40 shadow-xs shadow-sky-500/10 pointer-events-none"
+                />
+              )}
+              <KeyRound className="relative z-10 w-4.5 h-4.5 shrink-0 text-current transition-transform duration-150 group-hover:scale-110" />
+              <span className={`relative z-10 transition-all duration-200 overflow-hidden whitespace-nowrap ${collapsed ? 'max-w-0 opacity-0' : 'max-w-xs opacity-100'}`}>
+                API Keys &amp; Integrations
+              </span>
+            </>
+          )}
+        </NavLink>
+
+        {/* 12. Settings */}
         <NavLink
           to="/settings"
           onClick={() => setMobileMenuOpen(false)}

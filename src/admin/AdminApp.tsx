@@ -27,6 +27,7 @@ import MenusManager from './pages/MenusManager';
 import Payments from './pages/Payments';
 import Reports from './pages/Reports';
 import Support from './pages/Support';
+import ApiIntegrations from './pages/ApiIntegrations';
 import AdminSettings from './pages/AdminSettings';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { getAdminBasePath } from '../utils/appConfig';
@@ -100,6 +101,8 @@ export default function AdminApp({ basename }: AdminAppProps = {}) {
                   <Route path="reports" element={<Reports />} />
                   <Route path="analytics" element={<Analytics />} />
                   <Route path="support" element={<Support />} />
+                  <Route path="integrations" element={<ApiIntegrations />} />
+                  <Route path="api-keys" element={<ApiIntegrations />} />
                   <Route path="settings" element={<AdminSettings />} />
                   <Route path="custom-domain" element={<Navigate to="/" replace />} />
                   <Route path="website/domain" element={<Navigate to="/" replace />} />

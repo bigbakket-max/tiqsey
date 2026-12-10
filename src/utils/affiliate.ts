@@ -1,5 +1,6 @@
 import { Attraction, Variant, AffiliateClickLog } from '../types';
 import { syncCustomAttractions } from '../data/mockData';
+import { getPublicIntegration } from './adminConfigClient';
 
 export const AFFILIATE_VENDORS = [
   'Main Website',
@@ -106,7 +107,7 @@ export function buildAffiliateUrl(
     ''
   ).trim();
 
-  return resolveAffiliateUrlTokens(rawUrl, {
+  let resolved = resolveAffiliateUrlTokens(rawUrl, {
     activityId: attraction.productId || attraction.id,
     variantId: variant?.id,
     currency: context?.currency || attraction.currency || 'EUR',
@@ -114,6 +115,22 @@ export function buildAffiliateUrl(
     city: attraction.city,
     trackingParams: trackingParams
   });
+
+  // Automatically append GetYourGuide partner_id from live API Integrations config when configured & enabled
+  try {
+    const gygConfig = getPublicIntegration('getyourguide');
+    if (gygConfig?.enabled && gygConfig.partnerId) {
+      const parsed = new URL(resolved);
+      if (parsed.hostname.toLowerCase().includes('getyourguide') && !parsed.searchParams.has('partner_id')) {
+        parsed.searchParams.set('partner_id', gygConfig.partnerId);
+        resolved = parsed.toString();
+      }
+    }
+  } catch {
+    // Preserve original resolved URL if non-standard URL format
+  }
+
+  return resolved;
 }
 
 const STORAGE_KEY_CLICK_LOGS = 'tiqsey_affiliate_click_logs';

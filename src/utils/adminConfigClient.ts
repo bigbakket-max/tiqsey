@@ -257,6 +257,42 @@ const LOCAL_CONFIG_PREFIX = 'tiqsey_admin_config_v1_';
 const LOCAL_TICKETS_KEY = 'tiqsey_admin_support_tickets_v1';
 export const ANNOUNCEMENT_BAR_STORAGE_KEY = `${LOCAL_CONFIG_PREFIX}announcement_bar`;
 export const ANNOUNCEMENT_BAR_UPDATED_EVENT = 'tiqsey_announcement_bar_updated';
+export const PUBLIC_INTEGRATIONS_STORAGE_KEY = `${LOCAL_CONFIG_PREFIX}integrations_public`;
+export const PUBLIC_INTEGRATIONS_UPDATED_EVENT = 'tiqsey_public_integrations_updated';
+
+export interface PublicStorefrontIntegration {
+  slug: string;
+  name: string;
+  category: string;
+  enabled: boolean;
+  environment: 'development' | 'production';
+  status: 'connected' | 'disconnected' | 'error';
+  publicKey?: string;
+  endpointUrl?: string;
+  partnerId?: string;
+  updatedAt: string;
+}
+
+export function readPublicIntegrationsConfig(): Record<string, PublicStorefrontIntegration> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(PUBLIC_INTEGRATIONS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, PublicStorefrontIntegration>;
+      }
+    }
+  } catch {
+    // Ignore malformed local storage
+  }
+  return {};
+}
+
+export function getPublicIntegration(slug: string): PublicStorefrontIntegration | null {
+  const all = readPublicIntegrationsConfig();
+  return all[slug] || null;
+}
 
 export function buildDefaultAnnouncementEndIso(): string {
   // Default 6 days, 16 hours, 31 minutes from now to match the festive sale campaign window
@@ -517,6 +553,13 @@ export function applyPublicConfigSection(section: string, value: any): void {
     } catch {
       // Ignore storage errors
     }
+  } else if (section === 'integrations_public' && typeof value === 'object' && !Array.isArray(value)) {
+    try {
+      localStorage.setItem(PUBLIC_INTEGRATIONS_STORAGE_KEY, JSON.stringify(value));
+      window.dispatchEvent(new CustomEvent(PUBLIC_INTEGRATIONS_UPDATED_EVENT, { detail: value }));
+    } catch {
+      // Ignore storage errors
+    }
   }
 
   window.dispatchEvent(
@@ -641,6 +684,7 @@ export async function syncPublicSiteConfigFromServer(force = false): Promise<voi
           large_hero_banner?: any | null;
           announcement_bar?: AnnouncementBarConfig | null;
           blog_posts?: any[] | null;
+          integrations_public?: Record<string, PublicStorefrontIntegration> | null;
         };
       }>(`/api/site/public-config?_t=${Date.now()}`, {
         method: 'GET',
@@ -665,6 +709,9 @@ export async function syncPublicSiteConfigFromServer(force = false): Promise<voi
       }
       if (Array.isArray(cfg.blog_posts) && cfg.blog_posts.length > 0) {
         applyPublicConfigSection('blog_posts', cfg.blog_posts);
+      }
+      if (cfg.integrations_public && typeof cfg.integrations_public === 'object') {
+        applyPublicConfigSection('integrations_public', cfg.integrations_public);
       }
 
       window.dispatchEvent(new CustomEvent(PUBLIC_SITE_CONFIG_EVENT, { detail: cfg }));

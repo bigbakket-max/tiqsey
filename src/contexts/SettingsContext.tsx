@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode, useEffect } from 'react';
+import React, { createContext, useContext, useState, ReactNode, useEffect, useCallback } from 'react';
 import { Currency, Theme, Language, WorldRegion, DualPrice } from '../types';
 import {
   allTranslations,
@@ -6,6 +6,8 @@ import {
   REGION_TRANSLATION_MAP,
   STATUS_TRANSLATION_MAP,
 } from '../translations';
+import { fetchJsonSafely } from '../utils/safeFetch';
+import { PUBLIC_INTEGRATIONS_UPDATED_EVENT } from '../utils/adminConfigClient';
 
 export const LANGUAGES: Language[] = [
   { code: 'en', name: 'English', nativeName: 'English', flag: '🇬🇧', countryCode: 'gb', dir: 'ltr' },
@@ -183,10 +185,69 @@ export const SettingsProvider = ({ children }: { children: ReactNode }) => {
   const [detectedBrowserLanguage, setDetectedBrowserLanguage] = useState<Language | null>(null);
   const [showLanguagePrompt, setShowLanguagePrompt] = useState<boolean>(false);
 
+  const [liveCurrencies, setLiveCurrencies] = useState<Currency[]>(CURRENCIES);
+  const [exchangeRatesTimestamp, setExchangeRatesTimestamp] = useState<string>(EXCHANGE_RATES_TIMESTAMP);
+
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = localStorage.getItem('tiqsey_theme') as Theme;
     return saved || 'light';
   });
+
+  // Live currency exchange rate synchronization via backend Currency Exchange API integration
+  const refreshLiveExchangeRates = useCallback(async () => {
+    try {
+      const res = await fetchJsonSafely<{
+        success?: boolean;
+        enabled?: boolean;
+        rates?: Record<string, number> | null;
+        timestamp?: string;
+      }>(`/api/site/exchange-rates?_t=${Date.now()}`, {
+        method: 'GET',
+        cache: 'no-store',
+      });
+
+      if (!res.ok || !res.data?.success) return;
+      if (!res.data.enabled || !res.data.rates || typeof res.data.rates !== 'object') {
+        setLiveCurrencies(CURRENCIES);
+        setExchangeRatesTimestamp(EXCHANGE_RATES_TIMESTAMP);
+        return;
+      }
+
+      const incomingRates = res.data.rates;
+      const updatedList = CURRENCIES.map((c) => {
+        const liveRate = Number(incomingRates[c.code]);
+        if (Number.isFinite(liveRate) && liveRate > 0) {
+          return { ...c, rate: liveRate };
+        }
+        return c;
+      });
+      setLiveCurrencies(updatedList);
+      setCurrency((prev) => updatedList.find((c) => c.code === prev.code) || prev);
+      setDetectedLocalCurrency((prev) => updatedList.find((c) => c.code === prev.code) || prev);
+
+      if (res.data.timestamp) {
+        const parsed = new Date(res.data.timestamp);
+        if (!Number.isNaN(parsed.getTime())) {
+          setExchangeRatesTimestamp(
+            `Updated ${parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · Live API Rates`
+          );
+        }
+      }
+    } catch {
+      // Keep default fallback rates silently when offline
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshLiveExchangeRates();
+    const handleIntegrationSync = () => {
+      void refreshLiveExchangeRates();
+    };
+    window.addEventListener(PUBLIC_INTEGRATIONS_UPDATED_EVENT, handleIntegrationSync);
+    return () => {
+      window.removeEventListener(PUBLIC_INTEGRATIONS_UPDATED_EVENT, handleIntegrationSync);
+    };
+  }, [refreshLiveExchangeRates]);
 
   // Browser language detection & prompt initialization
   useEffect(() => {
@@ -320,8 +381,9 @@ export const SettingsProvider = ({ children }: { children: ReactNode }) => {
   }, [theme]);
 
   const handleSetCurrency = (curr: Currency) => {
-    setCurrency(curr);
-    localStorage.setItem('tiqsey_curr', curr.code);
+    const hydrated = liveCurrencies.find((c) => c.code === curr.code) || curr;
+    setCurrency(hydrated);
+    localStorage.setItem('tiqsey_curr', hydrated.code);
     localStorage.setItem('tiqsey_curr_overridden', 'true');
   };
 
@@ -336,7 +398,7 @@ export const SettingsProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const formatPrice = (price: number, baseCurrencyCode: string = 'EUR') => {
-    const baseCurr = CURRENCIES.find(c => c.code === baseCurrencyCode) || CURRENCIES.find(c => c.code === 'EUR') || { rate: 1 };
+    const baseCurr = liveCurrencies.find(c => c.code === baseCurrencyCode) || liveCurrencies.find(c => c.code === 'EUR') || { rate: 1 };
     const priceInEur = price / baseCurr.rate;
     const converted = priceInEur * currency.rate;
 
@@ -353,7 +415,7 @@ export const SettingsProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const getDualPrice = (price: number, baseCurrencyCode: string = 'EUR'): DualPrice => {
-    const baseCurr = CURRENCIES.find(c => c.code === baseCurrencyCode) || CURRENCIES.find(c => c.code === 'EUR') || { rate: 1, symbol: '€', code: 'EUR' };
+    const baseCurr = liveCurrencies.find(c => c.code === baseCurrencyCode) || liveCurrencies.find(c => c.code === 'EUR') || { rate: 1, symbol: '€', code: 'EUR' };
     const priceInEur = price / baseCurr.rate;
     const convertedAmount = priceInEur * currency.rate;
     const isForeignCurrency = currency.code !== 'EUR';
@@ -474,7 +536,7 @@ export const SettingsProvider = ({ children }: { children: ReactNode }) => {
       language,
       languages: LANGUAGES,
       theme,
-      exchangeRatesTimestamp: EXCHANGE_RATES_TIMESTAMP,
+      exchangeRatesTimestamp,
       detectedBrowserLanguage,
       showLanguagePrompt,
       dismissLanguagePrompt,
