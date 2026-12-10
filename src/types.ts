@@ -56,7 +56,7 @@ export interface Attraction {
 export type MediaCategory = 'image' | 'video' | 'document';
 
 export interface MediaUsageRef {
-  type: 'activity' | 'banner' | 'hero-slide' | 'blog' | 'favicon' | 'destination' | 'avatar' | 'instagram';
+  type: 'activity' | 'banner' | 'hero-slide' | 'blog' | 'favicon' | 'destination' | 'avatar' | 'instagram' | 'booking';
   id: string;
   title: string;
   field: string;
@@ -68,12 +68,17 @@ export interface MediaAssetItem {
   path: string;
   folder: string;
   name: string;
+  originalFilename?: string | null;
   publicUrl: string;
+  previewUrl?: string | null;
+  isPrivateBucket?: boolean;
   mimeType: string;
   mediaType: MediaCategory;
   size: number;
   sha256Hash?: string | null;
   uploadedBy?: string | null;
+  relatedRecordType?: string | null;
+  relatedRecordId?: string | null;
   createdAt: string | null;
   updatedAt: string | null;
   usageCount?: number;

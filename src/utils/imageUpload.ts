@@ -1,6 +1,5 @@
 import {
   getBucketConfig,
-  isSupabaseConfigured,
   uploadDataUrlToSupabaseStorage,
   type SupabaseBucketId,
 } from '../lib/supabase';
@@ -10,7 +9,15 @@ import { getStoredAdminEmail, uploadMediaChunked } from './mediaStorageClient';
 export interface UploadMediaOptions {
   bucket?: SupabaseBucketId;
   folder?: string;
+  relatedRecordType?: string;
+  relatedRecordId?: string;
   onProgress?: (percent: number) => void;
+}
+
+export interface BatchUploadItemResult {
+  file: File;
+  url?: string;
+  error?: string;
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -32,7 +39,9 @@ async function sendToUploadEndpoint(
   dataUrl: string,
   filename: string,
   bucket: SupabaseBucketId,
-  folder?: string
+  folder?: string,
+  relatedRecordType?: string,
+  relatedRecordId?: string
 ): Promise<{ url: string | null; error?: string }> {
   const adminEmail = getStoredAdminEmail();
   const result = await fetchJsonSafely<{ url?: string; error?: string }>('/api/upload', {
@@ -45,8 +54,11 @@ async function sendToUploadEndpoint(
     body: JSON.stringify({
       image: dataUrl,
       filename,
+      originalFilename: filename,
       bucket,
       folder,
+      relatedRecordType,
+      relatedRecordId,
     }),
   });
 
@@ -57,14 +69,20 @@ async function sendToUploadEndpoint(
   const serverError = result.isJson ? result.data?.error : undefined;
   if (serverError) {
     console.warn(`[imageUpload] Upload error (${bucket}):`, serverError);
+    // Do not silently fall back to anonymous browser upload when the authenticated server explicitly rejected the request (400/401/403)
+    if (result.status === 400 || result.status === 401 || result.status === 403) {
+      return { url: null, error: serverError };
+    }
   }
 
-  // Fallback to direct Supabase Storage upload (e.g. static deployment)
-  try {
-    const storageUrl = await uploadDataUrlToSupabaseStorage(dataUrl, filename, folder, bucket);
-    if (storageUrl) return { url: storageUrl };
-  } catch (err: any) {
-    return { url: null, error: err?.message || serverError };
+  // Fallback to direct Supabase Storage upload when deployed on static hosting without a Node backend
+  if (!result.isJson) {
+    try {
+      const storageUrl = await uploadDataUrlToSupabaseStorage(dataUrl, filename, folder, bucket);
+      if (storageUrl) return { url: storageUrl };
+    } catch (err: any) {
+      return { url: null, error: err?.message || serverError };
+    }
   }
 
   return {
@@ -75,8 +93,8 @@ async function sendToUploadEndpoint(
 
 /**
  * Optimizes and permanently uploads image files to Supabase Storage via /api/upload
- * (or direct Supabase Storage fallback). Never silently stores temporary browser-only base64 URLs
- * when Supabase Storage is configured.
+ * (or direct Supabase Storage fallback on static hosts).
+ * Always throws on upload failure — never silently saves temporary base64 data URLs to the database.
  */
 export async function uploadAndOptimizeImage(
   file: File,
@@ -102,13 +120,22 @@ export async function uploadAndOptimizeImage(
     if (file.size > effectiveConfig.maxSizeBytes) {
       throw new Error(`File exceeds maximum size limit of ${effectiveConfig.maxSizeLabel}`);
     }
+    options?.onProgress?.(25);
     const dataUrl = await readFileAsDataUrl(file);
-    const uploaded = await sendToUploadEndpoint(dataUrl, file.name, effectiveBucket, folder);
-    if (uploaded.url) return uploaded.url;
-    if (isSupabaseConfigured) {
-      throw new Error(uploaded.error || 'Failed to save image to Supabase Storage.');
+    options?.onProgress?.(55);
+    const uploaded = await sendToUploadEndpoint(
+      dataUrl,
+      file.name,
+      effectiveBucket,
+      folder,
+      options?.relatedRecordType,
+      options?.relatedRecordId
+    );
+    if (uploaded.url) {
+      options?.onProgress?.(100);
+      return uploaded.url;
     }
-    return dataUrl;
+    throw new Error(uploaded.error || 'Failed to save image to Supabase Storage. Please retry.');
   }
 
   return new Promise((resolve, reject) => {
@@ -122,6 +149,7 @@ export async function uploadAndOptimizeImage(
       const img = new Image();
       img.onload = async () => {
         try {
+          options?.onProgress?.(30);
           const canvas = document.createElement('canvas');
           let width = img.width;
           let height = img.height;
@@ -166,16 +194,21 @@ export async function uploadAndOptimizeImage(
             }
           }
 
-          const uploaded = await sendToUploadEndpoint(compressed, file.name, targetBucket, folder);
+          options?.onProgress?.(65);
+          const uploaded = await sendToUploadEndpoint(
+            compressed,
+            file.name,
+            targetBucket,
+            folder,
+            options?.relatedRecordType,
+            options?.relatedRecordId
+          );
           if (uploaded.url) {
+            options?.onProgress?.(100);
             resolve(uploaded.url);
             return;
           }
-          if (isSupabaseConfigured) {
-            reject(new Error(uploaded.error || 'Failed to upload image to Supabase Storage.'));
-            return;
-          }
-          resolve(compressed);
+          reject(new Error(uploaded.error || 'Failed to upload image to Supabase Storage. Please retry.'));
         } catch (err) {
           reject(err);
         }
@@ -188,16 +221,21 @@ export async function uploadAndOptimizeImage(
             reject(new Error(`File exceeds maximum size limit of ${bucketConfig.maxSizeLabel}`));
             return;
           }
-          const uploaded = await sendToUploadEndpoint(rawBase64, file.name, targetBucket, folder);
+          options?.onProgress?.(60);
+          const uploaded = await sendToUploadEndpoint(
+            rawBase64,
+            file.name,
+            targetBucket,
+            folder,
+            options?.relatedRecordType,
+            options?.relatedRecordId
+          );
           if (uploaded.url) {
+            options?.onProgress?.(100);
             resolve(uploaded.url);
             return;
           }
-          if (isSupabaseConfigured) {
-            reject(new Error(uploaded.error || 'Failed to upload image to Supabase Storage.'));
-            return;
-          }
-          resolve(rawBase64);
+          reject(new Error(uploaded.error || 'Failed to upload image to Supabase Storage. Please retry.'));
         } catch (err) {
           reject(err);
         }
@@ -215,8 +253,8 @@ export async function uploadAndOptimizeImage(
 }
 
 /**
- * General media uploader supporting images, videos, and PDF documents across all 7 Supabase Storage buckets.
- * Uses chunked/resumable streaming for videos and large files so uploads remain fast and reliable.
+ * General media uploader supporting images, videos, and PDF/DOC/DOCX documents across all 7 Supabase Storage buckets.
+ * Uses chunked/resumable streaming for videos, documents, and large files so uploads remain fast and reliable.
  */
 export async function uploadMediaFile(
   file: File,
@@ -226,6 +264,8 @@ export async function uploadMediaFile(
     maxWidth?: number;
     maxHeight?: number;
     quality?: number;
+    relatedRecordType?: string;
+    relatedRecordId?: string;
     onProgress?: (percent: number) => void;
   }
 ): Promise<string> {
@@ -243,6 +283,8 @@ export async function uploadMediaFile(
     webm: 'video/webm',
     mov: 'video/quicktime',
     pdf: 'application/pdf',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   };
   const rawMime = (file.type || extMap[ext] || '').toLowerCase();
   const normalizedMime = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
@@ -253,30 +295,43 @@ export async function uploadMediaFile(
     );
   }
 
-  if (file.size > bucketConfig.maxSizeBytes) {
+  if (file.size <= 0 || file.size > bucketConfig.maxSizeBytes) {
     throw new Error(`File exceeds maximum size limit of ${bucketConfig.maxSizeLabel} for ${bucketConfig.id}`);
   }
 
-  // Videos, PDFs, or large files use the reliable chunked uploader with progress & verification
-  if (normalizedMime.startsWith('video/') || normalizedMime === 'application/pdf' || file.size > 3 * 1024 * 1024) {
+  const isDocument =
+    normalizedMime === 'application/pdf' ||
+    normalizedMime === 'application/msword' ||
+    normalizedMime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+  // Videos, documents (PDF/DOC/DOCX), or large files use the reliable chunked uploader with progress & verification
+  if (normalizedMime.startsWith('video/') || isDocument || file.size > 3 * 1024 * 1024) {
     const result = await uploadMediaChunked({
       file,
       bucket: options.bucket,
       folder: options.folder || bucketConfig.defaultFolder,
       adminEmail: getStoredAdminEmail(),
+      relatedRecordType: options.relatedRecordType,
+      relatedRecordId: options.relatedRecordId,
       onProgress: (pct) => options.onProgress?.(pct),
     });
     return result.asset.publicUrl;
   }
 
   if (normalizedMime.startsWith('image/') && normalizedMime !== 'image/avif') {
-    options.onProgress?.(20);
+    options.onProgress?.(15);
     const url = await uploadAndOptimizeImage(
       file,
       options.maxWidth ?? (options.bucket === 'avatars' ? 400 : 1400),
       options.maxHeight ?? (options.bucket === 'avatars' ? 400 : 950),
       options.quality ?? 0.85,
-      { bucket: options.bucket, folder: options.folder }
+      {
+        bucket: options.bucket,
+        folder: options.folder,
+        relatedRecordType: options.relatedRecordType,
+        relatedRecordId: options.relatedRecordId,
+        onProgress: options.onProgress,
+      }
     );
     options.onProgress?.(100);
     return url;
@@ -288,7 +343,48 @@ export async function uploadMediaFile(
     bucket: options.bucket,
     folder: options.folder || bucketConfig.defaultFolder,
     adminEmail: getStoredAdminEmail(),
+    relatedRecordType: options.relatedRecordType,
+    relatedRecordId: options.relatedRecordId,
     onProgress: (pct) => options.onProgress?.(pct),
   });
   return result.asset.publicUrl;
+}
+
+/**
+ * Uploads multiple files sequentially with per-file error isolation so partial failures
+ * never discard succeeded uploads and failed files can be cleanly retried.
+ */
+export async function uploadMultipleMediaFiles(
+  files: FileList | File[],
+  options: {
+    bucket: SupabaseBucketId;
+    folder?: string;
+    maxWidth?: number;
+    maxHeight?: number;
+    quality?: number;
+    relatedRecordType?: string;
+    relatedRecordId?: string;
+    onFileProgress?: (index: number, file: File, percent: number) => void;
+  }
+): Promise<BatchUploadItemResult[]> {
+  const list = Array.from(files || []);
+  const results: BatchUploadItemResult[] = [];
+
+  for (let i = 0; i < list.length; i++) {
+    const file = list[i];
+    try {
+      const url = await uploadMediaFile(file, {
+        ...options,
+        onProgress: (pct) => options.onFileProgress?.(i, file, pct),
+      });
+      results.push({ file, url });
+    } catch (err: any) {
+      results.push({
+        file,
+        error: err?.message || `Failed to upload "${file.name}"`,
+      });
+    }
+  }
+
+  return results;
 }

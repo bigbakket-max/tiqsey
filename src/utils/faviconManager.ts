@@ -297,17 +297,21 @@ export async function saveFaviconToBackend(payload: {
   }
 
   // Direct browser Supabase Storage fallback for static Hostinger deployments
-  let publicUrl = payload.dataUrl;
+  let publicUrl: string | null = null;
   try {
     const { uploadDataUrlToSupabaseStorage } = await import('../lib/supabase');
-    const uploaded = await uploadDataUrlToSupabaseStorage(
+    publicUrl = await uploadDataUrlToSupabaseStorage(
       payload.dataUrl,
       payload.fileName || `favicon.${payload.format}`,
       'favicons',
       'media'
     );
-    if (uploaded) publicUrl = uploaded;
-  } catch (_) {}
+  } catch (err: any) {
+    throw new Error(err?.message || 'Failed to upload favicon to Supabase Storage.');
+  }
+  if (!publicUrl) {
+    throw new Error('Supabase Storage upload failed for favicon. Please check your connection and try again.');
+  }
 
   const allowedFormats: FaviconConfig['format'][] = ['png', 'ico', 'svg', 'webp', 'jpg', 'jpeg'];
   const rawFormat = (payload.format || 'png').toLowerCase() as FaviconConfig['format'];

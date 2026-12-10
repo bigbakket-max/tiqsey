@@ -1,6 +1,6 @@
 import { useAdminLoader } from "../contexts/AdminLoaderContext";
 import { buildLiveSiteUrl } from "../../utils/appConfig";
-import { uploadAndOptimizeImage } from "../../utils/imageUpload";
+import { uploadAndOptimizeImage, uploadMediaFile } from "../../utils/imageUpload";
 import { sanitizeHtml } from "../../utils/sanitizeHtml";
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -59,7 +59,9 @@ import {
   UploadCloud,
   Tag,
   Calendar,
-  FolderOpen
+  FolderOpen,
+  Loader2,
+  RefreshCw
 } from 'lucide-react';
 import { MediaLibraryPickerModal } from '../components/MediaLibraryPickerModal';
 import { useBlog } from '../../contexts/BlogContext';
@@ -224,6 +226,10 @@ export default function BlogPostForm() {
   
   // Featured cover image upload states and ref
   const [isCoverDragging, setIsCoverDragging] = useState(false);
+  const [isUploadingCover, setIsUploadingCover] = useState(false);
+  const [coverUploadProgress, setCoverUploadProgress] = useState(0);
+  const [coverUploadError, setCoverUploadError] = useState<string | null>(null);
+  const [lastFailedCoverFile, setLastFailedCoverFile] = useState<File | null>(null);
   const coverFileInputRef = useRef<HTMLInputElement>(null);
 
   // Modal display states
@@ -250,8 +256,13 @@ export default function BlogPostForm() {
   const [modalLinkText, setModalLinkText] = useState('');
   const [modalImageUrl, setModalImageUrl] = useState('');
   const [modalImageAlt, setModalImageAlt] = useState('');
+  const [modalMediaKind, setModalMediaKind] = useState<'image' | 'video'>('image');
   const [isDragging, setIsDragging] = useState(false);
   const [uploadFileName, setUploadFileName] = useState('');
+  const [isUploadingModalMedia, setIsUploadingModalMedia] = useState(false);
+  const [modalUploadProgress, setModalUploadProgress] = useState(0);
+  const [modalUploadError, setModalUploadError] = useState<string | null>(null);
+  const [lastFailedModalFile, setLastFailedModalFile] = useState<File | null>(null);
   const [modalTableRows, setModalTableRows] = useState(3);
   const [modalTableCols, setModalTableCols] = useState(3);
   const [hoverGridRow, setHoverGridRow] = useState(0);
@@ -311,18 +322,49 @@ export default function BlogPostForm() {
       handleDrop: (view, event, slice, moved) => {
         if (!moved && event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0]) {
           const file = event.dataTransfer.files[0];
-          if (file.type.startsWith('image/')) {
+          const isImg = file.type.startsWith('image/');
+          const isVid = file.type.startsWith('video/');
+          if (isImg || isVid) {
             event.preventDefault();
-            uploadAndOptimizeImage(file, 1280, 850, 0.85, { bucket: 'blog', folder: 'inline' })
+            const recordId = post?.id || slug || 'draft-blog';
+            const uploader = isVid
+              ? uploadMediaFile(file, {
+                  bucket: 'blog',
+                  folder: 'inline',
+                  relatedRecordType: 'blog',
+                  relatedRecordId: recordId,
+                })
+              : uploadAndOptimizeImage(file, 1280, 850, 0.85, {
+                  bucket: 'blog',
+                  folder: 'inline',
+                  relatedRecordType: 'blog',
+                  relatedRecordId: recordId,
+                });
+            uploader
               .then((url) => {
-                if (url) {
+                if (!url) return;
+                if (isVid) {
+                  editor?.chain().focus().insertContent(
+                    `<p><video src="${url}" controls playsinline style="max-width:100%;border-radius:12px;"></video></p>`
+                  ).run();
+                } else {
                   const { schema } = view.state;
                   const node = schema.nodes.image.create({ src: url, alt: file.name });
                   const transaction = view.state.tr.replaceSelectionWith(node);
                   view.dispatch(transaction);
                 }
+                setToastMessage(`Uploaded ${file.name} to Supabase Storage.`);
+                setToastType('success');
+                setShowToast(true);
+                setTimeout(() => setShowToast(false), 3000);
               })
-              .catch((err) => console.error('Editor image drop upload error:', err));
+              .catch((err: any) => {
+                console.error('Editor media drop upload error:', err);
+                setToastMessage(err?.message || 'Failed to upload dropped file to Supabase Storage.');
+                setToastType('error');
+                setShowToast(true);
+                setTimeout(() => setShowToast(false), 4500);
+              });
             return true;
           }
         }
@@ -607,39 +649,134 @@ export default function BlogPostForm() {
 
   const handleInsertImage = (selectedUrl?: string) => {
     if (!editor) return;
-    const url = (selectedUrl || modalImageUrl).trim() || 'image_url';
+    const url = (selectedUrl || modalImageUrl).trim();
+    if (!url) return;
     const alt = modalImageAlt.trim() || 'image description';
+    const isVideoUrl = modalMediaKind === 'video' || /\.(mp4|webm|mov)(\?.*)?$/i.test(url);
 
-    editor.chain().focus().setImage({ src: url, alt }).run();
+    if (isVideoUrl) {
+      editor
+        .chain()
+        .focus()
+        .insertContent(`<p><video src="${url}" controls playsinline style="max-width:100%;border-radius:12px;"></video></p>`)
+        .run();
+    } else {
+      editor.chain().focus().setImage({ src: url, alt }).run();
+    }
     setIsImageModalOpen(false);
+  };
+
+  const uploadBlogModalMediaFile = async (file: File) => {
+    const isImg = file.type.startsWith('image/');
+    const isVid = file.type.startsWith('video/');
+    if (!isImg && !isVid) {
+      setModalUploadError('Please select a valid image (JPG, PNG, WebP, GIF, SVG) or video (MP4, WebM, MOV).');
+      return;
+    }
+
+    setUploadFileName(file.name);
+    setModalMediaKind(isVid ? 'video' : 'image');
+    if (!modalImageAlt) {
+      const nameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
+      setModalImageAlt(nameWithoutExt);
+    }
+
+    setIsUploadingModalMedia(true);
+    setModalUploadProgress(10);
+    setModalUploadError(null);
+    setLastFailedModalFile(null);
+
+    try {
+      const recordId = post?.id || slug || 'draft-blog';
+      const url = isVid
+        ? await uploadMediaFile(file, {
+            bucket: 'blog',
+            folder: 'inline',
+            relatedRecordType: 'blog',
+            relatedRecordId: recordId,
+            onProgress: (pct) => setModalUploadProgress(pct),
+          })
+        : await uploadAndOptimizeImage(file, 1280, 850, 0.85, {
+            bucket: 'blog',
+            folder: 'inline',
+            relatedRecordType: 'blog',
+            relatedRecordId: recordId,
+            onProgress: (pct) => setModalUploadProgress(pct),
+          });
+      if (url) {
+        setModalImageUrl(url);
+        setModalUploadProgress(100);
+        setToastMessage(`${isVid ? 'Video' : 'Image'} uploaded permanently to Supabase Storage.`);
+        setToastType('success');
+        setShowToast(true);
+        setTimeout(() => setShowToast(false), 3000);
+      }
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to upload media to Supabase Storage.';
+      setModalUploadError(msg);
+      setLastFailedModalFile(file);
+      setToastMessage(msg);
+      setToastType('error');
+      setShowToast(true);
+      setTimeout(() => setShowToast(false), 4500);
+    } finally {
+      setIsUploadingModalMedia(false);
+    }
   };
 
   const handleModalImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      setUploadFileName(file.name);
-      if (!modalImageAlt) {
-        const nameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
-        setModalImageAlt(nameWithoutExt);
+      await uploadBlogModalMediaFile(file);
+      e.target.value = '';
+    }
+  };
+
+  const uploadBlogCoverFile = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      setCoverUploadError('Please select a valid image file (JPG, PNG, WebP, GIF, SVG).');
+      return;
+    }
+
+    setIsUploadingCover(true);
+    setCoverUploadProgress(10);
+    setCoverUploadError(null);
+    setLastFailedCoverFile(null);
+    try {
+      const url = await uploadAndOptimizeImage(file, 1400, 900, 0.85, {
+        bucket: 'blog',
+        folder: 'covers',
+        relatedRecordType: 'blog',
+        relatedRecordId: post?.id || slug || 'draft-blog',
+        onProgress: (pct) => setCoverUploadProgress(pct),
+      });
+      if (url) {
+        setImageUrl(url);
+        setImageError(false);
+        setCoverUploadProgress(100);
+        setToastMessage('Featured cover image uploaded permanently to Supabase Storage.');
+        setToastType('success');
+        setShowToast(true);
+        setTimeout(() => setShowToast(false), 3000);
       }
-      try {
-        const url = await uploadAndOptimizeImage(file, 1280, 850, 0.85, { bucket: 'blog', folder: 'inline' });
-        if (url) setModalImageUrl(url);
-      } catch (err) {
-        console.error("Modal image upload error:", err);
-      }
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to upload cover image to Supabase Storage.';
+      setCoverUploadError(msg);
+      setLastFailedCoverFile(file);
+      setToastMessage(msg);
+      setToastType('error');
+      setShowToast(true);
+      setTimeout(() => setShowToast(false), 4500);
+    } finally {
+      setIsUploadingCover(false);
     }
   };
 
   const handleCoverFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file && file.type.startsWith('image/')) {
-      try {
-        const url = await uploadAndOptimizeImage(file, 1400, 900, 0.85, { bucket: 'blog', folder: 'covers' });
-        if (url) setImageUrl(url);
-      } catch (err) {
-        console.error("Cover image upload error:", err);
-      }
+    if (file) {
+      await uploadBlogCoverFile(file);
+      e.target.value = '';
     }
   };
 
@@ -657,13 +794,8 @@ export default function BlogPostForm() {
     e.preventDefault();
     setIsCoverDragging(false);
     const file = e.dataTransfer.files?.[0];
-    if (file && file.type.startsWith('image/')) {
-      try {
-        const url = await uploadAndOptimizeImage(file, 1400, 900, 0.85, { bucket: 'blog', folder: 'covers' });
-        if (url) setImageUrl(url);
-      } catch (err) {
-        console.error("Cover drop upload error:", err);
-      }
+    if (file) {
+      await uploadBlogCoverFile(file);
     }
   };
 
@@ -681,18 +813,8 @@ export default function BlogPostForm() {
     e.preventDefault();
     setIsDragging(false);
     const file = e.dataTransfer.files?.[0];
-    if (file && file.type.startsWith('image/')) {
-      setUploadFileName(file.name);
-      if (!modalImageAlt) {
-        const nameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
-        setModalImageAlt(nameWithoutExt);
-      }
-      try {
-        const url = await uploadAndOptimizeImage(file, 1280, 850, 0.85, { bucket: 'blog', folder: 'inline' });
-        if (url) setModalImageUrl(url);
-      } catch (err) {
-        console.error("Drop image upload error:", err);
-      }
+    if (file) {
+      await uploadBlogModalMediaFile(file);
     }
   };
 
@@ -1394,7 +1516,40 @@ export default function BlogPostForm() {
                   </span>
                 </button>
               )}
+
+              {isUploadingCover && (
+                <div className="absolute inset-0 bg-slate-900/75 backdrop-blur-xs flex flex-col items-center justify-center gap-2 p-4 text-white">
+                  <Loader2 className="w-6 h-6 animate-spin text-violet-300" />
+                  <span className="text-xs font-bold">Uploading to Supabase... {coverUploadProgress}%</span>
+                  <div className="w-40 h-1.5 rounded-full bg-white/20 overflow-hidden">
+                    <div
+                      className="h-full bg-violet-400 transition-all duration-200"
+                      style={{ width: `${Math.max(10, coverUploadProgress)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
+
+            {coverUploadError && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  {coverUploadError}
+                </span>
+                {lastFailedCoverFile && (
+                  <button
+                    type="button"
+                    onClick={() => uploadBlogCoverFile(lastFailedCoverFile)}
+                    disabled={isUploadingCover}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Retry
+                  </button>
+                )}
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
@@ -2418,9 +2573,9 @@ export default function BlogPostForm() {
                 </button>
               </div>
               <div className="p-6 space-y-5 max-h-[70vh] overflow-y-auto">
-                {/* Upload Image Section */}
+                {/* Upload Image or Video Section */}
                 <div>
-                  <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Upload your Image</p>
+                  <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Upload Image or Video to Supabase Storage</p>
                   
                   <div
                     onDragOver={handleDragOver}
@@ -2434,18 +2589,36 @@ export default function BlogPostForm() {
                           : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900'
                     }`}
                   >
-                    {modalImageUrl ? (
+                    {isUploadingModalMedia ? (
+                      <div className="w-full max-w-sm space-y-2 py-4">
+                        <Loader2 className="w-7 h-7 animate-spin text-[#5fa6d9] mx-auto" />
+                        <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                          Uploading {uploadFileName || 'media'} to Supabase... {modalUploadProgress}%
+                        </p>
+                        <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full bg-[#5fa6d9] transition-all duration-200"
+                            style={{ width: `${Math.max(10, modalUploadProgress)}%` }}
+                          />
+                        </div>
+                      </div>
+                    ) : modalImageUrl ? (
                       <div className="space-y-4 w-full max-w-sm">
-                        <div className="relative h-40 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800">
-                          <img src={modalImageUrl} alt="Upload Preview" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                        <div className="relative h-44 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950">
+                          {(modalMediaKind === 'video' || /\.(mp4|webm|mov)(\?.*)?$/i.test(modalImageUrl)) ? (
+                            <video src={modalImageUrl} controls playsInline className="w-full h-full object-contain bg-black" />
+                          ) : (
+                            <img src={modalImageUrl} alt="Upload Preview" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                          )}
                           <button
                             type="button"
                             onClick={() => {
                               setModalImageUrl('');
                               setUploadFileName('');
+                              setModalMediaKind('image');
                             }}
                             className="absolute top-2 right-2 bg-slate-900/70 hover:bg-slate-900 text-white rounded-full p-1.5 transition-colors"
-                            title="Remove image"
+                            title="Remove media"
                           >
                             <X className="w-4 h-4" />
                           </button>
@@ -2462,20 +2635,40 @@ export default function BlogPostForm() {
                           <Upload className="w-8 h-8" />
                         </div>
                         <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                          Drag and drop your image here, or <span className="text-[#5fa6d9] dark:text-[#5fa6d9] hover:underline">browse</span>
+                          Drag and drop your image or video here, or <span className="text-[#5fa6d9] dark:text-[#5fa6d9] hover:underline">browse</span>
                         </p>
                         <p className="text-xs text-slate-400 dark:text-slate-500">
-                          Supports PNG, JPG, JPEG, GIF or WEBP (Max 5MB)
+                          Supports PNG, JPG, WebP, GIF, SVG, or MP4/WebM/MOV videos (Max 50MB)
                         </p>
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/*,video/mp4,video/webm,video/quicktime"
                           onChange={handleModalImageFileChange}
                           className="hidden"
                         />
                       </label>
                     )}
                   </div>
+
+                  {modalUploadError && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                      <span className="inline-flex items-center gap-1.5 font-semibold">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        {modalUploadError}
+                      </span>
+                      {lastFailedModalFile && (
+                        <button
+                          type="button"
+                          onClick={() => uploadBlogModalMediaFile(lastFailedModalFile)}
+                          disabled={isUploadingModalMedia}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          Retry Upload
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="relative flex py-1 items-center">

@@ -55,7 +55,7 @@ import {
   FolderOpen
 } from "lucide-react";
 import { POPULAR_ATTRACTIONS, syncCustomAttractions, deduplicateAttractions } from "../../data/mockData";
-import { uploadAndOptimizeImage, uploadMediaFile } from "../../utils/imageUpload";
+import { uploadAndOptimizeImage, uploadMediaFile, uploadMultipleMediaFiles } from "../../utils/imageUpload";
 import { MediaLibraryPickerModal } from "../components/MediaLibraryPickerModal";
 import { DiamondDotsSpinner, ADMIN_EASE } from "../components/AdminMotion";
 import { generateUniqueProductId, getDisplayProductId, registerUsedProductId } from "../../utils/productIdGenerator";
@@ -725,6 +725,10 @@ export default function Inventory() {
   const [videoUrl, setVideoUrl] = useState<string>("");
   const [uploadingVideo, setUploadingVideo] = useState<boolean>(false);
   const [videoUploadProgress, setVideoUploadProgress] = useState<number>(0);
+  const [videoUploadError, setVideoUploadError] = useState<string | null>(null);
+  const [lastFailedVideoFile, setLastFailedVideoFile] = useState<File | null>(null);
+  const [galleryUploadProgress, setGalleryUploadProgress] = useState<{ current: number; total: number; percent: number } | null>(null);
+  const [failedGalleryUploads, setFailedGalleryUploads] = useState<{ file: File; error: string }[]>([]);
   const [mediaPickerTarget, setMediaPickerTarget] = useState<null | 'gallery' | 'video'>(null);
   const [isReordering, setIsReordering] = useState(false);
   const [newUrlInput, setNewUrlInput] = useState("");
@@ -1172,23 +1176,63 @@ export default function Inventory() {
     const fileList = Array.from(files);
     if (fileList.length === 0) return;
 
+    setFailedGalleryUploads([]);
+    setGalleryUploadProgress({ current: 0, total: fileList.length, percent: 5 });
+
     try {
       showLoader();
-      const uploadPromises = fileList.map((f) =>
-        uploadAndOptimizeImage(f, 1400, 950, 0.85, { bucket: 'attraction-photos', folder: 'gallery' })
-      );
-      const uploadedUrls = await Promise.all(uploadPromises);
-      const valid = uploadedUrls.filter((u): u is string => Boolean(u));
+      const recordId = editingAttraction?.id || name.trim() || 'draft-attraction';
+      const results = await uploadMultipleMediaFiles(fileList, {
+        bucket: 'attraction-photos',
+        folder: 'gallery',
+        relatedRecordType: 'attraction',
+        relatedRecordId: recordId,
+        maxWidth: 1400,
+        maxHeight: 950,
+        quality: 0.85,
+        onFileProgress: (index, _file, percent) => {
+          const overall = Math.round(((index + percent / 100) / fileList.length) * 100);
+          setGalleryUploadProgress({
+            current: Math.min(index + 1, fileList.length),
+            total: fileList.length,
+            percent: Math.min(100, Math.max(5, overall)),
+          });
+        },
+      });
+
+      const valid = results
+        .map((item) => item.url)
+        .filter((u): u is string => Boolean(u));
+      const failed = results
+        .filter((item) => !item.url)
+        .map((item) => ({ file: item.file, error: item.error || `Failed to upload "${item.file.name}"` }));
       if (valid.length > 0) {
         setGalleryUrls((prev) => [...valid, ...prev.filter((u) => !valid.includes(u))]);
         if (!imageUrl || imageUrl.trim() === "") {
           setImageUrl(valid[0]);
         }
       }
-    } catch (err) {
+
+      if (failed.length > 0) {
+        setFailedGalleryUploads(failed);
+        triggerInventoryToast(
+          valid.length > 0
+            ? `Uploaded ${valid.length} image(s); ${failed.length} failed. Click Retry Failed to re-upload.`
+            : `Failed to upload ${failed.length} image(s): ${failed[0].error}`,
+          "error"
+        );
+      } else if (valid.length > 0) {
+        triggerInventoryToast(
+          `Uploaded ${valid.length} gallery image${valid.length === 1 ? '' : 's'} permanently to Supabase Storage.`,
+          "success"
+        );
+      }
+    } catch (err: any) {
       console.error("Error uploading images in inventory:", err);
+      triggerInventoryToast(err?.message || "Failed to upload gallery images to Supabase Storage.", "error");
     } finally {
       hideLoader();
+      setGalleryUploadProgress(null);
     }
   };
 
@@ -1457,11 +1501,13 @@ export default function Inventory() {
       const uploadedUrl = await uploadAndOptimizeImage(file, 1400, 950, 0.85, {
         bucket: 'attractions',
         folder: 'covers',
+        relatedRecordType: 'attraction',
+        relatedRecordId: editingAttraction?.id || name.trim() || 'draft-attraction',
       });
       if (uploadedUrl) {
         setImageUrl(uploadedUrl);
         setGalleryUrls((prev) => (prev.includes(uploadedUrl) ? prev : [uploadedUrl, ...prev]));
-        triggerInventoryToast("Cover image uploaded to attractions storage.", "success");
+        triggerInventoryToast("Cover image uploaded permanently to Supabase Storage.", "success");
       }
     } catch (err: any) {
       console.error("Error uploading attraction cover image:", err);
@@ -1472,30 +1518,42 @@ export default function Inventory() {
     }
   };
 
-  // Upload activity showcase video permanently to Supabase Storage "admin-media/videos"
-  const handleActivityVideoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // Upload activity showcase video permanently to Supabase Storage "attractions/videos"
+  const uploadActivityVideoFile = async (file: File) => {
     setUploadingVideo(true);
     setVideoUploadProgress(5);
+    setVideoUploadError(null);
+    setLastFailedVideoFile(null);
     try {
       const uploadedUrl = await uploadMediaFile(file, {
-        bucket: 'admin-media',
+        bucket: 'attractions',
         folder: 'videos',
+        relatedRecordType: 'attraction',
+        relatedRecordId: editingAttraction?.id || name.trim() || 'draft-attraction',
         onProgress: (pct) => setVideoUploadProgress(pct),
       });
       if (uploadedUrl) {
         setVideoUrl(uploadedUrl);
+        setVideoUploadProgress(100);
         triggerInventoryToast("Activity video uploaded permanently to Supabase Storage.", "success");
       }
     } catch (err: any) {
       console.error("Error uploading activity video:", err);
-      triggerInventoryToast(err?.message || "Failed to upload activity video.", "error");
+      const msg = err?.message || "Failed to upload activity video.";
+      setVideoUploadError(msg);
+      setLastFailedVideoFile(file);
+      triggerInventoryToast(msg, "error");
     } finally {
       setUploadingVideo(false);
       setVideoUploadProgress(0);
-      e.target.value = "";
     }
+  };
+
+  const handleActivityVideoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await uploadActivityVideoFile(file);
+    e.target.value = "";
   };
 
   // Preset image URLs picker
@@ -6430,7 +6488,47 @@ export default function Inventory() {
                               </div>
                             )}
                           </div>
+
+                          {galleryUploadProgress && (
+                            <div className="mt-4 w-full max-w-md space-y-1.5">
+                              <div className="flex items-center justify-between text-xs font-semibold text-sky-700 dark:text-sky-300">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  Uploading image {galleryUploadProgress.current} of {galleryUploadProgress.total} to Supabase...
+                                </span>
+                                <span>{galleryUploadProgress.percent}%</span>
+                              </div>
+                              <div className="h-1.5 w-full rounded-full bg-sky-100 dark:bg-sky-950 overflow-hidden">
+                                <div
+                                  className="h-full bg-sky-600 transition-all duration-200"
+                                  style={{ width: `${galleryUploadProgress.percent}%` }}
+                                />
+                              </div>
+                            </div>
+                          )}
                         </div>
+
+                        {failedGalleryUploads.length > 0 && (
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 px-4 py-3 text-xs text-rose-700 dark:text-rose-300">
+                            <div className="space-y-0.5">
+                              <p className="font-bold inline-flex items-center gap-1.5">
+                                <AlertCircle className="w-4 h-4 shrink-0" />
+                                {failedGalleryUploads.length} gallery file{failedGalleryUploads.length === 1 ? '' : 's'} failed to upload
+                              </p>
+                              <p className="text-[11px] opacity-90">
+                                {failedGalleryUploads[0].file.name}: {failedGalleryUploads[0].error}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleMultipleGalleryFiles(failedGalleryUploads.map((f) => f.file))}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+                            >
+                              <RefreshCw className="w-3.5 h-3.5" />
+                              Retry Failed ({failedGalleryUploads.length})
+                            </button>
+                          </div>
+                        )}
 
                         {/* Product Images Header */}
                         <div className="flex flex-wrap items-center justify-between gap-2 mt-8 mb-5">
@@ -6602,6 +6700,41 @@ export default function Inventory() {
                               </button>
                             </div>
                           </div>
+
+                          {uploadingVideo && (
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-xs font-semibold text-sky-700 dark:text-sky-300">
+                                <span>Uploading video to Supabase Storage (attractions/videos)...</span>
+                                <span>{videoUploadProgress}%</span>
+                              </div>
+                              <div className="h-1.5 w-full rounded-full bg-sky-100 dark:bg-sky-950 overflow-hidden">
+                                <div
+                                  className="h-full bg-sky-600 transition-all duration-200"
+                                  style={{ width: `${Math.max(5, videoUploadProgress)}%` }}
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {videoUploadError && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300">
+                              <span className="inline-flex items-center gap-1.5 font-semibold">
+                                <AlertCircle className="w-4 h-4 shrink-0" />
+                                {videoUploadError}
+                              </span>
+                              {lastFailedVideoFile && (
+                                <button
+                                  type="button"
+                                  onClick={() => uploadActivityVideoFile(lastFailedVideoFile)}
+                                  disabled={uploadingVideo}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                                >
+                                  <RefreshCw className="w-3 h-3" />
+                                  Retry Video Upload
+                                </button>
+                              )}
+                            </div>
+                          )}
 
                           <div className="flex flex-col sm:flex-row gap-2">
                             <input
@@ -7239,7 +7372,7 @@ export default function Inventory() {
       <MediaLibraryPickerModal
         isOpen={mediaPickerTarget !== null}
         onClose={() => setMediaPickerTarget(null)}
-        defaultBucket={mediaPickerTarget === 'video' ? 'admin-media' : 'attraction-photos'}
+        defaultBucket={mediaPickerTarget === 'video' ? 'attractions' : 'attraction-photos'}
         defaultFolder={mediaPickerTarget === 'video' ? 'videos' : 'gallery'}
         acceptTypes={mediaPickerTarget === 'video' ? ['video'] : ['image']}
         title={mediaPickerTarget === 'video' ? 'Select Activity Video' : 'Select Activity Image'}

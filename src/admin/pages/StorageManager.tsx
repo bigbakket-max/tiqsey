@@ -35,6 +35,7 @@ import {
   Plus,
   Globe,
   Lock,
+  KeyRound,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import type { MediaAssetItem, MediaCategory, MediaFolderItem, MediaUsageRef } from '../../types';
@@ -61,6 +62,7 @@ import {
   fetchServerMediaUsage,
   deleteMediaFiles,
   downloadMediaFile,
+  createSignedMediaUrl,
   formatStorageBytes,
   type LiveBucketSummary,
   type MediaLibraryResponse,
@@ -83,6 +85,7 @@ import {
   AnimatedProgressBar,
   MediaGridSkeleton,
 } from '../components/AdminMotion';
+import { ResilientMediaImage } from '../components/ResilientMediaImage';
 
 type MediaFilterType = 'all' | MediaCategory;
 type SortOption = 'date-desc' | 'date-asc' | 'name-asc' | 'name-desc' | 'size-desc' | 'size-asc';
@@ -100,6 +103,15 @@ interface UploadQueueItem {
   asset?: MediaAssetItem;
   replaceOldPath?: string;
   replaceOldUrl?: string;
+}
+
+interface StagedUploadItem {
+  id: string;
+  file: File;
+  previewUrl?: string;
+  bucket: SupabaseBucketId;
+  folder: string;
+  validationError?: string;
 }
 
 interface PendingDuplicatePrompt {
@@ -121,71 +133,82 @@ interface DeleteConfirmState {
   deleting: boolean;
 }
 
-const SUPABASE_SETUP_SQL = `-- 1. Optional Supabase metadata table for synced Tiqsey Media Library records
+const SUPABASE_SETUP_SQL = `-- 1. Tiqsey Media Library metadata table (tracks original filenames & linked records)
 create table if not exists public.media_assets (
   id text primary key,
   bucket text not null,
   path text not null,
   folder text default '',
   file_name text not null,
+  original_filename text,
   public_url text not null,
   mime_type text not null,
   media_type text not null,
   file_size bigint default 0,
   sha256_hash text,
   uploaded_by text,
+  related_record_type text,
+  related_record_id text,
   created_at timestamptz default now(),
   updated_at timestamptz default now(),
   unique(bucket, path)
 );
 
--- 2. Storage RLS Policies for all 7 Tiqsey buckets (Read, Upload, Update & Delete)
+alter table public.media_assets add column if not exists original_filename text;
+alter table public.media_assets add column if not exists related_record_type text;
+alter table public.media_assets add column if not exists related_record_id text;
+
+-- 2. Least-Privilege Storage RLS Policies for all 7 Tiqsey buckets
 drop policy if exists "Tiqsey storage public read" on storage.objects;
 drop policy if exists "Tiqsey storage upload" on storage.objects;
 drop policy if exists "Tiqsey storage update" on storage.objects;
 drop policy if exists "Tiqsey storage delete" on storage.objects;
 drop policy if exists "Tiqsey storage authenticated write" on storage.objects;
+drop policy if exists "Tiqsey storage admin write" on storage.objects;
+drop policy if exists "Tiqsey storage admin update" on storage.objects;
+drop policy if exists "Tiqsey storage admin delete" on storage.objects;
 
+-- Public read only for public media buckets
 create policy "Tiqsey storage public read" on storage.objects
   for select to anon, authenticated
   using (bucket_id in ('media','admin-media','blog','attractions','avatars','cities','attraction-photos'));
 
--- If running with the Tiqsey Node backend, privileged writes use SUPABASE_SERVICE_ROLE_KEY behind Admin Auth.
--- If hosting statically (direct browser -> Supabase), run the policies below so upload, replace, and delete work live:
-create policy "Tiqsey storage upload" on storage.objects
-  for insert to anon, authenticated
-  with check (bucket_id in ('media','admin-media','blog','attractions','avatars','cities','attraction-photos'));
+-- Restrict writes, updates, and deletes to authorized administrators (service_role or admin JWT claim)
+create policy "Tiqsey storage admin write" on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id in ('media','admin-media','blog','attractions','avatars','cities','attraction-photos')
+    and (auth.role() = 'service_role' or coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin')
+  );
 
-create policy "Tiqsey storage update" on storage.objects
-  for update to anon, authenticated
-  using (bucket_id in ('media','admin-media','blog','attractions','avatars','cities','attraction-photos'))
-  with check (bucket_id in ('media','admin-media','blog','attractions','avatars','cities','attraction-photos'));
+create policy "Tiqsey storage admin update" on storage.objects
+  for update to authenticated
+  using (
+    bucket_id in ('media','admin-media','blog','attractions','avatars','cities','attraction-photos')
+    and (auth.role() = 'service_role' or coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin')
+  )
+  with check (
+    bucket_id in ('media','admin-media','blog','attractions','avatars','cities','attraction-photos')
+    and (auth.role() = 'service_role' or coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin')
+  );
 
-create policy "Tiqsey storage delete" on storage.objects
-  for delete to anon, authenticated
-  using (bucket_id in ('media','admin-media','blog','attractions','avatars','cities','attraction-photos'));`;
+create policy "Tiqsey storage admin delete" on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id in ('media','admin-media','blog','attractions','avatars','cities','attraction-photos')
+    and (auth.role() = 'service_role' or coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin')
+  );`;
 
-const SUPABASE_DELETE_RLS_SQL = `drop policy if exists "Tiqsey storage public read" on storage.objects;
-drop policy if exists "Tiqsey storage upload" on storage.objects;
-drop policy if exists "Tiqsey storage update" on storage.objects;
-drop policy if exists "Tiqsey storage delete" on storage.objects;
+const SUPABASE_DELETE_RLS_SQL = `drop policy if exists "Tiqsey storage delete" on storage.objects;
+drop policy if exists "Tiqsey storage admin delete" on storage.objects;
 
-create policy "Tiqsey storage public read" on storage.objects
-  for select to anon, authenticated
-  using (bucket_id in ('media','admin-media','blog','attractions','avatars','cities','attraction-photos'));
-
-create policy "Tiqsey storage upload" on storage.objects
-  for insert to anon, authenticated
-  with check (bucket_id in ('media','admin-media','blog','attractions','avatars','cities','attraction-photos'));
-
-create policy "Tiqsey storage update" on storage.objects
-  for update to anon, authenticated
-  using (bucket_id in ('media','admin-media','blog','attractions','avatars','cities','attraction-photos'))
-  with check (bucket_id in ('media','admin-media','blog','attractions','avatars','cities','attraction-photos'));
-
-create policy "Tiqsey storage delete" on storage.objects
-  for delete to anon, authenticated
-  using (bucket_id in ('media','admin-media','blog','attractions','avatars','cities','attraction-photos'));`;
+-- Restrict delete operations to authorized administrators
+create policy "Tiqsey storage admin delete" on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id in ('media','admin-media','blog','attractions','avatars','cities','attraction-photos')
+    and (auth.role() = 'service_role' or coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin')
+  );`;
 
 function formatDateShort(iso?: string | null): string {
   if (!iso) return '—';
@@ -223,6 +246,7 @@ export default function StorageManager() {
 
   // Upload & drag-drop state
   const [isDragging, setIsDragging] = useState<boolean>(false);
+  const [stagedUploads, setStagedUploads] = useState<StagedUploadItem[]>([]);
   const [uploadQueue, setUploadQueue] = useState<UploadQueueItem[]>([]);
   const [duplicatePrompt, setDuplicatePrompt] = useState<PendingDuplicatePrompt | null>(null);
   const multiUploadInputRef = useRef<HTMLInputElement>(null);
@@ -231,8 +255,12 @@ export default function StorageManager() {
 
   // Modals & inspector state
   const [inspectedFile, setInspectedFile] = useState<MediaAssetItem | null>(null);
+  const [inspectedDims, setInspectedDims] = useState<{ width: number; height: number } | null>(null);
+  const [inspectedResolvedUrl, setInspectedResolvedUrl] = useState<string | null>(null);
+  const [inspectorBackdrop, setInspectorBackdrop] = useState<'checker' | 'dark' | 'light'>('checker');
   const [inspectedRefs, setInspectedRefs] = useState<MediaUsageRef[]>([]);
   const [loadingInspectedRefs, setLoadingInspectedRefs] = useState<boolean>(false);
+  const [creatingSignedUrl, setCreatingSignedUrl] = useState<boolean>(false);
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirmState | null>(null);
   const [rlsFixModal, setRlsFixModal] = useState<{
     pendingDelete: DeleteConfirmState;
@@ -393,6 +421,8 @@ export default function StorageManager() {
 
   // Load linked references whenever a file is opened in the Inspector
   useEffect(() => {
+    setInspectedDims(null);
+    setInspectedResolvedUrl(null);
     if (!inspectedFile) {
       setInspectedRefs([]);
       return;
@@ -481,15 +511,27 @@ export default function StorageManager() {
 
   // Determine smart target bucket for a file when user is in "All Buckets" view
   const resolveUploadTarget = (file: File): { bucket: SupabaseBucketId; folder: string } => {
+    const ext = file.name.toLowerCase().split('.').pop() || '';
+    const isDoc =
+      file.type === 'application/pdf' ||
+      file.type === 'application/msword' ||
+      file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+      ext === 'pdf' ||
+      ext === 'doc' ||
+      ext === 'docx';
+
     if (selectedBucket !== 'all') {
       const spec = getBucketConfig(selectedBucket);
       const mime = file.type === 'image/jpg' ? 'image/jpeg' : file.type;
       if (!mime || spec.allowedMimeTypes.includes(mime)) {
         return { bucket: selectedBucket, folder: currentFolder || spec.defaultFolder };
       }
-      // Route video/PDF dropped while on an image-only bucket to admin-media or media safely
+      // Route video/documents dropped while on an image-only bucket to admin-media or media safely
       if (mime.startsWith('video/')) {
         return { bucket: 'admin-media', folder: 'videos' };
+      }
+      if (isDoc) {
+        return { bucket: 'media', folder: 'documents' };
       }
       return { bucket: 'media', folder: 'uploads' };
     }
@@ -497,10 +539,54 @@ export default function StorageManager() {
     if (file.type.startsWith('video/')) {
       return { bucket: 'admin-media', folder: 'videos' };
     }
-    if (file.type === 'application/pdf') {
+    if (isDoc) {
       return { bucket: 'media', folder: 'documents' };
     }
     return { bucket: 'media', folder: 'uploads' };
+  };
+
+  const validateStagedFile = (file: File, bucket: SupabaseBucketId): string | undefined => {
+    const spec = getBucketConfig(bucket);
+    const mime = file.type === 'image/jpg' ? 'image/jpeg' : file.type;
+    if (file.size === 0) return 'File is empty.';
+    if (file.size > spec.maxSizeBytes) {
+      return `Exceeds ${spec.maxSizeLabel} limit for "${bucket}".`;
+    }
+    if (mime && !spec.allowedMimeTypes.includes(mime)) {
+      return `Format (${mime}) is not allowed in "${bucket}".`;
+    }
+    return undefined;
+  };
+
+  const stageFilesForPreview = (fileList: FileList | File[]) => {
+    const incoming = Array.from(fileList || []);
+    if (incoming.length === 0) return;
+
+    const nextStaged: StagedUploadItem[] = incoming.map((file, idx) => {
+      const target = resolveUploadTarget(file);
+      return {
+        id: `stage-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        file,
+        previewUrl: createLocalPreviewUrl(file),
+        bucket: target.bucket,
+        folder: target.folder,
+        validationError: validateStagedFile(file, target.bucket),
+      };
+    });
+    setStagedUploads((prev) => [...prev, ...nextStaged]);
+  };
+
+  const handleConfirmStagedUploads = async () => {
+    const ready = stagedUploads.filter((item) => !item.validationError);
+    if (ready.length === 0) {
+      showToast('error', 'Remove or fix invalid files before uploading.');
+      return;
+    }
+    setStagedUploads((prev) => prev.filter((item) => Boolean(item.validationError)));
+    await handleUploadFiles(
+      ready.map((r) => r.file),
+      ready.map((r) => ({ bucket: r.bucket, folder: r.folder }))
+    );
   };
 
   const askDuplicateDecision = (
@@ -596,7 +682,10 @@ export default function StorageManager() {
     }
   };
 
-  const handleUploadFiles = async (fileList: FileList | File[]) => {
+  const handleUploadFiles = async (
+    fileList: FileList | File[],
+    targetOverrides?: Array<{ bucket: SupabaseBucketId; folder: string }>
+  ) => {
     const incoming = Array.from(fileList || []);
     if (incoming.length === 0) return;
 
@@ -604,8 +693,9 @@ export default function StorageManager() {
     let reusedCount = 0;
     const uploadedAssets: MediaAssetItem[] = [];
 
-    for (const file of incoming) {
-      const target = resolveUploadTarget(file);
+    for (let i = 0; i < incoming.length; i += 1) {
+      const file = incoming[i];
+      const target = targetOverrides?.[i] || resolveUploadTarget(file);
       const itemId = `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
       const queueItem: UploadQueueItem = {
@@ -805,8 +895,29 @@ export default function StorageManager() {
     try {
       if (activeDelete.kind === 'file' && activeDelete.file) {
         const target = activeDelete.file;
-        const result = await deleteMediaFiles(adminEmail, target.bucket as SupabaseBucketId, [target.path]);
+        const result = await deleteMediaFiles(
+          adminEmail,
+          target.bucket as SupabaseBucketId,
+          [target.path],
+          activeDelete.references.length > 0
+        );
         if (!result.ok) {
+          if (result.requiresConfirmation && result.references && result.references.length > 0) {
+            setDeleteConfirm((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    deleting: false,
+                    references: mergeMediaReferences(result.references || [], prev.references),
+                  }
+                : null
+            );
+            showToast(
+              'info',
+              'Server detected active booking or content references. Review them and click "Delete Anyway" to confirm.'
+            );
+            return;
+          }
           if (result.rlsBlocked || /row-level security|policy/i.test(result.error || '')) {
             setDeleteConfirm(null);
             setRlsFixModal({
@@ -963,7 +1074,11 @@ export default function StorageManager() {
       case 'videos':
         return ['video/mp4', 'video/webm', 'video/quicktime'];
       case 'docs':
-        return ['application/pdf'];
+        return [
+          'application/pdf',
+          'application/msword',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ];
       case 'all':
       default:
         return [...SAFE_STORAGE_MIME_TYPES];
@@ -1147,7 +1262,21 @@ export default function StorageManager() {
     e.stopPropagation();
     setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      handleUploadFiles(e.dataTransfer.files);
+      stageFilesForPreview(e.dataTransfer.files);
+    }
+  };
+
+  const handleCopySignedUrl = async (file: MediaAssetItem) => {
+    setCreatingSignedUrl(true);
+    try {
+      const res = await createSignedMediaUrl(adminEmail, file.bucket as SupabaseBucketId, file.path, 3600);
+      if (res.signedUrl) {
+        await copyText(res.signedUrl, `signed-${file.id}`, 'Signed URL (valid 1 hour)');
+      } else {
+        showToast('error', res.error || 'Unable to generate signed URL.');
+      }
+    } finally {
+      setCreatingSignedUrl(false);
     }
   };
 
@@ -1217,11 +1346,11 @@ export default function StorageManager() {
         accept={
           activeBucketConfig
             ? activeBucketConfig.allowedMimeTypes.join(',')
-            : 'image/jpeg,image/png,image/webp,image/avif,image/gif,image/svg+xml,video/mp4,video/webm,video/quicktime,application/pdf'
+            : 'image/jpeg,image/png,image/webp,image/avif,image/gif,image/svg+xml,video/mp4,video/webm,video/quicktime,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,.doc,.docx'
         }
         onChange={(e) => {
           if (e.target.files?.length) {
-            handleUploadFiles(e.target.files);
+            stageFilesForPreview(e.target.files);
           }
           e.target.value = '';
         }}
@@ -1230,7 +1359,7 @@ export default function StorageManager() {
       <input
         ref={replaceFileInputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/svg+xml,video/mp4,video/webm,video/quicktime,application/pdf"
+        accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/svg+xml,video/mp4,video/webm,video/quicktime,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,.doc,.docx"
         onChange={handleReplaceFileSelected}
         className="hidden"
       />
@@ -1739,6 +1868,132 @@ export default function StorageManager() {
             )}
           </div>
 
+          {/* Pre-Upload Preview Staging Panel (Preview images & videos before uploading) */}
+          <AnimatePresence initial={false}>
+            {stagedUploads.length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={ADMIN_TRANSITION_SMOOTH}
+                className="p-4 rounded-2xl bg-blue-50/60 dark:bg-blue-950/25 border border-blue-200 dark:border-blue-800/70 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                      Preview Before Upload ({stagedUploads.length} file{stagedUploads.length === 1 ? '' : 's'} ready)
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Review thumbnails, video previews, and destination buckets before storing permanently in Supabase Storage.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setStagedUploads([])}
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={stagedUploads.every((s) => Boolean(s.validationError))}
+                      onClick={handleConfirmStagedUploads}
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs disabled:opacity-40"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        Upload {stagedUploads.filter((s) => !s.validationError).length} to Supabase
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-80 overflow-y-auto pr-0.5">
+                  {stagedUploads.map((item) => (
+                    <div
+                      key={item.id}
+                      className={`rounded-xl border p-2.5 bg-white dark:bg-slate-900 flex flex-col gap-2 ${
+                        item.validationError
+                          ? 'border-rose-300 dark:border-rose-800'
+                          : 'border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      <div className="relative aspect-[16/10] rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-950 flex items-center justify-center">
+                        {item.previewUrl && item.file.type.startsWith('image/') ? (
+                          <img src={item.previewUrl} alt={item.file.name} className="w-full h-full object-cover" />
+                        ) : item.previewUrl && item.file.type.startsWith('video/') ? (
+                          <video
+                            src={item.previewUrl}
+                            controls
+                            muted
+                            playsInline
+                            className="w-full h-full object-contain bg-black"
+                          />
+                        ) : (
+                          <div className="flex flex-col items-center justify-center text-slate-400">
+                            <FileText className="w-8 h-8 mb-1" />
+                            <span className="text-[10px] font-mono uppercase">
+                              {item.file.name.split('.').pop() || 'DOC'}
+                            </span>
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setStagedUploads((prev) => prev.filter((s) => s.id !== item.id))}
+                          className="absolute top-1.5 right-1.5 p-1 rounded-full bg-slate-900/75 hover:bg-rose-600 text-white"
+                          title="Remove from upload"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      <div className="min-w-0 space-y-1.5 text-xs">
+                        <p className="font-semibold text-slate-800 dark:text-slate-100 truncate" title={item.file.name}>
+                          {item.file.name}
+                        </p>
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                          <span className="tabular-nums">{formatStorageBytes(item.file.size)}</span>
+                          <select
+                            value={item.bucket}
+                            onChange={(e) => {
+                              const nextBucket = e.target.value as SupabaseBucketId;
+                              const nextSpec = getBucketConfig(nextBucket);
+                              setStagedUploads((prev) =>
+                                prev.map((s) =>
+                                  s.id === item.id
+                                    ? {
+                                        ...s,
+                                        bucket: nextBucket,
+                                        folder: nextSpec.defaultFolder,
+                                        validationError: validateStagedFile(s.file, nextBucket),
+                                      }
+                                    : s
+                                )
+                              );
+                            }}
+                            className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-mono text-slate-700 dark:text-slate-200"
+                          >
+                            {displayBuckets.map((b) => (
+                              <option key={b.id} value={b.id}>
+                                {b.id}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        {item.validationError && (
+                          <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                            {item.validationError}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           {/* Active Upload Queue Progress Panel with 4-Dot Diamond Loader, Thumbnails & Animated Progress */}
           <AnimatePresence initial={false}>
             {uploadQueue.length > 0 && (
@@ -2103,16 +2358,18 @@ export default function StorageManager() {
                         className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-800 cursor-pointer transition-all duration-200 group-hover:shadow-lg group-hover:-translate-y-0.5"
                       >
                         {file.mediaType === 'image' ? (
-                          <img
-                            src={file.publicUrl}
-                            alt={file.name}
-                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                            loading="lazy"
-                          />
+                          <div className="w-full h-full bg-slate-100 dark:bg-slate-800/90 bg-[radial-gradient(rgba(15,23,42,0.08)_1px,transparent_1px)] dark:bg-[radial-gradient(rgba(255,255,255,0.08)_1px,transparent_1px)] [background-size:12px_12px]">
+                            <ResilientMediaImage
+                              file={file}
+                              adminEmail={adminEmail}
+                              variant="thumbnail"
+                              className="transition-transform duration-300 group-hover:scale-[1.03]"
+                            />
+                          </div>
                         ) : file.mediaType === 'video' ? (
                           <div className="relative w-full h-full bg-slate-950 flex items-center justify-center">
                             <video
-                              src={file.publicUrl}
+                              src={file.previewUrl || file.publicUrl}
                               className="w-full h-full object-cover opacity-85"
                               muted
                               playsInline
@@ -2128,7 +2385,13 @@ export default function StorageManager() {
                           <div className="w-full h-full flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900 text-slate-400">
                             <FileText className="w-10 h-10 mb-2 text-slate-400" strokeWidth={1.5} />
                             <span className="text-[11px] font-mono uppercase tracking-wider text-slate-500">
-                              {file.mimeType.split('/')[1] || 'DOC'}
+                              {file.name.toLowerCase().endsWith('.docx')
+                                ? 'DOCX'
+                                : file.name.toLowerCase().endsWith('.doc')
+                                ? 'DOC'
+                                : file.mimeType === 'application/pdf'
+                                ? 'PDF'
+                                : file.mimeType.split('/')[1] || 'DOC'}
                             </span>
                           </div>
                         )}
@@ -2262,7 +2525,11 @@ export default function StorageManager() {
                         >
                           <div className="w-10 h-10 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 shrink-0 flex items-center justify-center">
                             {file.mediaType === 'image' ? (
-                              <img src={file.publicUrl} alt={file.name} className="w-full h-full object-cover" loading="lazy" />
+                              <ResilientMediaImage
+                                file={file}
+                                adminEmail={adminEmail}
+                                variant="compact"
+                              />
                             ) : file.mediaType === 'video' ? (
                               <Video className="w-4 h-4 text-slate-500" />
                             ) : (
@@ -2386,31 +2653,75 @@ export default function StorageManager() {
               onClick={(e) => e.stopPropagation()}
             >
               {/* Media Preview Pane */}
-              <div className="lg:w-3/5 bg-slate-950 flex items-center justify-center p-4 min-h-[280px] max-h-[55vh] lg:max-h-[90vh]">
+              <div
+                className={`relative lg:w-3/5 flex items-center justify-center p-6 pt-14 min-h-[300px] max-h-[58vh] lg:max-h-[90vh] transition-colors ${
+                  inspectorBackdrop === 'light'
+                    ? 'bg-slate-100 bg-[radial-gradient(rgba(15,23,42,0.12)_1px,transparent_1px)] [background-size:16px_16px]'
+                    : inspectorBackdrop === 'dark'
+                    ? 'bg-slate-950'
+                    : 'bg-[#161c28] bg-[radial-gradient(rgba(255,255,255,0.14)_1px,transparent_1px)] [background-size:16px_16px]'
+                }`}
+              >
+                {/* Preview Toolbar: Backdrop Switcher + Open Full Size */}
+                <div className="absolute top-3 inset-x-3 flex items-center justify-between gap-2 z-20">
+                  {inspectedFile.mediaType === 'image' ? (
+                    <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950/75 backdrop-blur-xs border border-white/10 text-[11px] font-medium">
+                      {(['checker', 'dark', 'light'] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setInspectorBackdrop(mode)}
+                          className={`px-2 py-1 rounded-md capitalize transition-colors ${
+                            inspectorBackdrop === mode
+                              ? 'bg-white text-slate-950 font-semibold'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {mode}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div />
+                  )}
+
+                  {(inspectedResolvedUrl || inspectedFile.previewUrl || inspectedFile.publicUrl) && (
+                    <a
+                      href={inspectedResolvedUrl || inspectedFile.previewUrl || inspectedFile.publicUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950/75 hover:bg-slate-900 backdrop-blur-xs border border-white/10 text-[11px] font-semibold text-white transition-colors"
+                      title="Open original file in new tab"
+                    >
+                      <span>Open Full Size</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+
                 {inspectedFile.mediaType === 'image' ? (
-                  <motion.img
-                    key={inspectedFile.publicUrl}
-                    initial={{ opacity: 0, scale: 0.98 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ duration: 0.22, ease: ADMIN_EASE }}
-                    src={inspectedFile.publicUrl}
-                    alt={inspectedFile.name}
-                    className="max-w-full max-h-[75vh] object-contain rounded-lg"
+                  <ResilientMediaImage
+                    key={`${inspectedFile.bucket}:${inspectedFile.path}`}
+                    file={inspectedFile}
+                    adminEmail={adminEmail}
+                    variant="inspector"
+                    onDimensions={setInspectedDims}
+                    onResolvedUrl={(url) => setInspectedResolvedUrl(url)}
                   />
                 ) : inspectedFile.mediaType === 'video' ? (
                   <video
-                    key={inspectedFile.publicUrl}
-                    src={inspectedFile.publicUrl}
+                    key={inspectedFile.previewUrl || inspectedFile.publicUrl}
+                    src={inspectedFile.previewUrl || inspectedFile.publicUrl}
                     controls
                     playsInline
-                    className="max-w-full max-h-[75vh] rounded-lg bg-black"
+                    className="max-w-full max-h-[70vh] rounded-lg bg-black"
                   />
                 ) : (
                   <div className="text-center text-slate-300 space-y-3 p-8">
                     <FileText className="w-14 h-14 mx-auto text-slate-400" strokeWidth={1.5} />
                     <p className="text-sm font-semibold">{inspectedFile.name}</p>
                     <a
-                      href={inspectedFile.publicUrl}
+                      href={inspectedFile.previewUrl || inspectedFile.publicUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white text-slate-950 text-xs font-semibold"
@@ -2431,6 +2742,7 @@ export default function StorageManager() {
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                       {formatStorageBytes(inspectedFile.size)} · {inspectedFile.mimeType}
+                      {inspectedDims ? ` · ${inspectedDims.width} × ${inspectedDims.height} px` : ''}
                     </p>
                   </div>
                   <button
@@ -2454,6 +2766,22 @@ export default function StorageManager() {
                       {inspectedFile.path}
                     </span>
                   </div>
+                  {inspectedDims && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">Dimensions</span>
+                      <span className="font-mono text-slate-800 dark:text-slate-200 tabular-nums">
+                        {inspectedDims.width} × {inspectedDims.height} px
+                      </span>
+                    </div>
+                  )}
+                  {inspectedFile.originalFilename && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">Original Name</span>
+                      <span className="text-slate-800 dark:text-slate-200 text-right break-all">
+                        {inspectedFile.originalFilename}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between gap-2">
                     <span className="text-slate-500 dark:text-slate-400">Uploaded</span>
                     <span className="text-slate-800 dark:text-slate-200">
@@ -2466,9 +2794,17 @@ export default function StorageManager() {
                       <span className="text-slate-800 dark:text-slate-200">{inspectedFile.uploadedBy}</span>
                     </div>
                   )}
+                  {(inspectedFile.relatedRecordType || inspectedFile.relatedRecordId) && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">Related Record</span>
+                      <span className="font-mono text-slate-800 dark:text-slate-200 text-right break-all">
+                        {[inspectedFile.relatedRecordType, inspectedFile.relatedRecordId].filter(Boolean).join(': ')}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
-                {/* Copy URL & Path */}
+                {/* Copy URL, Signed URL & Path */}
                 <div className="space-y-2">
                   <button
                     type="button"
@@ -2480,6 +2816,26 @@ export default function StorageManager() {
                       <span className="truncate">Copy Public URL</span>
                     </span>
                     {copiedKey === 'insp-url' ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={creatingSignedUrl}
+                    onClick={() => handleCopySignedUrl(inspectedFile)}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60"
+                  >
+                    <span className="flex items-center gap-2 truncate">
+                      {creatingSignedUrl ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400 shrink-0" />
+                      ) : (
+                        <KeyRound className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      )}
+                      <span className="truncate">Copy Signed URL (1h Private Link)</span>
+                    </span>
+                    {copiedKey === `signed-${inspectedFile.id}` ? (
                       <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                     ) : (
                       <Copy className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -2613,10 +2969,10 @@ export default function StorageManager() {
               <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                 <div className="w-14 h-14 rounded-lg overflow-hidden bg-slate-200 dark:bg-slate-800 shrink-0 flex items-center justify-center">
                   {duplicatePrompt.existing.mediaType === 'image' ? (
-                    <img
-                      src={duplicatePrompt.existing.publicUrl}
-                      alt={duplicatePrompt.existing.name}
-                      className="w-full h-full object-cover"
+                    <ResilientMediaImage
+                      file={duplicatePrompt.existing}
+                      adminEmail={adminEmail}
+                      variant="compact"
                     />
                   ) : (
                     <Video className="w-5 h-5 text-slate-500" />

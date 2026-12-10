@@ -26,7 +26,10 @@ import {
   Globe,
   MapPin,
   Tag,
-  FolderOpen
+  FolderOpen,
+  Loader2,
+  RefreshCw,
+  AlertCircle
 } from 'lucide-react';
 import { LargeHeroBannerConfig, LargeHeroBannerSlide } from '../../types';
 import { uploadAndOptimizeImage } from '../../utils/imageUpload';
@@ -88,6 +91,10 @@ export default function LargeBannerManager() {
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'info' } | null>(null);
   const [confirmAction, setConfirmAction] = useState<{ type: 'delete'; id: string } | { type: 'reset' } | null>(null);
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
+  const [isUploadingSlideImage, setIsUploadingSlideImage] = useState(false);
+  const [slideUploadProgress, setSlideUploadProgress] = useState(0);
+  const [slideUploadError, setSlideUploadError] = useState<string | null>(null);
+  const [lastFailedSlideFile, setLastFailedSlideFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Form state for slide edit/add
@@ -262,24 +269,40 @@ export default function LargeBannerManager() {
     setConfirmAction(null);
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const uploadSlideImageFile = async (file: File) => {
+    setIsUploadingSlideImage(true);
+    setSlideUploadProgress(10);
+    setSlideUploadError(null);
+    setLastFailedSlideFile(null);
 
     try {
       const uploadedUrl = await uploadAndOptimizeImage(file, 1600, 900, 0.88, {
         bucket: 'admin-media',
         folder: 'hero-banners',
+        relatedRecordType: 'hero-slide',
+        relatedRecordId: editingSlide?.id || 'new-hero-slide',
+        onProgress: (pct) => setSlideUploadProgress(pct),
       });
       if (uploadedUrl) {
         setFormData(prev => ({ ...prev, imageUrl: uploadedUrl }));
-        showToast('Hero banner uploaded to admin-media storage');
+        setSlideUploadProgress(100);
+        showToast('Hero banner uploaded permanently to Supabase Storage');
       }
     } catch (err: any) {
-      showToast(err?.message || 'Failed to upload banner image', 'info');
+      const msg = err?.message || 'Failed to upload banner image to Supabase Storage.';
+      setSlideUploadError(msg);
+      setLastFailedSlideFile(file);
+      showToast(msg, 'info');
     } finally {
-      e.target.value = '';
+      setIsUploadingSlideImage(false);
     }
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await uploadSlideImageFile(file);
+    e.target.value = '';
   };
 
   return (
@@ -789,11 +812,21 @@ export default function LargeBannerManager() {
                   />
                   <button
                     type="button"
+                    disabled={isUploadingSlideImage}
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 transition-colors shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 transition-colors shrink-0 disabled:opacity-60"
                   >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Upload</span>
+                    {isUploadingSlideImage ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>{slideUploadProgress}%</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Upload</span>
+                      </>
+                    )}
                   </button>
                   <button
                     type="button"
@@ -804,6 +837,35 @@ export default function LargeBannerManager() {
                     <span>Library</span>
                   </button>
                 </div>
+
+                {isUploadingSlideImage && (
+                  <div className="mt-2 h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full bg-[#e3000f] transition-all duration-200"
+                      style={{ width: `${Math.max(10, slideUploadProgress)}%` }}
+                    />
+                  </div>
+                )}
+
+                {slideUploadError && (
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                    <span className="inline-flex items-center gap-1.5 font-semibold">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      {slideUploadError}
+                    </span>
+                    {lastFailedSlideFile && (
+                      <button
+                        type="button"
+                        onClick={() => uploadSlideImageFile(lastFailedSlideFile)}
+                        disabled={isUploadingSlideImage}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        Retry
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Call to Action & Typography Style */}

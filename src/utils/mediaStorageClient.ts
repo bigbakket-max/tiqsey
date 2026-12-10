@@ -17,6 +17,7 @@ import {
   listSupabaseBucketFilesDirect,
   uploadFileToSupabaseStorageDirect,
   deleteSupabaseBucketFilesDirect,
+  createSignedSupabaseUrlDirect,
   testSupabaseStorageConnectionDirect,
   createSupabaseBucketDirect,
   verifySupabaseBucketDirect,
@@ -77,6 +78,8 @@ export interface ChunkedUploadParams {
   folder?: string;
   adminEmail: string;
   sha256Hash?: string;
+  relatedRecordType?: string;
+  relatedRecordId?: string;
   replaceOldPath?: string;
   replaceOldUrl?: string;
   onProgress?: (percent: number, stage: 'hashing' | 'uploading' | 'verifying' | 'done') => void;
@@ -142,6 +145,8 @@ function getEffectiveMimeType(file: File): string {
     webm: 'video/webm',
     mov: 'video/quicktime',
     pdf: 'application/pdf',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   };
   const raw = (file.type || extMap[ext] || '').toLowerCase();
   return raw === 'image/jpg' ? 'image/jpeg' : raw;
@@ -197,6 +202,26 @@ export async function fetchMediaLibrary(
     const bucketSummaries = await Promise.all(
       discoveredBuckets.map(async (b) => {
         const listed = await listSupabaseBucketFilesDirect(b.id);
+        const signedMap = new Map<string, string>();
+        if (!b.public && supabase && listed.files.length > 0) {
+          try {
+            const { data: signedBatch } = await supabase.storage
+              .from(b.id)
+              .createSignedUrls(
+                listed.files.map((x) => x.path),
+                3600
+              );
+            if (Array.isArray(signedBatch)) {
+              for (const entry of signedBatch) {
+                if (entry?.path && entry?.signedUrl) {
+                  signedMap.set(entry.path, entry.signedUrl);
+                }
+              }
+            }
+          } catch {
+            // Will retry on demand via createSignedMediaUrl
+          }
+        }
         let totalSize = 0;
         for (const f of listed.files) {
           if (f.name === '.folder_placeholder.png') continue;
@@ -209,6 +234,8 @@ export async function fetchMediaLibrary(
             folder,
             name: f.name,
             publicUrl: f.publicUrl,
+            previewUrl: signedMap.get(f.path) || f.publicUrl,
+            isPrivateBucket: !b.public,
             mimeType: f.mimeType || 'application/octet-stream',
             mediaType: getMediaCategory(f.mimeType, f.name),
             size: f.size,
@@ -584,7 +611,17 @@ function uploadChunkWithXhr(
  * automatic per-chunk retry, post-upload verification, and linked-reference replacement.
  */
 export async function uploadMediaChunked(params: ChunkedUploadParams): Promise<ChunkedUploadResult> {
-  const { file, bucket, folder, adminEmail, replaceOldPath, replaceOldUrl, onProgress } = params;
+  const {
+    file,
+    bucket,
+    folder,
+    adminEmail,
+    relatedRecordType,
+    relatedRecordId,
+    replaceOldPath,
+    replaceOldUrl,
+    onProgress,
+  } = params;
   const spec = getBucketConfig(bucket);
   const mimeType = getEffectiveMimeType(file);
 
@@ -619,10 +656,13 @@ export async function uploadMediaChunked(params: ChunkedUploadParams): Promise<C
       bucket,
       folder: folder ?? spec.defaultFolder,
       filename: file.name,
+      originalFilename: file.name,
       mimeType,
       totalSize: file.size,
       totalChunks,
       sha256Hash,
+      relatedRecordType,
+      relatedRecordId,
       replaceOldPath,
       replaceOldUrl,
     }),
@@ -657,12 +697,15 @@ export async function uploadMediaChunked(params: ChunkedUploadParams): Promise<C
         path: direct.path,
         folder: slashIdx === -1 ? '' : direct.path.slice(0, slashIdx),
         name: slashIdx === -1 ? direct.path : direct.path.slice(slashIdx + 1),
+        originalFilename: file.name,
         publicUrl: direct.url,
         mimeType: direct.convertedTo || mimeType,
         mediaType: getMediaCategory(direct.convertedTo || mimeType, file.name),
         size: file.size,
         sha256Hash: sha256Hash || null,
         uploadedBy: adminEmail,
+        relatedRecordType: relatedRecordType || null,
+        relatedRecordId: relatedRecordId || null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       },
@@ -955,10 +998,22 @@ export async function fetchServerMediaUsage(
 export async function deleteMediaFiles(
   adminEmail: string,
   bucket: SupabaseBucketId,
-  paths: string[]
-): Promise<{ ok: boolean; error?: string; rlsBlocked?: boolean }> {
+  paths: string[],
+  force = false
+): Promise<{
+  ok: boolean;
+  error?: string;
+  rlsBlocked?: boolean;
+  requiresConfirmation?: boolean;
+  references?: MediaUsageRef[];
+}> {
   // Prefer POST endpoint so reverse proxies / CDNs never strip the JSON body on DELETE
-  let res = await fetchJsonSafely<{ success?: boolean; error?: string }>(
+  let res = await fetchJsonSafely<{
+    success?: boolean;
+    error?: string;
+    requiresConfirmation?: boolean;
+    references?: MediaUsageRef[];
+  }>(
     `/api/admin/storage/buckets/${encodeURIComponent(bucket)}/delete`,
     {
       method: 'POST',
@@ -967,13 +1022,18 @@ export async function deleteMediaFiles(
         'Content-Type': 'application/json',
         'x-admin-email': adminEmail,
       },
-      body: JSON.stringify({ paths }),
+      body: JSON.stringify({ paths, force }),
     }
   );
 
   // Fallback to DELETE endpoint if older server instance doesn't expose /delete yet
   if (res.isJson && res.status === 404) {
-    res = await fetchJsonSafely<{ success?: boolean; error?: string }>(
+    res = await fetchJsonSafely<{
+      success?: boolean;
+      error?: string;
+      requiresConfirmation?: boolean;
+      references?: MediaUsageRef[];
+    }>(
       `/api/admin/storage/buckets/${encodeURIComponent(bucket)}/files`,
       {
         method: 'DELETE',
@@ -982,13 +1042,21 @@ export async function deleteMediaFiles(
           'Content-Type': 'application/json',
           'x-admin-email': adminEmail,
         },
-        body: JSON.stringify({ paths }),
+        body: JSON.stringify({ paths, force }),
       }
     );
   }
 
   if (res.isJson) {
     if (res.ok) return { ok: true };
+    if (res.status === 409 && res.data?.requiresConfirmation) {
+      return {
+        ok: false,
+        requiresConfirmation: true,
+        references: res.data.references || [],
+        error: res.data.error || 'File is referenced by active records.',
+      };
+    }
     return { ok: false, error: res.data?.error || 'Failed to delete file.' };
   }
 
@@ -998,6 +1066,37 @@ export async function deleteMediaFiles(
     return { ok: false, error: direct.error, rlsBlocked: true };
   }
   return direct;
+}
+
+export async function createSignedMediaUrl(
+  adminEmail: string,
+  bucket: SupabaseBucketId,
+  objectPath: string,
+  expiresIn = 3600
+): Promise<{ signedUrl?: string; expiresAt?: string; error?: string }> {
+  const res = await fetchJsonSafely<{
+    success?: boolean;
+    signedUrl?: string;
+    expiresAt?: string;
+    error?: string;
+  }>('/api/admin/storage/signed-url', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+    body: JSON.stringify({ bucket, path: objectPath, expiresIn }),
+  });
+
+  if (res.isJson) {
+    if (res.ok && res.data?.signedUrl) {
+      return { signedUrl: res.data.signedUrl, expiresAt: res.data.expiresAt };
+    }
+    return { error: res.data?.error || 'Failed to generate signed URL.' };
+  }
+
+  return createSignedSupabaseUrlDirect(bucket, objectPath, expiresIn);
 }
 
 async function readResponseBlobWithProgress(
@@ -1088,3 +1187,36 @@ export async function downloadMediaFile(
   a.remove();
   setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
 }
+
+/**
+ * Fetches an authenticated inline media preview as a local Blob URL via /api/admin/storage/preview.
+ * Ensures images in private buckets or behind strict browser cookie/CORP rules still render cleanly.
+ */
+export async function fetchAuthenticatedMediaBlobUrl(
+  adminEmail: string,
+  bucket: SupabaseBucketId,
+  objectPath: string
+): Promise<string | null> {
+  try {
+    const previewEndpoint = resolveApiUrl(
+      `/api/admin/storage/preview?bucket=${encodeURIComponent(bucket)}&path=${encodeURIComponent(objectPath)}`
+    );
+    const res = await fetch(previewEndpoint, {
+      credentials: 'include',
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        'x-admin-email': adminEmail,
+      },
+    });
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (!res.ok || contentType.includes('text/html') || contentType.includes('application/json')) {
+      return null;
+    }
+    const blob = await res.blob();
+    if (!blob || blob.size === 0) return null;
+    return URL.createObjectURL(blob);
+  } catch {
+    return null;
+  }
+}
+

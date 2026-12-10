@@ -30,6 +30,7 @@ import {
   AnimatedProgressBar,
   MediaGridSkeleton,
 } from './AdminMotion';
+import { ResilientMediaImage } from './ResilientMediaImage';
 
 export interface MediaLibraryPickerModalProps {
   isOpen: boolean;
@@ -39,6 +40,8 @@ export interface MediaLibraryPickerModalProps {
   defaultFolder?: string;
   acceptTypes?: MediaCategory[];
   title?: string;
+  relatedRecordType?: string;
+  relatedRecordId?: string;
 }
 
 export const MediaLibraryPickerModal: React.FC<MediaLibraryPickerModalProps> = ({
@@ -49,6 +52,8 @@ export const MediaLibraryPickerModal: React.FC<MediaLibraryPickerModalProps> = (
   defaultFolder,
   acceptTypes = ['image'],
   title = 'Select from Tiqsey Media Library',
+  relatedRecordType,
+  relatedRecordId,
 }) => {
   const adminEmail = getStoredAdminEmail();
   const [activeBucket, setActiveBucket] = useState<SupabaseBucketId | 'all'>(defaultBucket || 'all');
@@ -61,6 +66,7 @@ export const MediaLibraryPickerModal: React.FC<MediaLibraryPickerModalProps> = (
   const [uploading, setUploading] = useState(false);
   const [uploadPercent, setUploadPercent] = useState(0);
   const [uploadingFileName, setUploadingFileName] = useState('');
+  const [lastFailedFile, setLastFailedFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadLibrary = async (bucketScope: SupabaseBucketId | 'all') => {
@@ -98,6 +104,7 @@ export const MediaLibraryPickerModal: React.FC<MediaLibraryPickerModalProps> = (
       if (!q) return true;
       return (
         file.name.toLowerCase().includes(q) ||
+        (file.originalFilename || '').toLowerCase().includes(q) ||
         file.path.toLowerCase().includes(q) ||
         file.bucket.toLowerCase().includes(q)
       );
@@ -111,17 +118,18 @@ export const MediaLibraryPickerModal: React.FC<MediaLibraryPickerModalProps> = (
     const parts: string[] = [];
     if (acceptTypes.includes('image')) parts.push('image/jpeg,image/png,image/webp,image/avif,image/gif,image/svg+xml');
     if (acceptTypes.includes('video')) parts.push('video/mp4,video/webm,video/quicktime');
-    if (acceptTypes.includes('document')) parts.push('application/pdf');
+    if (acceptTypes.includes('document')) {
+      parts.push('application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,.doc,.docx');
+    }
     return parts.join(',');
   }, [acceptTypes]);
 
-  const handleQuickUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const executeQuickUploadFile = async (file: File) => {
     setUploading(true);
     setUploadingFileName(file.name);
     setUploadPercent(4);
     setError(null);
+    setLastFailedFile(null);
     try {
       const spec = getBucketConfig(uploadTargetBucket);
       const result = await uploadMediaChunked({
@@ -129,6 +137,8 @@ export const MediaLibraryPickerModal: React.FC<MediaLibraryPickerModalProps> = (
         bucket: uploadTargetBucket,
         folder: defaultFolder || spec.defaultFolder,
         adminEmail,
+        relatedRecordType,
+        relatedRecordId,
         onProgress: (pct) => setUploadPercent(pct),
       });
       await loadLibrary(activeBucket);
@@ -137,12 +147,19 @@ export const MediaLibraryPickerModal: React.FC<MediaLibraryPickerModalProps> = (
       onClose();
     } catch (err: any) {
       setError(err?.message || 'Upload failed.');
+      setLastFailedFile(file);
     } finally {
       setUploading(false);
       setUploadPercent(0);
       setUploadingFileName('');
-      if (fileInputRef.current) fileInputRef.current.value = '';
     }
+  };
+
+  const handleQuickUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await executeQuickUploadFile(file);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   return (
@@ -304,10 +321,23 @@ export const MediaLibraryPickerModal: React.FC<MediaLibraryPickerModalProps> = (
                   initial={{ opacity: 0, y: -6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
-                  className="mx-6 mt-3 px-3.5 py-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-center gap-2 text-xs text-rose-700 dark:text-rose-300"
+                  className="mx-6 mt-3 px-3.5 py-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-center justify-between gap-2 text-xs text-rose-700 dark:text-rose-300"
                 >
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{error}</span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{error}</span>
+                  </div>
+                  {lastFailedFile && (
+                    <button
+                      type="button"
+                      disabled={uploading}
+                      onClick={() => executeQuickUploadFile(lastFailedFile)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white font-semibold shrink-0 disabled:opacity-50"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>Retry</span>
+                    </button>
+                  )}
                 </motion.div>
               )}
             </AnimatePresence>
@@ -346,18 +376,18 @@ export const MediaLibraryPickerModal: React.FC<MediaLibraryPickerModalProps> = (
                             : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900'
                         }`}
                       >
-                        <div className="relative aspect-[4/3] rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+                        <div className="relative aspect-[4/3] rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 bg-[radial-gradient(rgba(15,23,42,0.08)_1px,transparent_1px)] dark:bg-[radial-gradient(rgba(255,255,255,0.08)_1px,transparent_1px)] [background-size:12px_12px] flex items-center justify-center">
                           {file.mediaType === 'image' ? (
-                            <img
-                              src={file.publicUrl}
-                              alt={file.name}
-                              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                              loading="lazy"
+                            <ResilientMediaImage
+                              file={file}
+                              adminEmail={adminEmail}
+                              variant="thumbnail"
+                              className="transition-transform duration-300 group-hover:scale-[1.03]"
                             />
                           ) : file.mediaType === 'video' ? (
                             <div className="relative w-full h-full bg-slate-900 flex items-center justify-center">
                               <video
-                                src={file.publicUrl}
+                                src={file.previewUrl || file.publicUrl}
                                 className="w-full h-full object-cover opacity-80"
                                 muted
                                 preload="metadata"
@@ -371,7 +401,13 @@ export const MediaLibraryPickerModal: React.FC<MediaLibraryPickerModalProps> = (
                           ) : (
                             <div className="flex flex-col items-center justify-center text-slate-400">
                               <FileText className="w-8 h-8 mb-1" />
-                              <span className="text-[10px] font-mono uppercase">PDF</span>
+                              <span className="text-[10px] font-mono uppercase">
+                                {file.name.toLowerCase().endsWith('.docx')
+                                  ? 'DOCX'
+                                  : file.name.toLowerCase().endsWith('.doc')
+                                  ? 'DOC'
+                                  : 'PDF'}
+                              </span>
                             </div>
                           )}
                           <AnimatePresence>

@@ -36,7 +36,8 @@ import {
   ExternalLink,
   Megaphone,
   Info,
-  FolderOpen
+  FolderOpen,
+  Loader2
 } from 'lucide-react';
 import { PromotionalBanner, BannerTemplateType } from '../../types';
 import { 
@@ -148,6 +149,10 @@ export default function PromotionalBannerForm() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
+  const [isUploadingBanner, setIsUploadingBanner] = useState(false);
+  const [bannerUploadProgress, setBannerUploadProgress] = useState(0);
+  const [bannerUploadError, setBannerUploadError] = useState<string | null>(null);
+  const [lastFailedBannerFile, setLastFailedBannerFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Form state
@@ -325,21 +330,36 @@ export default function PromotionalBannerForm() {
   // Image file uploader handler
   const processImageFile = async (file: File) => {
     if (!file.type.startsWith('image/')) {
-      setNotification({ message: 'Please select a valid image file (PNG, JPG, WebP, SVG).', type: 'error' });
+      const msg = 'Please select a valid image file (PNG, JPG, WebP, SVG).';
+      setBannerUploadError(msg);
+      setNotification({ message: msg, type: 'error' });
       return;
     }
+    setIsUploadingBanner(true);
+    setBannerUploadProgress(10);
+    setBannerUploadError(null);
+    setLastFailedBannerFile(null);
     try {
       const url = await uploadAndOptimizeImage(file, 1200, 750, 0.85, {
         bucket: 'admin-media',
         folder: 'promotional-banners',
+        relatedRecordType: 'banner',
+        relatedRecordId: id || 'new-banner',
+        onProgress: (pct) => setBannerUploadProgress(pct),
       });
       if (url) {
         setCustomImageUrl(url);
-        setNotification({ message: 'Banner graphic uploaded successfully!', type: 'success' });
+        setBannerUploadProgress(100);
+        setNotification({ message: 'Banner graphic uploaded permanently to Supabase Storage!', type: 'success' });
         setTimeout(() => setNotification(null), 3000);
       }
     } catch (err: any) {
-      setNotification({ message: err?.message || 'Failed to upload image', type: 'error' });
+      const msg = err?.message || 'Failed to upload image to Supabase Storage.';
+      setBannerUploadError(msg);
+      setLastFailedBannerFile(file);
+      setNotification({ message: msg, type: 'error' });
+    } finally {
+      setIsUploadingBanner(false);
     }
   };
 
@@ -347,6 +367,7 @@ export default function PromotionalBannerForm() {
     const file = e.target.files?.[0];
     if (!file) return;
     processImageFile(file);
+    e.target.value = '';
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -750,7 +771,45 @@ export default function PromotionalBannerForm() {
                       </button>
                     </>
                   )}
+
+                  {isUploadingBanner && (
+                    <div className="w-full max-w-md space-y-1.5 pt-2">
+                      <div className="flex items-center justify-between text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          Uploading to Supabase Storage...
+                        </span>
+                        <span>{bannerUploadProgress}%</span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-indigo-100 dark:bg-indigo-950 overflow-hidden">
+                        <div
+                          className="h-full bg-indigo-600 transition-all duration-200"
+                          style={{ width: `${Math.max(8, bannerUploadProgress)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
+
+                {bannerUploadError && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50/80 dark:bg-red-950/30 px-3.5 py-2.5 text-xs text-red-700 dark:text-red-300">
+                    <span className="inline-flex items-center gap-1.5 font-semibold">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      {bannerUploadError}
+                    </span>
+                    {lastFailedBannerFile && (
+                      <button
+                        type="button"
+                        onClick={() => processImageFile(lastFailedBannerFile)}
+                        disabled={isUploadingBanner}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        Retry Upload
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {/* Direct Image URL input */}
                 <div className="space-y-1.5 pt-1">
@@ -1637,7 +1696,7 @@ export default function PromotionalBannerForm() {
         isOpen={isLibraryOpen}
         onClose={() => setIsLibraryOpen(false)}
         defaultBucket="admin-media"
-        defaultFolder="banners"
+        defaultFolder="promotional-banners"
         acceptTypes={['image']}
         title="Select Promotional Banner Image"
         onSelect={(asset) => {

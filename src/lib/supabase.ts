@@ -38,13 +38,15 @@ export const SAFE_STORAGE_MIME_TYPES: string[] = [
   'video/webm',
   'video/quicktime',
   'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ];
 
 export const SUPABASE_STORAGE_BUCKETS: Record<BuiltInSupabaseBucketId, SupabaseBucketConfig> = {
   media: {
     id: 'media',
     label: 'Media',
-    description: 'General media, favicons, brand assets, and promotional videos',
+    description: 'General website images, favicons, brand assets, videos, and documents',
     maxSizeBytes: 50 * 1024 * 1024,
     maxSizeLabel: '50 MB',
     allowedMimeTypes: [
@@ -56,7 +58,10 @@ export const SUPABASE_STORAGE_BUCKETS: Record<BuiltInSupabaseBucketId, SupabaseB
       'image/svg+xml',
       'video/mp4',
       'video/webm',
+      'video/quicktime',
       'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     ],
     public: true,
     defaultFolder: 'uploads',
@@ -64,7 +69,7 @@ export const SUPABASE_STORAGE_BUCKETS: Record<BuiltInSupabaseBucketId, SupabaseB
   'admin-media': {
     id: 'admin-media',
     label: 'Admin Media',
-    description: 'Admin banners, hero slides, campaign media, and video uploads',
+    description: 'Admin banners, hero slides, campaign media, videos, and documents',
     maxSizeBytes: 50 * 1024 * 1024,
     maxSizeLabel: '50 MB',
     allowedMimeTypes: [
@@ -73,10 +78,13 @@ export const SUPABASE_STORAGE_BUCKETS: Record<BuiltInSupabaseBucketId, SupabaseB
       'image/webp',
       'image/avif',
       'image/gif',
+      'image/svg+xml',
       'video/mp4',
       'video/webm',
       'video/quicktime',
       'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     ],
     public: true,
     defaultFolder: 'banners',
@@ -84,27 +92,47 @@ export const SUPABASE_STORAGE_BUCKETS: Record<BuiltInSupabaseBucketId, SupabaseB
   blog: {
     id: 'blog',
     label: 'Blog',
-    description: 'Blog post cover images and inline editorial photography',
-    maxSizeBytes: 5 * 1024 * 1024,
-    maxSizeLabel: '5 MB',
-    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'],
+    description: 'Blog post cover images, inline photography, and article videos',
+    maxSizeBytes: 50 * 1024 * 1024,
+    maxSizeLabel: '50 MB',
+    allowedMimeTypes: [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'image/avif',
+      'image/gif',
+      'image/svg+xml',
+      'video/mp4',
+      'video/webm',
+      'video/quicktime',
+    ],
     public: true,
     defaultFolder: 'posts',
   },
   attractions: {
     id: 'attractions',
     label: 'Attractions',
-    description: 'Primary attraction hero and cover imagery',
-    maxSizeBytes: 5 * 1024 * 1024,
-    maxSizeLabel: '5 MB',
-    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'],
+    description: 'Primary attraction cover imagery and showcase videos',
+    maxSizeBytes: 50 * 1024 * 1024,
+    maxSizeLabel: '50 MB',
+    allowedMimeTypes: [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'image/avif',
+      'image/gif',
+      'image/svg+xml',
+      'video/mp4',
+      'video/webm',
+      'video/quicktime',
+    ],
     public: true,
     defaultFolder: 'covers',
   },
   avatars: {
     id: 'avatars',
     label: 'Avatars',
-    description: 'User and author profile pictures',
+    description: 'User, vendor, and author profile pictures',
     maxSizeBytes: 2 * 1024 * 1024,
     maxSizeLabel: '2 MB',
     allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'],
@@ -115,9 +143,9 @@ export const SUPABASE_STORAGE_BUCKETS: Record<BuiltInSupabaseBucketId, SupabaseB
     id: 'cities',
     label: 'Cities',
     description: 'Destination and city hero cards',
-    maxSizeBytes: 5 * 1024 * 1024,
-    maxSizeLabel: '5 MB',
-    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'],
+    maxSizeBytes: 10 * 1024 * 1024,
+    maxSizeLabel: '10 MB',
+    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/svg+xml'],
     public: true,
     defaultFolder: 'destinations',
   },
@@ -125,9 +153,9 @@ export const SUPABASE_STORAGE_BUCKETS: Record<BuiltInSupabaseBucketId, SupabaseB
     id: 'attraction-photos',
     label: 'Attraction Photos',
     description: 'Activity gallery photos and additional experience media',
-    maxSizeBytes: 5 * 1024 * 1024,
-    maxSizeLabel: '5 MB',
-    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'],
+    maxSizeBytes: 10 * 1024 * 1024,
+    maxSizeLabel: '10 MB',
+    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif', 'image/svg+xml'],
     public: true,
     defaultFolder: 'gallery',
   },
@@ -292,6 +320,8 @@ const MIME_TO_EXT: Record<string, string> = {
   'video/webm': 'webm',
   'video/quicktime': 'mov',
   'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
 };
 
 export function getMediaCategory(mimeType?: string | null, fileName?: string | null): 'image' | 'video' | 'document' {
@@ -309,7 +339,7 @@ export async function uploadDataUrlToSupabaseStorage(
   bucket?: SupabaseBucketId
 ): Promise<string | null> {
   if (!isSupabaseConfigured || !supabase) return null;
-  const match = dataUrl.match(/^data:((?:image|video|application)\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+  const match = dataUrl.match(/^data:([A-Za-z0-9+./-]+);base64,(.+)$/);
   if (!match) return null;
 
   let mime = match[1].toLowerCase();
@@ -553,6 +583,8 @@ export async function uploadFileToSupabaseStorageDirect(
     webm: 'video/webm',
     mov: 'video/quicktime',
     pdf: 'application/pdf',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   };
   const fileExt = file.name.split('.').pop()?.toLowerCase() || '';
   const rawMime = (file.type || EXT_TO_MIME[fileExt] || '').toLowerCase();
@@ -656,6 +688,25 @@ export async function deleteSupabaseBucketFilesDirect(
   }
 }
 
+export async function createSignedSupabaseUrlDirect(
+  bucket: SupabaseBucketId,
+  objectPath: string,
+  expiresIn = 3600
+): Promise<{ signedUrl?: string; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { error: 'Supabase is not configured in browser environment.' };
+  }
+  try {
+    const { data, error } = await supabase.storage.from(bucket).createSignedUrl(objectPath, expiresIn);
+    if (error || !data?.signedUrl) {
+      return { error: error?.message || 'Failed to create signed URL.' };
+    }
+    return { signedUrl: data.signedUrl };
+  } catch (err: any) {
+    return { error: err?.message || 'Failed to create signed URL.' };
+  }
+}
+
 export interface SupabaseStorageConnectionReport {
   connected: boolean;
   projectId: string | null;
@@ -748,7 +799,7 @@ export function buildCreateBucketSql(params: {
       ? `array[${safeMimes.map((m) => `'${m}'`).join(', ')}]`
       : 'null';
 
-  return `-- Create bucket "${safeId}" and enable Storage policies for Tiqsey Admin Panel
+  return `-- Create bucket "${safeId}" and enable least-privilege Storage RLS policies for Tiqsey Admin Panel
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('${safeId}', '${safeId}', ${safePublic}, ${safeLimit}, ${mimeArrayLiteral})
 on conflict (id) do update
@@ -756,28 +807,30 @@ set public = excluded.public,
     file_size_limit = excluded.file_size_limit,
     allowed_mime_types = excluded.allowed_mime_types;
 
--- Allow reading, uploading, updating, and deleting files in "${safeId}"
+-- Public read only when bucket is public; writes/updates/deletes restricted to authorized administrators
 drop policy if exists "Tiqsey bucket ${safeId} read" on storage.objects;
 drop policy if exists "Tiqsey bucket ${safeId} insert" on storage.objects;
 drop policy if exists "Tiqsey bucket ${safeId} update" on storage.objects;
 drop policy if exists "Tiqsey bucket ${safeId} delete" on storage.objects;
 
-create policy "Tiqsey bucket ${safeId} read" on storage.objects
+${params.public ? `create policy "Tiqsey bucket ${safeId} read" on storage.objects
   for select to anon, authenticated
-  using (bucket_id = '${safeId}');
+  using (bucket_id = '${safeId}');` : `create policy "Tiqsey bucket ${safeId} read" on storage.objects
+  for select to authenticated
+  using (bucket_id = '${safeId}' and (auth.jwt() ->> 'role' = 'service_role' or (auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'));`}
 
 create policy "Tiqsey bucket ${safeId} insert" on storage.objects
-  for insert to anon, authenticated
-  with check (bucket_id = '${safeId}');
+  for insert to authenticated
+  with check (bucket_id = '${safeId}' and (auth.jwt() ->> 'role' = 'service_role' or (auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'));
 
 create policy "Tiqsey bucket ${safeId} update" on storage.objects
-  for update to anon, authenticated
-  using (bucket_id = '${safeId}')
-  with check (bucket_id = '${safeId}');
+  for update to authenticated
+  using (bucket_id = '${safeId}' and (auth.jwt() ->> 'role' = 'service_role' or (auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'))
+  with check (bucket_id = '${safeId}' and (auth.jwt() ->> 'role' = 'service_role' or (auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'));
 
 create policy "Tiqsey bucket ${safeId} delete" on storage.objects
-  for delete to anon, authenticated
-  using (bucket_id = '${safeId}');`;
+  for delete to authenticated
+  using (bucket_id = '${safeId}' and (auth.jwt() ->> 'role' = 'service_role' or (auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'));`;
 }
 
 export async function verifySupabaseBucketDirect(

@@ -89,14 +89,17 @@ export function findClientMediaReferences(publicUrl: string, objectPath?: string
           const posts = JSON.parse(rawBlogs);
           if (Array.isArray(posts)) {
             for (const post of posts) {
-              if (urlsMatch(post?.featuredImage, publicUrl, objectPath)) {
+              if (urlsMatch(post?.featuredImage, publicUrl, objectPath) || urlsMatch(post?.imageUrl, publicUrl, objectPath)) {
                 refs.push({
                   type: 'blog',
                   id: String(post.id || ''),
                   title: post.title || 'Blog Post',
                   field: 'Featured Image',
                 });
-              } else if (typeof post?.content === 'string' && urlsMatch(post.content, publicUrl, objectPath)) {
+              } else if (
+                (typeof post?.content === 'string' && urlsMatch(post.content, publicUrl, objectPath)) ||
+                (Array.isArray(post?.content) && post.content.some((p: unknown) => urlsMatch(String(p), publicUrl, objectPath)))
+              ) {
                 refs.push({
                   type: 'blog',
                   id: String(post.id || ''),
@@ -111,7 +114,30 @@ export function findClientMediaReferences(publicUrl: string, objectPath?: string
         // Ignore malformed localStorage blog entries
       }
 
-      // 5. Active Favicon
+      // 5. Bookings (cached customer bookings)
+      try {
+        const rawBookings = localStorage.getItem('tiqsey_bookings');
+        if (rawBookings) {
+          const bookings = JSON.parse(rawBookings);
+          if (Array.isArray(bookings)) {
+            for (const b of bookings) {
+              if (b?.status === 'cancelled') continue;
+              if (urlsMatch(b?.attractionImageUrl, publicUrl, objectPath)) {
+                refs.push({
+                  type: 'booking',
+                  id: String(b.order_number || b.bookingRef || b.id || ''),
+                  title: `Booking ${b.order_number || b.bookingRef || b.id}${b.attractionName ? ` (${b.attractionName})` : ''}`,
+                  field: 'Booking Attraction Image',
+                });
+              }
+            }
+          }
+        }
+      } catch {
+        // Ignore malformed booking entries
+      }
+
+      // 6. Active Favicon
       try {
         const rawFav = localStorage.getItem(FAVICON_STORAGE_KEY);
         if (rawFav) {
@@ -243,8 +269,27 @@ export function replaceClientMediaReferences(oldUrl: string, newUrl: string): Me
                   field: 'Featured Image',
                 });
               }
+              if (copy.imageUrl === oldUrl) {
+                copy.imageUrl = newUrl;
+                changed = true;
+                updated.push({
+                  type: 'blog',
+                  id: String(copy.id || ''),
+                  title: copy.title || 'Blog Post',
+                  field: 'Featured Image',
+                });
+              }
               if (typeof copy.content === 'string' && copy.content.includes(oldUrl)) {
                 copy.content = copy.content.split(oldUrl).join(newUrl);
+                changed = true;
+                updated.push({
+                  type: 'blog',
+                  id: String(copy.id || ''),
+                  title: copy.title || 'Blog Post',
+                  field: 'Inline Article Media',
+                });
+              } else if (Array.isArray(copy.content) && copy.content.some((p: unknown) => typeof p === 'string' && p.includes(oldUrl))) {
+                copy.content = copy.content.map((p: unknown) => (typeof p === 'string' ? p.split(oldUrl).join(newUrl) : p));
                 changed = true;
                 updated.push({
                   type: 'blog',

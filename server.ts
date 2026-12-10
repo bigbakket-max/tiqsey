@@ -71,13 +71,15 @@ const SAFE_STORAGE_MIME_TYPES: string[] = [
   'video/webm',
   'video/quicktime',
   'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ];
 
 const SUPABASE_STORAGE_BUCKETS: Record<BuiltInSupabaseBucketId, SupabaseBucketSpec> = {
   media: {
     id: 'media',
     label: 'Media',
-    description: 'General media, favicons, brand assets, and promotional videos',
+    description: 'General website images, favicons, brand assets, videos, and documents',
     public: true,
     fileSizeLimit: 50 * 1024 * 1024,
     maxSizeLabel: '50 MB',
@@ -90,14 +92,17 @@ const SUPABASE_STORAGE_BUCKETS: Record<BuiltInSupabaseBucketId, SupabaseBucketSp
       'image/svg+xml',
       'video/mp4',
       'video/webm',
+      'video/quicktime',
       'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     ],
     defaultFolder: 'uploads',
   },
   'admin-media': {
     id: 'admin-media',
     label: 'Admin Media',
-    description: 'Admin banners, hero slides, campaign graphics, and video uploads',
+    description: 'Admin banners, hero slides, campaign graphics, videos, and documents',
     public: true,
     fileSizeLimit: 50 * 1024 * 1024,
     maxSizeLabel: '50 MB',
@@ -107,37 +112,60 @@ const SUPABASE_STORAGE_BUCKETS: Record<BuiltInSupabaseBucketId, SupabaseBucketSp
       'image/webp',
       'image/avif',
       'image/gif',
+      'image/svg+xml',
       'video/mp4',
       'video/webm',
       'video/quicktime',
       'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     ],
     defaultFolder: 'banners',
   },
   blog: {
     id: 'blog',
     label: 'Blog',
-    description: 'Blog post cover images and inline editorial photography',
+    description: 'Blog post cover images, editorial photography, and article videos',
     public: true,
-    fileSizeLimit: 5 * 1024 * 1024,
-    maxSizeLabel: '5 MB',
-    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'],
+    fileSizeLimit: 50 * 1024 * 1024,
+    maxSizeLabel: '50 MB',
+    allowedMimeTypes: [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'image/avif',
+      'image/gif',
+      'image/svg+xml',
+      'video/mp4',
+      'video/webm',
+      'video/quicktime',
+    ],
     defaultFolder: 'posts',
   },
   attractions: {
     id: 'attractions',
     label: 'Attractions',
-    description: 'Primary attraction cover and hero imagery',
+    description: 'Primary attraction cover imagery and showcase videos',
     public: true,
-    fileSizeLimit: 5 * 1024 * 1024,
-    maxSizeLabel: '5 MB',
-    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'],
+    fileSizeLimit: 50 * 1024 * 1024,
+    maxSizeLabel: '50 MB',
+    allowedMimeTypes: [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'image/avif',
+      'image/gif',
+      'image/svg+xml',
+      'video/mp4',
+      'video/webm',
+      'video/quicktime',
+    ],
     defaultFolder: 'covers',
   },
   avatars: {
     id: 'avatars',
     label: 'Avatars',
-    description: 'User and author profile avatars',
+    description: 'User, vendor, and author profile avatars',
     public: true,
     fileSizeLimit: 2 * 1024 * 1024,
     maxSizeLabel: '2 MB',
@@ -149,9 +177,9 @@ const SUPABASE_STORAGE_BUCKETS: Record<BuiltInSupabaseBucketId, SupabaseBucketSp
     label: 'Cities',
     description: 'City and destination cards',
     public: true,
-    fileSizeLimit: 5 * 1024 * 1024,
-    maxSizeLabel: '5 MB',
-    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'],
+    fileSizeLimit: 10 * 1024 * 1024,
+    maxSizeLabel: '10 MB',
+    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/svg+xml'],
     defaultFolder: 'destinations',
   },
   'attraction-photos': {
@@ -159,9 +187,9 @@ const SUPABASE_STORAGE_BUCKETS: Record<BuiltInSupabaseBucketId, SupabaseBucketSp
     label: 'Attraction Photos',
     description: 'Attraction gallery photos and activity media',
     public: true,
-    fileSizeLimit: 5 * 1024 * 1024,
-    maxSizeLabel: '5 MB',
-    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'],
+    fileSizeLimit: 10 * 1024 * 1024,
+    maxSizeLabel: '10 MB',
+    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif', 'image/svg+xml'],
     defaultFolder: 'gallery',
   },
 };
@@ -180,6 +208,8 @@ const STORAGE_MIME_TO_EXT: Record<string, string> = {
   'video/webm': 'webm',
   'video/quicktime': 'mov',
   'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
 };
 
 function classifyMediaType(mimeType?: string, fileName?: string): 'image' | 'video' | 'document' {
@@ -472,6 +502,24 @@ async function uploadBufferToSupabaseStorage(
             break;
           }
         }
+      }
+    }
+
+    // If an existing built-in bucket has narrower legacy MIME or size settings in Supabase, auto-update it non-destructively and retry
+    if (
+      error &&
+      isBuiltInStorageBucket(bucketToUse) &&
+      /mime type .* is not supported|exceeded the maximum allowed size|payload too large/i.test(String(error.message || ''))
+    ) {
+      const targetSpec = SUPABASE_STORAGE_BUCKETS[bucketToUse];
+      const { error: updateErr } = await supabase.storage.updateBucket(bucketToUse, {
+        public: targetSpec.public,
+        fileSizeLimit: targetSpec.fileSizeLimit,
+        allowedMimeTypes: targetSpec.allowedMimeTypes,
+      });
+      if (!updateErr) {
+        console.log(`[Supabase Storage] Auto-updated bucket "${bucketToUse}" MIME types & size limit to match spec`);
+        ({ error } = await tryUpload(bucketToUse));
       }
     }
 
@@ -961,12 +1009,15 @@ db.exec(`
     path TEXT NOT NULL,
     folder TEXT NOT NULL DEFAULT '',
     file_name TEXT NOT NULL,
+    original_filename TEXT,
     public_url TEXT NOT NULL,
     mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
     media_type TEXT NOT NULL DEFAULT 'image',
     file_size INTEGER NOT NULL DEFAULT 0,
     sha256_hash TEXT,
     uploaded_by TEXT,
+    related_record_type TEXT,
+    related_record_id TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     UNIQUE(bucket, path)
@@ -1002,6 +1053,24 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_support_tickets_status ON support_tickets(status);
   CREATE INDEX IF NOT EXISTS idx_support_tickets_created ON support_tickets(created_at);
 `);
+
+// Safe incremental migration for pre-existing media_assets tables
+try {
+  const mediaCols = db.prepare("PRAGMA table_info(media_assets)").all() as Array<{ name: string }>;
+  const optionalMediaCols: Array<{ name: string; sqlType: string }> = [
+    { name: 'original_filename', sqlType: 'TEXT' },
+    { name: 'related_record_type', sqlType: 'TEXT' },
+    { name: 'related_record_id', sqlType: 'TEXT' },
+  ];
+  for (const col of optionalMediaCols) {
+    if (mediaCols.length > 0 && !mediaCols.some((c) => c.name === col.name)) {
+      db.exec(`ALTER TABLE media_assets ADD COLUMN ${col.name} ${col.sqlType};`);
+    }
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_media_assets_related ON media_assets(related_record_type, related_record_id);');
+} catch (err) {
+  console.warn('[Database] Optional media_assets column migration skipped:', err);
+}
 
 // Seed default favicon in site_settings if not set
 try {
@@ -2236,14 +2305,15 @@ async function startServer() {
 
       // Upload to Supabase Storage "media" bucket for durable public hosting if supported & configured
       const normalizedFaviconMime = normalizeMimeType(mimeType);
-      const storageResult = SUPABASE_STORAGE_BUCKETS.media.allowedMimeTypes.includes(normalizedFaviconMime)
-        ? await uploadBufferToSupabaseStorage(
-            buffer,
-            `favicons/${uploadedFilename}`,
-            normalizedFaviconMime,
-            'media'
-          )
-        : { url: null, bucket: null };
+      const effectiveStorageMime = SUPABASE_STORAGE_BUCKETS.media.allowedMimeTypes.includes(normalizedFaviconMime)
+        ? normalizedFaviconMime
+        : 'image/png';
+      const storageResult = await uploadBufferToSupabaseStorage(
+        buffer,
+        `favicons/${uploadedFilename}`,
+        effectiveStorageMime,
+        'media'
+      );
       const activeUrl = storageResult.url || `/uploads/${uploadedFilename}`;
 
       // Configuration object to persist
@@ -2285,11 +2355,14 @@ async function startServer() {
         recordVerifiedMediaAsset({
           bucket: storageResult.bucket as SupabaseBucketId,
           path: storageResult.path,
+          originalFilename: fileName || uploadedFilename,
           publicUrl: storageResult.url,
-          mimeType: normalizedFaviconMime,
+          mimeType: effectiveStorageMime,
           size: buffer.length,
           sha256Hash: crypto.createHash('sha256').update(buffer).digest('hex'),
           uploadedBy: adminEmail || 'admin@tiqsey.com',
+          relatedRecordType: 'favicon',
+          relatedRecordId: 'site_favicon',
         }).catch(() => {});
       }
 
@@ -2309,13 +2382,22 @@ async function startServer() {
   interface MediaAssetRecordInput {
     bucket: SupabaseBucketId;
     path: string;
+    originalFilename?: string | null;
     publicUrl: string;
     mimeType: string;
     size: number;
     sha256Hash?: string | null;
     uploadedBy?: string | null;
+    relatedRecordType?: string | null;
+    relatedRecordId?: string | null;
     createdAt?: string | null;
     updatedAt?: string | null;
+  }
+
+  function sanitizeRelatedField(raw?: unknown): string | null {
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim().slice(0, 120);
+    return trimmed ? trimmed : null;
   }
 
   function extractFolderAndName(objectPath: string): { folder: string; fileName: string } {
@@ -2358,7 +2440,7 @@ async function startServer() {
     const { folder, fileName } = extractFolderAndName(input.path);
     const mediaType = classifyMediaType(input.mimeType, fileName);
     const existing = db
-      .prepare('SELECT id, created_at, sha256_hash, uploaded_by FROM media_assets WHERE bucket = ? AND path = ?')
+      .prepare('SELECT id, created_at, sha256_hash, uploaded_by, original_filename, related_record_type, related_record_id FROM media_assets WHERE bucket = ? AND path = ?')
       .get(input.bucket, input.path) as any;
 
     const id = existing?.id || `media-${crypto.createHash('sha256').update(`${input.bucket}:${input.path}`).digest('hex').slice(0, 16)}`;
@@ -2366,21 +2448,27 @@ async function startServer() {
     const updatedAt = input.updatedAt || now;
     const sha256Hash = input.sha256Hash ?? existing?.sha256_hash ?? null;
     const uploadedBy = input.uploadedBy || existing?.uploaded_by || 'admin@tiqsey.com';
+    const originalFilename = sanitizeRelatedField(input.originalFilename) || existing?.original_filename || fileName;
+    const relatedRecordType = sanitizeRelatedField(input.relatedRecordType) ?? existing?.related_record_type ?? null;
+    const relatedRecordId = sanitizeRelatedField(input.relatedRecordId) ?? existing?.related_record_id ?? null;
 
     db.prepare(`
       INSERT INTO media_assets (
-        id, bucket, path, folder, file_name, public_url, mime_type, media_type,
-        file_size, sha256_hash, uploaded_by, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        id, bucket, path, folder, file_name, original_filename, public_url, mime_type, media_type,
+        file_size, sha256_hash, uploaded_by, related_record_type, related_record_id, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(bucket, path) DO UPDATE SET
         folder = excluded.folder,
         file_name = excluded.file_name,
+        original_filename = COALESCE(excluded.original_filename, media_assets.original_filename),
         public_url = excluded.public_url,
         mime_type = excluded.mime_type,
         media_type = excluded.media_type,
         file_size = excluded.file_size,
         sha256_hash = COALESCE(excluded.sha256_hash, media_assets.sha256_hash),
         uploaded_by = COALESCE(excluded.uploaded_by, media_assets.uploaded_by),
+        related_record_type = COALESCE(excluded.related_record_type, media_assets.related_record_type),
+        related_record_id = COALESCE(excluded.related_record_id, media_assets.related_record_id),
         updated_at = excluded.updated_at
     `).run(
       id,
@@ -2388,12 +2476,15 @@ async function startServer() {
       input.path,
       folder,
       fileName,
+      originalFilename,
       input.publicUrl,
       input.mimeType || 'application/octet-stream',
       mediaType,
       Number(input.size) || 0,
       sha256Hash,
       uploadedBy,
+      relatedRecordType,
+      relatedRecordId,
       createdAt,
       updatedAt
     );
@@ -2405,28 +2496,35 @@ async function startServer() {
       `).run(`fld-${input.bucket}-${folder}`, input.bucket, folder, uploadedBy, createdAt);
     }
 
-    // Dual-sync to Supabase media_assets table if present
+    // Dual-sync to Supabase media_assets table if present (gracefully falls back if new optional columns not yet added in Supabase)
     const supabase = getSupabaseClient();
     if (supabase) {
+      const baseRecord = {
+        id,
+        bucket: input.bucket,
+        path: input.path,
+        folder,
+        file_name: fileName,
+        public_url: input.publicUrl,
+        mime_type: input.mimeType || 'application/octet-stream',
+        media_type: mediaType,
+        file_size: Number(input.size) || 0,
+        sha256_hash: sha256Hash,
+        uploaded_by: uploadedBy,
+        created_at: createdAt,
+        updated_at: updatedAt,
+      };
+      const extendedRecord = {
+        ...baseRecord,
+        original_filename: originalFilename,
+        related_record_type: relatedRecordType,
+        related_record_id: relatedRecordId,
+      };
       try {
-        const { error } = await supabase.from('media_assets').upsert(
-          {
-            id,
-            bucket: input.bucket,
-            path: input.path,
-            folder,
-            file_name: fileName,
-            public_url: input.publicUrl,
-            mime_type: input.mimeType || 'application/octet-stream',
-            media_type: mediaType,
-            file_size: Number(input.size) || 0,
-            sha256_hash: sha256Hash,
-            uploaded_by: uploadedBy,
-            created_at: createdAt,
-            updated_at: updatedAt,
-          },
-          { onConflict: 'bucket,path' }
-        );
+        let { error } = await supabase.from('media_assets').upsert(extendedRecord, { onConflict: 'bucket,path' });
+        if (error && isMissingColumnError(error)) {
+          ({ error } = await supabase.from('media_assets').upsert(baseRecord, { onConflict: 'bucket,path' }));
+        }
         if (!error) {
           supabaseMediaTableAvailable = true;
         } else if (/relation .* does not exist|could not find the table/i.test(error.message || '')) {
@@ -2443,12 +2541,15 @@ async function startServer() {
       path: input.path,
       folder,
       name: fileName,
+      originalFilename,
       publicUrl: input.publicUrl,
       mimeType: input.mimeType || 'application/octet-stream',
       mediaType,
       size: Number(input.size) || 0,
       sha256Hash,
       uploadedBy,
+      relatedRecordType,
+      relatedRecordId,
       createdAt,
       updatedAt,
     };
@@ -2497,7 +2598,24 @@ async function startServer() {
       }
     } catch {}
 
-    // 2. Site Settings (favicon, banners, etc.)
+    // 2. Bookings table (prevent accidental deletion of media referenced by customer bookings)
+    try {
+      const bookingRows = db
+        .prepare("SELECT id, order_number, attraction_name, attraction_image_url, status FROM bookings WHERE status IS NULL OR status != 'cancelled'")
+        .all() as any[];
+      for (const b of bookingRows) {
+        if (matches(b.attraction_image_url)) {
+          refs.push({
+            type: 'booking',
+            id: b.order_number || b.id,
+            title: `Booking ${b.order_number || b.id}${b.attraction_name ? ` (${b.attraction_name})` : ''}`,
+            field: 'Booking Attraction Image',
+          });
+        }
+      }
+    } catch {}
+
+    // 3. Site Settings (favicon, banners, hero slides, blogs, destinations, categories, etc.)
     try {
       const settings = db.prepare('SELECT key, value FROM site_settings').all() as any[];
       for (const s of settings) {
@@ -2512,7 +2630,7 @@ async function startServer() {
       }
     } catch {}
 
-    // 3. Instagram posts
+    // 4. Instagram posts
     try {
       const posts = db.prepare('SELECT id, attraction_name, media_urls FROM instagram_posts').all() as any[];
       for (const p of posts) {
@@ -2606,11 +2724,14 @@ async function startServer() {
     bucket: SupabaseBucketId;
     folder: string;
     filename: string;
+    originalFilename: string;
     mimeType: string;
     totalSize: number;
     totalChunks: number;
     sha256Hash?: string;
     uploadedBy: string;
+    relatedRecordType?: string;
+    relatedRecordId?: string;
     replaceOldPath?: string;
     replaceOldUrl?: string;
     chunks: Map<number, Buffer>;
@@ -2629,20 +2750,19 @@ async function startServer() {
   app.post("/api/upload", async (req, res) => {
     try {
       const payload = req.body?.image || req.body?.dataUrl;
-      const filename = req.body?.filename;
+      const filename = req.body?.filename || req.body?.fileName;
       const requestedBucketRaw = typeof req.body?.bucket === 'string' ? req.body.bucket.trim() : '';
       const requestedFolderRaw = typeof req.body?.folder === 'string' ? req.body.folder.trim() : '';
-
-      if (!payload || typeof payload !== 'string') {
-        return res.status(400).json({ error: "No media payload provided" });
-      }
+      const relatedRecordType = sanitizeRelatedField(req.body?.relatedRecordType);
+      const relatedRecordId = sanitizeRelatedField(req.body?.relatedRecordId);
+      const originalFilename = sanitizeRelatedField(req.body?.originalFilename) || (typeof filename === 'string' ? path.basename(filename).slice(0, 120) : null);
 
       const targetBucket: SupabaseBucketId = isValidStorageBucket(requestedBucketRaw)
         ? requestedBucketRaw
         : getConfiguredStorageBucket();
       const bucketSpec = getStorageBucketSpec(targetBucket);
 
-      // Enforce access control: only authorized admins can upload to website/admin buckets;
+      // Enforce access control before parsing payload: only authorized admins can upload to website/admin buckets;
       // profile avatar uploads require an authenticated user session or admin privileges.
       const isAdmin = checkAdminAuth(req);
       const isSignedInUser = Boolean(getSignedSessionUser(req));
@@ -2651,7 +2771,13 @@ async function startServer() {
           return res.status(401).json({ error: "Sign in required to upload a profile avatar." });
         }
       } else if (!isAdmin) {
-        return res.status(403).json({ error: "Access denied. Only authorized administrators can upload website media." });
+        return res.status(isSignedInUser ? 403 : 401).json({
+          error: "Access denied. Only authorized administrators can upload website media.",
+        });
+      }
+
+      if (!payload || typeof payload !== 'string') {
+        return res.status(400).json({ error: "No media payload provided" });
       }
 
       let buffer: Buffer;
@@ -2659,7 +2785,7 @@ async function startServer() {
       let mime = 'image/jpeg';
 
       if (payload.startsWith('data:')) {
-        const matches = payload.match(/^data:([A-Za-z0-9-+./]+);base64,(.+)$/);
+        const matches = payload.match(/^data:([A-Za-z0-9+./-]+);base64,(.+)$/);
         if (!matches || matches.length !== 3) {
           return res.status(400).json({ error: "Invalid base64 media data" });
         }
@@ -2671,6 +2797,10 @@ async function startServer() {
         buffer = Buffer.from(matches[2], 'base64');
       } else {
         return res.status(400).json({ error: "Expected base64 data URI" });
+      }
+
+      if (buffer.length === 0) {
+        return res.status(400).json({ error: "Uploaded file is empty." });
       }
 
       let effectiveBucket: SupabaseBucketId = targetBucket;
@@ -2724,17 +2854,21 @@ async function startServer() {
       const asset = await recordVerifiedMediaAsset({
         bucket: finalBucket,
         path: finalPath,
+        originalFilename: originalFilename || uploadedFilename,
         publicUrl: storageResult.url,
         mimeType: mime,
         size: buffer.length,
         sha256Hash,
         uploadedBy: uploaderEmail,
+        relatedRecordType,
+        relatedRecordId,
       });
 
       return res.json({
         success: true,
         url: storageResult.url,
         filename: uploadedFilename,
+        originalFilename: asset.originalFilename,
         storage: 'supabase',
         bucket: finalBucket,
         path: finalPath,
@@ -2916,6 +3050,26 @@ async function startServer() {
             }
           }
 
+          const isBucketPublic = remote ? Boolean(remote.public) : spec.public;
+          const signedUrlMap = new Map<string, string>();
+          if (!isBucketPublic && entries.files.length > 0) {
+            try {
+              const filePaths = entries.files.map((f) => f.path);
+              const { data: signedBatch } = await supabase.storage
+                .from(id)
+                .createSignedUrls(filePaths, 3600);
+              if (Array.isArray(signedBatch)) {
+                for (const entry of signedBatch) {
+                  if (entry?.path && entry?.signedUrl) {
+                    signedUrlMap.set(entry.path, entry.signedUrl);
+                  }
+                }
+              }
+            } catch {
+              // Fall back to authenticated /api/admin/storage/preview proxy in UI
+            }
+          }
+
           for (const file of entries.files) {
             const key = `${id}:${file.path}`;
             const cached = metaByKey.get(key);
@@ -2931,18 +3085,24 @@ async function startServer() {
                 updatedAt: file.updatedAt,
               }).catch(() => {});
             }
+            const signedPreview = signedUrlMap.get(file.path) || null;
             const enriched = {
               id: cached?.id || `media-${crypto.createHash('sha256').update(key).digest('hex').slice(0, 16)}`,
               bucket: id,
               path: file.path,
               folder: file.folder || '',
               name: file.name,
+              originalFilename: cached?.original_filename || file.name,
               publicUrl: file.publicUrl,
+              previewUrl: signedPreview || file.publicUrl,
+              isPrivateBucket: !isBucketPublic,
               mimeType: file.mimeType || cached?.mime_type || 'application/octet-stream',
               mediaType: classifyMediaType(file.mimeType || cached?.mime_type, file.name),
               size: Number(file.size || cached?.file_size || 0),
               sha256Hash: cached?.sha256_hash || null,
               uploadedBy: cached?.uploaded_by || 'admin@tiqsey.com',
+              relatedRecordType: cached?.related_record_type || null,
+              relatedRecordId: cached?.related_record_id || null,
               createdAt: file.createdAt || cached?.created_at || null,
               updatedAt: file.updatedAt || cached?.updated_at || file.createdAt || null,
             };
@@ -3089,12 +3249,15 @@ async function startServer() {
           path: match.path,
           folder: match.folder,
           name: match.file_name,
+          originalFilename: match.original_filename || match.file_name,
           publicUrl: match.public_url,
           mimeType: match.mime_type,
           mediaType: match.media_type,
           size: match.file_size,
           sha256Hash: match.sha256_hash,
           uploadedBy: match.uploaded_by,
+          relatedRecordType: match.related_record_type || null,
+          relatedRecordId: match.related_record_id || null,
           createdAt: match.created_at,
           updatedAt: match.updated_at,
         },
@@ -3104,10 +3267,10 @@ async function startServer() {
     }
   });
 
-  // Admin Storage API: Chunked / Resumable Upload Init (supports large videos up to 50MB cleanly)
+  // Admin Storage API: Chunked / Resumable Upload Init (supports large videos & docs up to 50MB cleanly)
   app.post("/api/admin/storage/upload/init", (req, res) => {
     if (!checkAdminAuth(req)) {
-      return res.status(403).json({ error: "Access denied. Only authorized administrators can upload media." });
+      return res.status(401).json({ error: "Access denied. Only authorized administrators can upload media." });
     }
     cleanupExpiredUploadSessions();
 
@@ -3117,11 +3280,14 @@ async function startServer() {
     }
     const spec = getStorageBucketSpec(bucketRaw);
     const filename = typeof req.body?.filename === 'string' && req.body.filename.trim() ? req.body.filename.trim() : 'media';
+    const originalFilename = sanitizeRelatedField(req.body?.originalFilename) || path.basename(filename).slice(0, 120);
     const mimeType = normalizeMimeType(String(req.body?.mimeType || ''));
     const totalSize = Number(req.body?.totalSize || 0);
     const totalChunks = Math.max(1, Math.min(200, Number(req.body?.totalChunks || 1)));
     const sha256Hash = typeof req.body?.sha256Hash === 'string' ? req.body.sha256Hash.trim() : undefined;
     const folder = sanitizeStorageFolder(req.body?.folder, spec.defaultFolder);
+    const relatedRecordType = sanitizeRelatedField(req.body?.relatedRecordType) || undefined;
+    const relatedRecordId = sanitizeRelatedField(req.body?.relatedRecordId) || undefined;
     const replaceOldPath = sanitizeStorageObjectPath(req.body?.replaceOldPath) || undefined;
     const replaceOldUrl = typeof req.body?.replaceOldUrl === 'string' ? req.body.replaceOldUrl.trim() : undefined;
 
@@ -3144,11 +3310,14 @@ async function startServer() {
       bucket: bucketRaw,
       folder,
       filename,
+      originalFilename,
       mimeType,
       totalSize,
       totalChunks,
       sha256Hash,
       uploadedBy,
+      relatedRecordType,
+      relatedRecordId,
       replaceOldPath,
       replaceOldUrl,
       chunks: new Map(),
@@ -3257,11 +3426,14 @@ async function startServer() {
       const asset = await recordVerifiedMediaAsset({
         bucket: finalBucket,
         path: finalPath,
+        originalFilename: session.originalFilename || session.filename,
         publicUrl: uploadResult.url,
         mimeType: session.mimeType,
         size: buffer.length,
         sha256Hash: session.sha256Hash || computedHash,
         uploadedBy: session.uploadedBy,
+        relatedRecordType: session.relatedRecordType,
+        relatedRecordId: session.relatedRecordId,
       });
 
       let updatedReferences: Array<{ type: string; id: string; title: string; field: string }> = [];
@@ -3376,16 +3548,21 @@ async function startServer() {
         }
         const { data: newPub } = supabase.storage.from(bucket).getPublicUrl(targetPath);
         const newUrl = newPub?.publicUrl || '';
-        const oldRow = db.prepare('SELECT sha256_hash, uploaded_by, created_at FROM media_assets WHERE bucket = ? AND path = ?').get(bucket, file.path) as any;
+        const oldRow = db
+          .prepare('SELECT sha256_hash, uploaded_by, original_filename, related_record_type, related_record_id, created_at FROM media_assets WHERE bucket = ? AND path = ?')
+          .get(bucket, file.path) as any;
         await removeMediaAssetRecords(bucket, [file.path]);
         await recordVerifiedMediaAsset({
           bucket,
           path: targetPath,
+          originalFilename: oldRow?.original_filename || file.name,
           publicUrl: newUrl,
           mimeType: file.mimeType,
           size: file.size,
           sha256Hash: oldRow?.sha256_hash || null,
           uploadedBy: oldRow?.uploaded_by || 'admin@tiqsey.com',
+          relatedRecordType: oldRow?.related_record_type || null,
+          relatedRecordId: oldRow?.related_record_id || null,
           createdAt: oldRow?.created_at || file.createdAt,
         });
         if (file.publicUrl && newUrl) {
@@ -3494,12 +3671,54 @@ async function startServer() {
   // Admin Storage API: Scan linked usage references for a file
   app.post("/api/admin/storage/usage", (req, res) => {
     if (!checkAdminAuth(req)) {
-      return res.status(403).json({ error: "Access denied." });
+      return res.status(401).json({ error: "Access denied." });
     }
     const publicUrl = typeof req.body?.publicUrl === 'string' ? req.body.publicUrl.trim() : '';
     const objectPath = typeof req.body?.path === 'string' ? req.body.path.trim() : '';
     const references = scanServerMediaReferences(publicUrl, objectPath);
     return res.json({ count: references.length, references });
+  });
+
+  // Admin Storage API: Generate time-limited Signed URL for private bucket files
+  app.post("/api/admin/storage/signed-url", async (req, res) => {
+    if (!checkAdminAuth(req)) {
+      return res.status(401).json({ error: "Access denied. Only authorized administrators can generate signed URLs." });
+    }
+    const bucket = typeof req.body?.bucket === 'string' ? req.body.bucket.trim() : '';
+    const rawPath = typeof req.body?.path === 'string' ? req.body.path.trim() : '';
+    const requestedExpires = Number(req.body?.expiresIn || 3600);
+    const expiresIn = Number.isFinite(requestedExpires)
+      ? Math.min(86400, Math.max(60, Math.round(requestedExpires)))
+      : 3600;
+
+    if (!isValidStorageBucket(bucket)) {
+      return res.status(400).json({ error: `Invalid storage bucket: ${bucket}` });
+    }
+    const safePath = sanitizeStorageObjectPath(rawPath);
+    if (!safePath) {
+      return res.status(400).json({ error: "Invalid file path." });
+    }
+
+    try {
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        return res.status(503).json({ error: "Supabase Storage is not connected." });
+      }
+      const { data, error } = await supabase.storage.from(bucket).createSignedUrl(safePath, expiresIn);
+      if (error || !data?.signedUrl) {
+        return res.status(502).json({ error: error?.message || "Failed to generate signed URL." });
+      }
+      return res.json({
+        success: true,
+        bucket,
+        path: safePath,
+        signedUrl: data.signedUrl,
+        expiresIn,
+        expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString(),
+      });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || "Failed to create signed URL" });
+    }
   });
 
   // Admin Storage API: Authenticated Download Proxy (streams clean attachment download without CORS issues)
@@ -3535,6 +3754,69 @@ async function startServer() {
       return res.send(buf);
     } catch (err: any) {
       return res.status(500).json({ error: err.message || "Failed to download file" });
+    }
+  });
+
+  // Admin Storage API: Authenticated Inline Preview Proxy (serves public or private bucket media safely)
+  app.get("/api/admin/storage/preview", async (req, res) => {
+    if (!checkAdminAuth(req)) {
+      return res.status(403).json({ error: "Access denied." });
+    }
+    const bucket = typeof req.query.bucket === 'string' ? req.query.bucket.trim() : '';
+    const rawPath = typeof req.query.path === 'string' ? req.query.path.trim() : '';
+    if (!isValidStorageBucket(bucket)) {
+      return res.status(400).json({ error: "Invalid bucket" });
+    }
+    const safePath = sanitizeStorageObjectPath(rawPath);
+    if (!safePath) {
+      return res.status(400).json({ error: "Invalid file path" });
+    }
+
+    try {
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        return res.status(503).json({ error: "Supabase Storage is not connected." });
+      }
+      const { data, error } = await supabase.storage.from(bucket).download(safePath);
+      if (error || !data) {
+        return res.status(404).json({ error: error?.message || "File not found in Supabase Storage" });
+      }
+      const arrayBuf = await data.arrayBuffer();
+      const buf = Buffer.from(arrayBuf);
+      const safeFileName = path.basename(safePath).replace(/[^a-zA-Z0-9._-]/g, '_');
+      const ext = path.extname(safeFileName).toLowerCase();
+      const extMimeMap: Record<string, string> = {
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.png': 'image/png',
+        '.webp': 'image/webp',
+        '.avif': 'image/avif',
+        '.gif': 'image/gif',
+        '.svg': 'image/svg+xml',
+        '.ico': 'image/x-icon',
+        '.mp4': 'video/mp4',
+        '.webm': 'video/webm',
+        '.mov': 'video/quicktime',
+        '.pdf': 'application/pdf',
+      };
+      const rawType = String(data.type || extMimeMap[ext] || 'application/octet-stream').toLowerCase().split(';')[0].trim();
+      const isSafeInlineType =
+        rawType.startsWith('image/') ||
+        rawType.startsWith('video/') ||
+        rawType === 'application/pdf';
+
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+      res.setHeader('Cache-Control', 'private, max-age=300');
+      res.setHeader('Content-Type', isSafeInlineType ? rawType : 'application/octet-stream');
+      res.setHeader(
+        'Content-Disposition',
+        `${isSafeInlineType ? 'inline' : 'attachment'}; filename="${safeFileName}"`
+      );
+      res.setHeader('Content-Length', String(buf.length));
+      return res.send(buf);
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || "Failed to preview file" });
     }
   });
 
@@ -3734,7 +4016,7 @@ async function startServer() {
   // Admin Storage API: Upload directly to a specific bucket (verified + persisted in media_assets)
   app.post("/api/admin/storage/buckets/:bucket/upload", async (req, res) => {
     if (!checkAdminAuth(req)) {
-      return res.status(403).json({ error: "Access denied." });
+      return res.status(401).json({ error: "Access denied." });
     }
     const bucket = String(req.params.bucket || '').trim();
     if (!isValidStorageBucket(bucket)) {
@@ -3744,12 +4026,15 @@ async function startServer() {
       const spec = getStorageBucketSpec(bucket);
       const payload = req.body?.dataUrl || req.body?.image;
       const filename = typeof req.body?.filename === 'string' ? req.body.filename : 'asset';
+      const originalFilename = sanitizeRelatedField(req.body?.originalFilename) || path.basename(filename).slice(0, 120);
+      const relatedRecordType = sanitizeRelatedField(req.body?.relatedRecordType);
+      const relatedRecordId = sanitizeRelatedField(req.body?.relatedRecordId);
       const folder = sanitizeStorageFolder(req.body?.folder, spec.defaultFolder);
 
       if (!payload || typeof payload !== 'string' || !payload.startsWith('data:')) {
         return res.status(400).json({ error: "Missing valid base64 data URI" });
       }
-      const matches = payload.match(/^data:([A-Za-z0-9-+./]+);base64,(.+)$/);
+      const matches = payload.match(/^data:([A-Za-z0-9+./-]+);base64,(.+)$/);
       if (!matches || matches.length !== 3) {
         return res.status(400).json({ error: "Invalid base64 data URI" });
       }
@@ -3760,9 +4045,9 @@ async function startServer() {
         });
       }
       const buffer = Buffer.from(matches[2], 'base64');
-      if (buffer.length > spec.fileSizeLimit) {
+      if (buffer.length === 0 || buffer.length > spec.fileSizeLimit) {
         return res.status(400).json({
-          error: `File exceeds the ${spec.maxSizeLabel} size limit for "${bucket}"`,
+          error: `File must be between 1 byte and ${spec.maxSizeLabel} for "${bucket}"`,
         });
       }
 
@@ -3791,11 +4076,14 @@ async function startServer() {
       const asset = await recordVerifiedMediaAsset({
         bucket: finalBucket,
         path: finalPath,
+        originalFilename,
         publicUrl: result.url,
         mimeType: mime,
         size: buffer.length,
         sha256Hash,
         uploadedBy,
+        relatedRecordType,
+        relatedRecordId,
       });
 
       return res.json({
@@ -3814,10 +4102,10 @@ async function startServer() {
   });
 
   // Admin Storage API: Delete file(s) from a specific bucket + media_assets catalog
-  // Supports both DELETE and POST so reverse proxies never strip the JSON request body
+  // Prevents accidental deletion of files referenced by active bookings, attractions, blogs, banners, or favicon unless force: true
   const handleDeleteBucketFiles = async (req: express.Request, res: express.Response) => {
     if (!checkAdminAuth(req)) {
-      return res.status(403).json({ error: "Access denied." });
+      return res.status(401).json({ error: "Access denied." });
     }
     const bucket = String(req.params.bucket || '').trim();
     if (!isValidStorageBucket(bucket)) {
@@ -3825,6 +4113,7 @@ async function startServer() {
     }
     try {
       const pathsInput = req.body?.paths || (req.body?.path ? [req.body.path] : []);
+      const force = Boolean(req.body?.force);
       const paths: string[] = Array.isArray(pathsInput)
         ? pathsInput
             .map((p) => sanitizeStorageObjectPath(typeof p === 'string' ? p : ''))
@@ -3837,6 +4126,24 @@ async function startServer() {
       if (!supabase) {
         return res.status(503).json({ error: "Supabase Storage is not connected." });
       }
+
+      // Server-side reference guard unless admin explicitly confirms force deletion
+      if (!force) {
+        const allRefs: Array<{ type: string; id: string; title: string; field: string }> = [];
+        for (const p of paths) {
+          const { data: pub } = supabase.storage.from(bucket).getPublicUrl(p);
+          const refs = scanServerMediaReferences(pub?.publicUrl || '', p);
+          allRefs.push(...refs);
+        }
+        if (allRefs.length > 0) {
+          return res.status(409).json({
+            error: `Cannot delete: file is referenced by ${allRefs.length} active record${allRefs.length === 1 ? '' : 's'} (bookings or website content). Replace it first or confirm forced deletion.`,
+            requiresConfirmation: true,
+            references: allRefs,
+          });
+        }
+      }
+
       const { error } = await supabase.storage.from(bucket).remove(paths);
       if (error) {
         return res.status(500).json({ error: error.message || "Failed to delete file(s)" });
