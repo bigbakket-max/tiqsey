@@ -338,8 +338,8 @@ const BUILT_IN_PROVIDERS: BuiltInProviderDef[] = [
     apiSecretLabel: 'API Secret (Optional)',
     publicKeyLabel: 'Public Key',
     endpointLabel: 'Exchange Rates API URL',
-    defaultDevEndpoint: 'https://api.frankfurter.app/latest?from=EUR',
-    defaultProdEndpoint: 'https://api.frankfurter.app/latest?from=EUR',
+    defaultDevEndpoint: 'https://api.frankfurter.dev/v1/latest?base=EUR',
+    defaultProdEndpoint: 'https://api.frankfurter.dev/v1/latest?base=EUR',
     requiresSecret: false,
     envFallback: () => {
       const key = (process.env.EXCHANGE_RATE_API_KEY || '').trim();
@@ -680,21 +680,73 @@ async function validateOutboundHost(
   }
 }
 
+const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308]);
+
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
-  timeoutMs = 8000
+  timeoutMs = 8000,
+  allowedHosts?: string[]
 ): Promise<{ response: Response; latencyMs: number }> {
   const controller = new AbortController();
   const startedAt = Date.now();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const maxRedirects = 3;
+
   try {
-    const response = await fetch(url, {
-      ...init,
-      redirect: 'manual',
-      signal: controller.signal,
-    });
-    return { response, latencyMs: Math.max(1, Date.now() - startedAt) };
+    let currentUrl = url;
+    let currentInit: RequestInit = { ...init };
+
+    for (let hop = 0; hop <= maxRedirects; hop += 1) {
+      const response = await fetch(currentUrl, {
+        ...currentInit,
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+
+      if (!REDIRECT_STATUS_CODES.has(response.status) || hop === maxRedirects) {
+        return { response, latencyMs: Math.max(1, Date.now() - startedAt) };
+      }
+
+      const location = response.headers.get('location');
+      if (!location) {
+        return { response, latencyMs: Math.max(1, Date.now() - startedAt) };
+      }
+
+      let resolvedNext: URL;
+      try {
+        resolvedNext = new URL(location, currentUrl);
+      } catch {
+        return { response, latencyMs: Math.max(1, Date.now() - startedAt) };
+      }
+
+      // Re-validate every redirect hop against private/loopback/metadata IP & host rules
+      const redirectCheck = await validateOutboundEndpoint(resolvedNext.toString(), allowedHosts);
+      if (!('url' in redirectCheck)) {
+        return { response, latencyMs: Math.max(1, Date.now() - startedAt) };
+      }
+
+      // Strip sensitive auth headers if a redirect crosses origins
+      const prevOrigin = new URL(currentUrl).origin;
+      const nextOrigin = redirectCheck.url.origin;
+      if (prevOrigin !== nextOrigin && currentInit.headers) {
+        const sanitizedHeaders = new Headers(currentInit.headers as HeadersInit);
+        sanitizedHeaders.delete('authorization');
+        sanitizedHeaders.delete('apikey');
+        sanitizedHeaders.delete('x-api-key');
+        sanitizedHeaders.delete('x-access-token');
+        currentInit = { ...currentInit, headers: sanitizedHeaders };
+      }
+
+      // RFC 7231: switch POST to GET on 303 (and 301/302 if needed)
+      if (response.status === 303 && currentInit.method && currentInit.method.toUpperCase() !== 'GET') {
+        currentInit = { ...currentInit, method: 'GET', body: undefined };
+      }
+
+      currentUrl = redirectCheck.url.toString();
+    }
+
+    throw new Error('Too many redirects');
   } finally {
     clearTimeout(timer);
   }
@@ -883,6 +935,59 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
       seedNow,
       seedNow
     );
+  }
+
+  // Auto-migrate legacy Frankfurter v0 URL (api.frankfurter.app -> api.frankfurter.dev/v1) if still on old default
+  try {
+    const fxRow = db
+      .prepare("SELECT * FROM api_integrations WHERE slug = 'currency-exchange'")
+      .get() as any;
+    if (fxRow) {
+      const legacyUrlPattern = /^https?:\/\/api\.frankfurter\.app\/latest(\?from=EUR)?$/i;
+      const newDefaultUrl = 'https://api.frankfurter.dev/v1/latest?base=EUR';
+      const devProf = decryptProfile(db, fxRow.dev_config_encrypted, newDefaultUrl);
+      const prodProf = decryptProfile(db, fxRow.prod_config_encrypted, newDefaultUrl);
+      let migrated = false;
+
+      if (!devProf.endpointUrl || legacyUrlPattern.test(devProf.endpointUrl.trim())) {
+        devProf.endpointUrl = newDefaultUrl;
+        migrated = true;
+      }
+      if (!prodProf.endpointUrl || legacyUrlPattern.test(prodProf.endpointUrl.trim())) {
+        prodProf.endpointUrl = newDefaultUrl;
+        migrated = true;
+      }
+
+      if (migrated) {
+        const clear301Error =
+          fxRow.last_status === 'error' &&
+          typeof fxRow.last_error_message === 'string' &&
+          fxRow.last_error_message.includes('301');
+
+        db.prepare(`
+          UPDATE api_integrations
+          SET dev_config_encrypted = ?,
+              prod_config_encrypted = ?,
+              last_status = ?,
+              last_error_category = ?,
+              last_error_message = ?,
+              last_troubleshooting = ?,
+              updated_at = ?
+          WHERE id = ?
+        `).run(
+          encryptProfile(db, devProf),
+          encryptProfile(db, prodProf),
+          clear301Error ? 'connected' : fxRow.last_status,
+          clear301Error ? 'none' : fxRow.last_error_category,
+          clear301Error ? null : fxRow.last_error_message,
+          clear301Error ? 'Migrated to https://api.frankfurter.dev/v1/latest?base=EUR.' : fxRow.last_troubleshooting,
+          new Date().toISOString(),
+          fxRow.id
+        );
+      }
+    }
+  } catch {
+    // Non-blocking startup migration
   }
 
   // Live Exchange Rates in-memory cache (10 min TTL, invalidated on integration save)
@@ -1850,7 +1955,7 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
             status: 'error',
             errorCategory: response.status === 401 ? 'invalid_api_key' : 'permission_error',
             message: `Currency Exchange provider rejected credentials (HTTP ${response.status}).`,
-            troubleshooting: 'Check your FX API key or switch to the keyless https://api.frankfurter.app/latest?from=EUR endpoint.',
+            troubleshooting: 'Check your FX API key or switch to the keyless https://api.frankfurter.dev/v1/latest?base=EUR endpoint.',
             httpStatus: response.status,
             latencyMs,
           });
@@ -2528,7 +2633,7 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
         });
       }
 
-      const rawEndpoint = cfg.profile.endpointUrl || 'https://api.frankfurter.app/latest?from=EUR';
+      const rawEndpoint = cfg.profile.endpointUrl || 'https://api.frankfurter.dev/v1/latest?base=EUR';
       const check = await validateOutboundEndpoint(rawEndpoint);
       if (!check.ok) {
         return res.json({ success: true, enabled: true, rates: null, fallback: true });
