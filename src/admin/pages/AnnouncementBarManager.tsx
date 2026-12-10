@@ -935,6 +935,17 @@ export default function AnnouncementBarManager() {
             <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
               <label className="flex items-center justify-between gap-3 cursor-pointer">
                 <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Enable diagonal shimmer sweep animation
+                </span>
+                <input
+                  type="checkbox"
+                  checked={config.enableShimmer !== false}
+                  onChange={(e) => updateField('enableShimmer', e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-3 cursor-pointer">
+                <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
                   Show angled diagonal ribbon accents
                 </span>
                 <input

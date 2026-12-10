@@ -315,7 +315,7 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
 
   const contentInner = (
     <div
-      className={`relative max-w-[1440px] mx-auto w-full px-3 sm:px-6 ${
+      className={`relative z-10 max-w-[1440px] mx-auto w-full px-3 sm:px-6 ${
         forceCompact ? 'py-2' : 'py-2 sm:py-2.5'
       } flex items-center justify-center gap-x-3 gap-y-1.5 ${
         forceCompact ? 'flex-wrap' : 'flex-wrap sm:flex-nowrap'
@@ -459,9 +459,19 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
     </div>
   );
 
+  const shimmerOverlay =
+    config.enableShimmer !== false ? (
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 overflow-hidden pointer-events-none select-none z-0"
+      >
+        <div className="tiqsey-announcement-sheen" />
+      </div>
+    ) : null;
+
   const wrapperClasses = `font-sans antialiased w-full overflow-hidden select-none ${
     isCustomTheme ? 'border-b border-black/10' : preset.barClass
-  } ${!isPreview && config.stickyDesktop ? 'md:sticky md:top-0 z-[55]' : 'relative z-[55]'} ${
+  } ${!isPreview && config.stickyDesktop ? 'relative md:sticky md:top-0 z-[55]' : 'relative z-[55]'} ${
     safeHref ? 'cursor-pointer' : ''
   }`;
   const wrapperStyle = customBackground ? { background: customBackground } : undefined;
@@ -474,12 +484,13 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
         className={wrapperClasses}
         style={wrapperStyle}
       >
+        {shimmerOverlay}
         <a
           href={safeHref}
           target={config.openInNewTab ? '_blank' : undefined}
           rel={config.openInNewTab ? 'noopener noreferrer' : undefined}
           onClick={handleLinkClick}
-          className="block w-full hover:brightness-[1.03] transition-[filter] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+          className="relative z-10 block w-full hover:brightness-[1.03] transition-[filter] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
         >
           {contentInner}
         </a>
@@ -494,6 +505,7 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
       className={wrapperClasses}
       style={wrapperStyle}
     >
+      {shimmerOverlay}
       {contentInner}
     </div>
   );

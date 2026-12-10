@@ -54,6 +54,7 @@ export interface AnnouncementBarConfig {
   themePreset: AnnouncementBarThemePreset;
   customColors?: AnnouncementBarCustomColors;
   showDiagonalAccents: boolean;
+  enableShimmer?: boolean;
   dismissible: boolean;
   stickyDesktop: boolean;
 }
@@ -396,6 +397,7 @@ export const DEFAULT_ANNOUNCEMENT_BAR_CONFIG: AnnouncementBarConfig = {
   themePreset: 'tiqsey-brand',
   customColors: DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS,
   showDiagonalAccents: true,
+  enableShimmer: true,
   dismissible: false,
   stickyDesktop: false,
 };

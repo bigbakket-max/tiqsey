@@ -119,6 +119,47 @@
   will-change: transform;
 }
 
+/* Top Promotional Announcement Bar: Diagonal Shimmer / Sheen Sweep */
+@keyframes tiqsey-announcement-sheen {
+  0% {
+    transform: translate3d(-65%, 0, 0);
+  }
+  58% {
+    transform: translate3d(65%, 0, 0);
+  }
+  100% {
+    transform: translate3d(65%, 0, 0);
+  }
+}
+
+.tiqsey-announcement-sheen {
+  position: absolute;
+  top: -35%;
+  bottom: -35%;
+  left: 0;
+  width: 100%;
+  background: linear-gradient(
+    112deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.06) 41%,
+    rgba(255, 255, 255, 0.28) 46.5%,
+    rgba(255, 255, 255, 0.38) 48%,
+    rgba(255, 255, 255, 0.12) 50.5%,
+    rgba(255, 255, 255, 0.03) 52%,
+    rgba(255, 255, 255, 0.22) 53.5%,
+    transparent 58%
+  );
+  animation: tiqsey-announcement-sheen 4.4s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+  will-change: transform;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tiqsey-announcement-sheen {
+    display: none;
+  }
+}
+
 /* Lightweight global micro-interactions scoped exclusively to the Tiqsey Admin Panel */
 .tiqsey-admin-shell button:not(:disabled),
 .tiqsey-admin-shell a[href] {
