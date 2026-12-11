@@ -825,16 +825,16 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   const formatAmountInCurrency = useCallback(
     (amount: number, targetCode: string, fallbackSymbol: string): string => {
-      const digits = getCurrencyFractionDigits(targetCode);
+      const rounded = Math.round(amount);
       try {
         return new Intl.NumberFormat(activeLocale, {
           style: 'currency',
           currency: targetCode,
-          minimumFractionDigits: digits,
-          maximumFractionDigits: digits,
-        }).format(amount);
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 0,
+        }).format(rounded);
       } catch {
-        return `${fallbackSymbol}${amount.toFixed(digits)}`;
+        return `${fallbackSymbol}${rounded.toLocaleString(activeLocale)}`;
       }
     },
     [activeLocale]

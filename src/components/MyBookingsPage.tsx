@@ -39,16 +39,16 @@ export default function MyBookingsPage({
   const { formatPrice, language, t } = useSettings();
   const activeLocale = language?.locale || language?.code || 'en-US';
   const formatRecordedPrice = (amount: number, code: string) => {
-    const digits = getCurrencyFractionDigits(code);
+    const rounded = Math.round(amount);
     try {
       return new Intl.NumberFormat(activeLocale, {
         style: 'currency',
         currency: code,
-        minimumFractionDigits: digits,
-        maximumFractionDigits: digits,
-      }).format(amount);
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      }).format(rounded);
     } catch {
-      return `${code} ${amount.toFixed(digits)}`;
+      return `${code} ${rounded.toLocaleString(activeLocale)}`;
     }
   };
   

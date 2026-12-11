@@ -301,18 +301,18 @@ export default function AttractionDetailModal({
     const localCurrObj = allCurrencies.find((c) => c.code === targetCode);
     if (!localCurrObj || localCurrObj.rate <= 0) return null;
 
-    const converted = priceInEur * localCurrObj.rate;
+    const rounded = Math.round(priceInEur * localCurrObj.rate);
     const locale = language.locale || language.code || 'en-US';
     try {
       const formatted = new Intl.NumberFormat(locale, {
         style: 'currency',
         currency: localCurrObj.code,
-        minimumFractionDigits: localCurrObj.decimals ?? 2,
-        maximumFractionDigits: localCurrObj.decimals ?? 2,
-      }).format(converted);
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      }).format(rounded);
       return `(${t('approxLabel', 'approx.')} ${formatted})`;
     } catch {
-      return `(${t('approxLabel', 'approx.')} ${localCurrObj.code} ${converted.toFixed(2)})`;
+      return `(${t('approxLabel', 'approx.')} ${localCurrObj.code} ${rounded.toLocaleString(locale)})`;
     }
   };
 
