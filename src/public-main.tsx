@@ -13,6 +13,9 @@ import {
 } from './utils/faviconManager';
 import { startLiveSiteSync } from './utils/adminConfigClient';
 import ErrorBoundary from './components/ErrorBoundary';
+import { installChunkErrorRecovery } from './utils/chunkRecovery';
+
+installChunkErrorRecovery();
 
 function PublicRoot() {
   const isBlockedAdminPath = /^\/(admin|secure-panel)(\/|$)/i.test(window.location.pathname);

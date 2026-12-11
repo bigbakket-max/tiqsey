@@ -1,4 +1,4 @@
-import { StrictMode, Suspense, lazy, useEffect } from 'react';
+import { StrictMode, Suspense, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import { SettingsProvider } from './contexts/SettingsContext';
@@ -9,6 +9,7 @@ import { HelmetProvider } from 'react-helmet-async';
 import { fetchActiveFavicon, applyFaviconToDocument, FAVICON_STORAGE_KEY } from './utils/faviconManager';
 import { startLiveSiteSync } from './utils/adminConfigClient';
 import ErrorBoundary from './components/ErrorBoundary';
+import { installChunkErrorRecovery, lazyWithRetry } from './utils/chunkRecovery';
 import {
   APP_MODE,
   isAdminHost,
@@ -16,9 +17,11 @@ import {
   getAdminBasePath,
 } from './utils/appConfig';
 
-// Lazy-load Admin and Public shells so visitors only download the active portal
-const App = lazy(() => import('./App.tsx'));
-const AdminApp = lazy(() => import('./admin/AdminApp.tsx'));
+installChunkErrorRecovery();
+
+// Lazy-load Admin and Public shells with automatic stale-chunk recovery
+const App = lazyWithRetry(() => import('./App.tsx'));
+const AdminApp = lazyWithRetry(() => import('./admin/AdminApp.tsx'));
 
 function Root() {
   const hostname = window.location.hostname;

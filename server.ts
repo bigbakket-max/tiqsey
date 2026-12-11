@@ -7719,7 +7719,8 @@ Do not include quotation marks or meta-commentary, output ONLY the complete Inst
       lastModified: true,
       setHeaders: (res, filePath) => {
         if (filePath.endsWith('.html')) {
-          res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+          res.setHeader('CDN-Cache-Control', 'no-store');
         } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
           // Fingerprinted Vite bundles are immutable — cache aggressively to avoid repeated Hostinger hits
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
@@ -7756,12 +7757,23 @@ Do not include quotation marks or meta-commentary, output ONLY the complete Inst
     });
 
     app.get('*', (req, res) => {
+      // Never serve index.html for missing hashed JS/CSS/font/image assets — prevents MIME errors & stale CDN caching
+      if (
+        req.path.startsWith('/assets/') ||
+        /\.(?:js|mjs|cjs|css|map|woff2?|ttf|eot|png|jpe?g|webp|avif|gif|svg|ico)$/i.test(req.path)
+      ) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.setHeader('CDN-Cache-Control', 'no-store');
+        return res.status(404).type('text/plain').send('Asset not found');
+      }
+
       const target = pickDistForRequest(req);
       const indexFile = path.join(target.dir, 'index.html');
       if (!fs.existsSync(indexFile)) {
         return res.status(503).send('Application assets are still building. Please retry in a moment.');
       }
-      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('CDN-Cache-Control', 'no-store');
       return res.sendFile(indexFile);
     });
   }

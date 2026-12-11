@@ -11,6 +11,9 @@ import {
   applyFaviconToDocument,
   FAVICON_STORAGE_KEY,
 } from './utils/faviconManager';
+import { installChunkErrorRecovery } from './utils/chunkRecovery';
+
+installChunkErrorRecovery();
 
 function AdminRoot() {
   useEffect(() => {
