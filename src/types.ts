@@ -217,6 +217,8 @@ export type Currency = {
   symbol: string;
   rate: number; // Rate relative to EUR (base)
   region?: WorldRegion;
+  decimals?: number;
+  hasLiveRate?: boolean;
 };
 
 export interface DualPrice {
@@ -236,6 +238,7 @@ export type Language = {
   nativeName: string;
   flag: string;
   countryCode: string;
+  locale?: string;
   dir?: 'ltr' | 'rtl';
 };
 

@@ -290,11 +290,33 @@ button, a, select, input, textarea, [role="button"] {
 
 [dir="rtl"] {
   font-family:
+    "Noto Sans Arabic",
     "Plus Jakarta Sans",
     "Segoe UI",
     Tahoma,
     Arial,
     sans-serif;
+}
+
+[dir="rtl"] .ProseMirror p.is-editor-empty:first-child::before {
+  float: right;
+}
+
+[dir="rtl"] .ProseMirror th {
+  text-align: right;
+}
+
+[dir="rtl"] .ProseMirror blockquote {
+  border-left: none;
+  border-right: 3px solid #3b82f6;
+  padding-left: 0;
+  padding-right: 1rem;
+}
+
+[dir="rtl"] .ProseMirror ul,
+[dir="rtl"] .ProseMirror ol {
+  padding-left: 0;
+  padding-right: 1.5rem;
 }
 
 ::selection {

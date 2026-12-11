@@ -2148,6 +2148,40 @@ async function startServer() {
         }
       }
 
+      // Attach strictly sanitized public currency/localization preferences from platform_settings (zero admin/security fields)
+      const rawPlatformRow = db
+        .prepare("SELECT value FROM site_settings WHERE key = 'admin_platform_settings'")
+        .get() as { value?: string } | undefined;
+      if (rawPlatformRow?.value) {
+        try {
+          const parsedPlatform = JSON.parse(rawPlatformRow.value);
+          const cs = parsedPlatform?.currencySettings && typeof parsedPlatform.currencySettings === 'object'
+            ? parsedPlatform.currencySettings
+            : {};
+          result.currency_settings = {
+            defaultCurrency:
+              typeof parsedPlatform?.defaultCurrency === 'string' && /^[A-Z]{3}$/.test(parsedPlatform.defaultCurrency)
+                ? parsedPlatform.defaultCurrency
+                : 'EUR',
+            defaultLanguage:
+              typeof parsedPlatform?.defaultLanguage === 'string' && parsedPlatform.defaultLanguage.length >= 2
+                ? parsedPlatform.defaultLanguage
+                : 'en',
+            enabledCurrencies: Array.isArray(cs.enabledCurrencies)
+              ? cs.enabledCurrencies.filter((c: unknown) => typeof c === 'string' && /^[A-Z]{3}$/.test(c))
+              : null,
+            autoDetectCurrency: cs.autoDetectCurrency !== false,
+            showLanguageBanner: cs.showLanguageBanner !== false,
+            refreshIntervalMinutes:
+              Number.isFinite(Number(cs.refreshIntervalMinutes))
+                ? Math.min(1440, Math.max(5, Math.round(Number(cs.refreshIntervalMinutes))))
+                : 30,
+          };
+        } catch {
+          result.currency_settings = null;
+        }
+      }
+
       // Attach browser-safe public integration keys & cached FX snapshot (strictly zero secrets)
       if (apiIntegrationsRuntime) {
         result.integrations_public = apiIntegrationsRuntime.getPublicIntegrationsSnapshot();
@@ -2164,6 +2198,46 @@ async function startServer() {
       console.error("[Public Config API] Error:", err);
       return res.status(500).json({ error: "Failed to load public site configuration" });
     }
+  });
+
+  // Privacy-safe visitor country detection from CDN/reverse-proxy headers (never exposes raw IP)
+  const GEO_COUNTRY_TO_CURRENCY: Record<string, string> = {
+    US: 'USD', CA: 'CAD', GB: 'GBP', UK: 'GBP', AU: 'AUD', NZ: 'NZD', CH: 'CHF',
+    DK: 'DKK', NO: 'NOK', SE: 'SEK', PL: 'PLN', CZ: 'CZK', HU: 'HUF', RO: 'RON',
+    BG: 'BGN', IS: 'ISK', UA: 'UAH', RS: 'RSD', GE: 'GEL',
+    AE: 'AED', SA: 'SAR', QA: 'QAR', KW: 'KWD', BH: 'BHD', OM: 'OMR', JO: 'JOD',
+    IL: 'ILS', TR: 'TRY', EG: 'EGP', MA: 'MAD', ZA: 'ZAR', NG: 'NGN', KE: 'KES',
+    IN: 'INR', SG: 'SGD', HK: 'HKD', JP: 'JPY', KR: 'KRW', CN: 'CNY', TW: 'TWD',
+    TH: 'THB', MY: 'MYR', ID: 'IDR', PH: 'PHP', VN: 'VND', PK: 'PKR', LK: 'LKR',
+    BD: 'BDT', NP: 'NPR', LA: 'LAK', MN: 'MNT', MO: 'MOP', KZ: 'KZT', AZ: 'AZN',
+    RU: 'RUB', BY: 'BYN',
+    BR: 'BRL', MX: 'MXN', CO: 'COP', CL: 'CLP', AR: 'ARS', PE: 'PEN', CR: 'CRC', UY: 'UYU',
+    AT: 'EUR', BE: 'EUR', HR: 'EUR', CY: 'EUR', EE: 'EUR', FI: 'EUR', FR: 'EUR',
+    DE: 'EUR', GR: 'EUR', IE: 'EUR', IT: 'EUR', LV: 'EUR', LT: 'EUR', LU: 'EUR',
+    MT: 'EUR', NL: 'EUR', PT: 'EUR', SK: 'EUR', SI: 'EUR', ES: 'EUR',
+  };
+
+  app.get("/api/site/geo", (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+    res.setHeader('CDN-Cache-Control', 'no-store');
+    const rawHeader =
+      (req.headers['cf-ipcountry'] as string) ||
+      (req.headers['x-vercel-ip-country'] as string) ||
+      (req.headers['x-country-code'] as string) ||
+      (req.headers['x-appengine-country'] as string) ||
+      (req.headers['x-geo-country'] as string) ||
+      '';
+    const normalized = String(rawHeader).trim().toUpperCase();
+    const validCountry =
+      /^[A-Z]{2}$/.test(normalized) && normalized !== 'XX' && normalized !== 'T1'
+        ? normalized
+        : null;
+    const suggestedCurrency = validCountry ? GEO_COUNTRY_TO_CURRENCY[validCountry] || null : null;
+    return res.json({
+      success: true,
+      countryCode: validCountry,
+      suggestedCurrency,
+    });
   });
 
   // Admin endpoint: Read allowlisted config section
@@ -2262,6 +2336,36 @@ async function startServer() {
           }
         }
       }
+    } else if (section === 'platform_settings' && payload.currencySettings && typeof payload.currencySettings === 'object') {
+      const cs = payload.currencySettings;
+      if (cs.enabledCurrencies !== undefined) {
+        if (
+          !Array.isArray(cs.enabledCurrencies) ||
+          cs.enabledCurrencies.some((c: unknown) => typeof c !== 'string' || !/^[A-Z]{3}$/.test(c))
+        ) {
+          return res.status(400).json({ error: "Enabled currencies must be valid 3-letter ISO currency codes." });
+        }
+        if (!cs.enabledCurrencies.includes('EUR')) {
+          cs.enabledCurrencies = ['EUR', ...cs.enabledCurrencies];
+        }
+      }
+      if (cs.refreshIntervalMinutes !== undefined) {
+        const ttl = Number(cs.refreshIntervalMinutes);
+        if (!Number.isFinite(ttl) || ttl < 5 || ttl > 1440) {
+          return res.status(400).json({ error: "Exchange rate refresh interval must be between 5 and 1440 minutes." });
+        }
+      }
+      if (cs.manualRates !== undefined && typeof cs.manualRates === 'object' && cs.manualRates !== null) {
+        const cleanManual: Record<string, number> = {};
+        for (const [code, val] of Object.entries(cs.manualRates)) {
+          const upper = String(code).toUpperCase().trim();
+          const num = Number(val);
+          if (/^[A-Z]{3}$/.test(upper) && upper !== 'EUR' && Number.isFinite(num) && num > 0) {
+            cleanManual[upper] = num;
+          }
+        }
+        cs.manualRates = cleanManual;
+      }
     }
 
     const serialized = JSON.stringify(payload);
@@ -2285,6 +2389,36 @@ async function startServer() {
           section,
           updatedAt: now,
           payload,
+        });
+      } else if (section === 'platform_settings') {
+        if (apiIntegrationsRuntime) {
+          apiIntegrationsRuntime.invalidateExchangeRatesCache();
+        }
+        const cs = payload.currencySettings && typeof payload.currencySettings === 'object'
+          ? payload.currencySettings
+          : {};
+        const publicCurrencySlice = {
+          defaultCurrency:
+            typeof payload.defaultCurrency === 'string' && /^[A-Z]{3}$/.test(payload.defaultCurrency)
+              ? payload.defaultCurrency
+              : 'EUR',
+          defaultLanguage:
+            typeof payload.defaultLanguage === 'string' && payload.defaultLanguage.length >= 2
+              ? payload.defaultLanguage
+              : 'en',
+          enabledCurrencies: Array.isArray(cs.enabledCurrencies) ? cs.enabledCurrencies : null,
+          autoDetectCurrency: cs.autoDetectCurrency !== false,
+          showLanguageBanner: cs.showLanguageBanner !== false,
+          refreshIntervalMinutes:
+            Number.isFinite(Number(cs.refreshIntervalMinutes))
+              ? Math.min(1440, Math.max(5, Math.round(Number(cs.refreshIntervalMinutes))))
+              : 30,
+        };
+        version = broadcastLiveSiteEvent({
+          type: 'config',
+          section: 'currency_settings',
+          updatedAt: now,
+          payload: publicCurrencySlice,
         });
       }
       return res.json({

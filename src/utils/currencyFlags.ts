@@ -46,6 +46,24 @@ export const CURRENCY_FLAGS: Record<string, string> = {
   TWD: '🇹🇼',
   VND: '🇻🇳',
   ZAR: '🇿🇦',
+  RON: '🇷🇴',
+  BGN: '🇧🇬',
+  UAH: '🇺🇦',
+  ISK: '🇮🇸',
+  RSD: '🇷🇸',
+  GEL: '🇬🇪',
+  EGP: '🇪🇬',
+  MAD: '🇲🇦',
+  NGN: '🇳🇬',
+  KES: '🇰🇪',
+  ARS: '🇦🇷',
+  PEN: '🇵🇪',
+  CRC: '🇨🇷',
+  UYU: '🇺🇾',
+  LKR: '🇱🇰',
+  BDT: '🇧🇩',
+  NPR: '🇳🇵',
+  TND: '🇹🇳',
 };
 
 export const CURRENCY_COUNTRY_MAP: Record<string, string> = {
@@ -96,13 +114,58 @@ export const CURRENCY_COUNTRY_MAP: Record<string, string> = {
   TWD: 'tw',
   VND: 'vn',
   ZAR: 'za',
+  RON: 'ro',
+  BGN: 'bg',
+  UAH: 'ua',
+  ISK: 'is',
+  RSD: 'rs',
+  GEL: 'ge',
+  EGP: 'eg',
+  MAD: 'ma',
+  NGN: 'ng',
+  KES: 'ke',
+  ARS: 'ar',
+  PEN: 'pe',
+  CRC: 'cr',
+  UYU: 'uy',
+  LKR: 'lk',
+  BDT: 'bd',
+  NPR: 'np',
+  TND: 'tn',
 };
+
+const ZERO_DECIMAL_CURRENCIES = new Set([
+  'JPY',
+  'KRW',
+  'VND',
+  'IDR',
+  'CLP',
+  'HUF',
+  'ISK',
+  'COP',
+  'LAK',
+  'MNT',
+]);
+
+const THREE_DECIMAL_CURRENCIES = new Set([
+  'KWD',
+  'BHD',
+  'OMR',
+  'JOD',
+  'TND',
+]);
 
 export function getCurrencyFlag(code: string): string {
   return CURRENCY_FLAGS[code.toUpperCase()] || '🏳️';
 }
 
 export function getCurrencyCountryCode(code: string): string {
-  return CURRENCY_COUNTRY_MAP[code.toUpperCase()] || 'us';
+  return CURRENCY_COUNTRY_MAP[code.toUpperCase()] || 'eu';
 }
 
+export function getCurrencyFractionDigits(code: string): number {
+  const upper = code.toUpperCase();
+  if (ZERO_DECIMAL_CURRENCIES.has(upper)) return 0;
+  if (THREE_DECIMAL_CURRENCIES.has(upper)) return 3;
+  return 2;
+}

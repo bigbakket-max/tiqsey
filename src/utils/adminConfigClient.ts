@@ -137,9 +137,26 @@ export interface NotificationPreferencesConfig {
   alertOnSupportTickets: boolean;
 }
 
+export interface CurrencySettingsConfig {
+  enabledCurrencies?: string[] | null;
+  autoDetectCurrency: boolean;
+  showLanguageBanner: boolean;
+  refreshIntervalMinutes: number;
+  manualRates?: Record<string, number>;
+}
+
+export interface PublicCurrencySettingsPayload {
+  defaultCurrency: string;
+  defaultLanguage: string;
+  enabledCurrencies: string[] | null;
+  autoDetectCurrency: boolean;
+  showLanguageBanner: boolean;
+  refreshIntervalMinutes: number;
+}
+
 export interface PlatformSettingsConfig {
-  defaultCurrency: 'EUR' | 'USD' | 'GBP' | 'AED' | 'INR';
-  defaultLanguage: 'en' | 'es' | 'fr' | 'de' | 'it';
+  defaultCurrency: string;
+  defaultLanguage: string;
   timezone: string;
   bookingPrefix: string;
   taxPercent: number;
@@ -148,6 +165,7 @@ export interface PlatformSettingsConfig {
   emailNewBookingAlerts: boolean;
   emailCancellationAlerts: boolean;
   emailDailyDigest: boolean;
+  currencySettings?: CurrencySettingsConfig;
   adminDirectory?: AdminDirectoryEntry[];
   securityPolicy?: SecurityPolicyConfig;
   notificationPreferences?: NotificationPreferencesConfig;
@@ -262,6 +280,13 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsConfig = {
   emailNewBookingAlerts: true,
   emailCancellationAlerts: true,
   emailDailyDigest: false,
+  currencySettings: {
+    enabledCurrencies: null,
+    autoDetectCurrency: true,
+    showLanguageBanner: true,
+    refreshIntervalMinutes: 30,
+    manualRates: {},
+  },
   adminDirectory: [
     {
       id: 'adm-primary',
@@ -341,14 +366,59 @@ export const PUBLIC_INTEGRATIONS_STORAGE_KEY = `${LOCAL_CONFIG_PREFIX}integratio
 export const PUBLIC_INTEGRATIONS_UPDATED_EVENT = 'tiqsey_public_integrations_updated';
 export const EXCHANGE_RATES_STORAGE_KEY = 'tiqsey_live_exchange_rates_v1';
 export const EXCHANGE_RATES_UPDATED_EVENT = 'tiqsey_exchange_rates_updated';
+export const CURRENCY_SETTINGS_STORAGE_KEY = `${LOCAL_CONFIG_PREFIX}currency_settings`;
+export const CURRENCY_SETTINGS_UPDATED_EVENT = 'tiqsey_currency_settings_updated';
 
 export interface ExchangeRatesPayload {
   enabled: boolean;
   base?: string;
   rates: Record<string, number> | null;
-  timestamp: string;
-  source?: string;
+  timestamp: string | null;
+  source?: string | null;
+  cached?: boolean;
+  stale?: boolean;
+  currencyCount?: number;
+  refreshIntervalMinutes?: number;
   cachedAt?: number;
+}
+
+export async function refreshExchangeRatesAdmin(adminEmail?: string): Promise<{
+  ok: boolean;
+  snapshot?: ExchangeRatesPayload;
+  error?: string;
+}> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
+  };
+  if (adminEmail) {
+    headers['X-Admin-Email'] = adminEmail;
+  }
+  const res = await fetchJsonSafely<{
+    success?: boolean;
+    snapshot?: ExchangeRatesPayload;
+    error?: string;
+  }>('/api/admin/exchange-rates/refresh', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({}),
+  });
+  if (!res.ok || !res.data?.success || !res.data.snapshot) {
+    return {
+      ok: false,
+      error:
+        res.data?.error ||
+        (res.networkError ? 'Network error while refreshing exchange rates.' : 'Could not refresh live exchange rates.'),
+    };
+  }
+  try {
+    const payload: ExchangeRatesPayload = { ...res.data.snapshot, cachedAt: Date.now() };
+    localStorage.setItem(EXCHANGE_RATES_STORAGE_KEY, JSON.stringify(payload));
+    window.dispatchEvent(new CustomEvent(EXCHANGE_RATES_UPDATED_EVENT, { detail: payload }));
+  } catch {
+    // Ignore storage errors
+  }
+  return { ok: true, snapshot: res.data.snapshot };
 }
 
 // Strict allowlist of public site_settings keys safe for direct browser Supabase reads & Realtime.
@@ -749,6 +819,13 @@ export function applyPublicConfigSection(section: string, value: any): void {
     } catch {
       // Ignore storage errors
     }
+  } else if (section === 'currency_settings' && typeof value === 'object' && !Array.isArray(value)) {
+    try {
+      localStorage.setItem(CURRENCY_SETTINGS_STORAGE_KEY, JSON.stringify(value));
+      window.dispatchEvent(new CustomEvent(CURRENCY_SETTINGS_UPDATED_EVENT, { detail: value }));
+    } catch {
+      // Ignore storage errors
+    }
   } else if (section === 'favicon' && typeof value === 'object' && typeof value.url === 'string') {
     void import('./faviconManager').then(({ applyFaviconToDocument }) => {
       applyFaviconToDocument(value);
@@ -1055,6 +1132,7 @@ export async function syncPublicSiteConfigFromServer(force = false): Promise<Pub
           integrations_public?: Record<string, PublicStorefrontIntegration> | null;
           favicon?: any | null;
           exchange_rates?: ExchangeRatesPayload | null;
+          currency_settings?: PublicCurrencySettingsPayload | null;
         };
       }>('/api/site/public-config', {
         method: 'GET',
@@ -1090,6 +1168,9 @@ export async function syncPublicSiteConfigFromServer(force = false): Promise<Pub
       if (cfg.favicon && typeof cfg.favicon === 'object' && typeof cfg.favicon.url === 'string') {
         applyPublicConfigSection('favicon', cfg.favicon);
         hydratedFavicon = true;
+      }
+      if (cfg.currency_settings && typeof cfg.currency_settings === 'object') {
+        applyPublicConfigSection('currency_settings', cfg.currency_settings);
       }
       if (cfg.exchange_rates && typeof cfg.exchange_rates === 'object') {
         applyPublicConfigSection('exchange_rates', cfg.exchange_rates);

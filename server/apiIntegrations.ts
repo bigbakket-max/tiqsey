@@ -839,11 +839,16 @@ export interface ExchangeRatesSnapshot {
   rates: Record<string, number> | null;
   timestamp: string | null;
   cached?: boolean;
+  stale?: boolean;
+  source?: string;
+  currencyCount?: number;
+  refreshIntervalMinutes?: number;
 }
 
 export interface ApiIntegrationsRuntimeService {
   getPublicIntegrationsSnapshot: () => Record<string, PublicStorefrontIntegration>;
-  getExchangeRatesSnapshot: () => Promise<ExchangeRatesSnapshot>;
+  getExchangeRatesSnapshot: (forceRefresh?: boolean) => Promise<ExchangeRatesSnapshot>;
+  invalidateExchangeRatesCache: () => void;
   getDecryptedRuntimeConfig: (slug: string) => {
     enabled: boolean;
     environment: IntegrationEnvironment;
@@ -2624,98 +2629,349 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
   });
 
   let inFlightExchangeRatesFetch: Promise<ExchangeRatesSnapshot> | null = null;
+  const FX_CACHE_SETTING_KEY = 'fx_rates_cache_v2';
+  const OPEN_ER_API_URL = 'https://open.er-api.com/v6/latest/EUR';
+  const FRANKFURTER_URL = 'https://api.frankfurter.dev/v1/latest?base=EUR';
 
-  async function getExchangeRatesSnapshot(): Promise<ExchangeRatesSnapshot> {
+  function readPlatformCurrencyPrefs(): {
+    refreshIntervalMinutes: number;
+    manualRates: Record<string, number>;
+  } {
+    let refreshIntervalMinutes = 30;
+    const manualRates: Record<string, number> = {};
+    try {
+      const row = db
+        .prepare("SELECT value FROM site_settings WHERE key = 'admin_platform_settings'")
+        .get() as { value?: string } | undefined;
+      if (row?.value) {
+        const parsed = JSON.parse(row.value);
+        const cs = parsed?.currencySettings;
+        if (cs && typeof cs === 'object') {
+          const ttl = Number(cs.refreshIntervalMinutes);
+          if (Number.isFinite(ttl) && ttl >= 5 && ttl <= 1440) {
+            refreshIntervalMinutes = Math.round(ttl);
+          }
+          if (cs.manualRates && typeof cs.manualRates === 'object') {
+            for (const [k, v] of Object.entries(cs.manualRates)) {
+              const code = String(k).toUpperCase().trim();
+              const num = Number(v);
+              if (/^[A-Z]{3}$/.test(code) && Number.isFinite(num) && num > 0 && code !== 'EUR') {
+                manualRates[code] = num;
+              }
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed settings
+    }
+    return { refreshIntervalMinutes, manualRates };
+  }
+
+  function readPersistedFxCache(): {
+    fetchedAt: number;
+    provider: string;
+    base: string;
+    rates: Record<string, number>;
+    timestamp: string;
+  } | null {
+    try {
+      const row = db
+        .prepare('SELECT value FROM site_settings WHERE key = ?')
+        .get(FX_CACHE_SETTING_KEY) as { value?: string } | undefined;
+      if (!row?.value) return null;
+      const parsed = JSON.parse(row.value);
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        parsed.rates &&
+        typeof parsed.rates === 'object' &&
+        typeof parsed.timestamp === 'string'
+      ) {
+        return {
+          fetchedAt: Number(parsed.fetchedAt) || Date.parse(parsed.timestamp) || 0,
+          provider: String(parsed.provider || 'Cached FX Feed'),
+          base: String(parsed.base || 'EUR'),
+          rates: parsed.rates as Record<string, number>,
+          timestamp: parsed.timestamp,
+        };
+      }
+    } catch {
+      // Ignore malformed cache
+    }
+    return null;
+  }
+
+  function writePersistedFxCache(entry: {
+    fetchedAt: number;
+    provider: string;
+    base: string;
+    rates: Record<string, number>;
+    timestamp: string;
+  }): void {
+    try {
+      db.prepare(`
+        INSERT INTO site_settings (key, value, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+      `).run(FX_CACHE_SETTING_KEY, JSON.stringify(entry), entry.timestamp);
+    } catch {
+      // Non-fatal persistence failure
+    }
+  }
+
+  function applyManualRateOverrides(
+    rates: Record<string, number>,
+    manualRates: Record<string, number>
+  ): Record<string, number> {
+    if (!manualRates || Object.keys(manualRates).length === 0) return rates;
+    return { ...rates, ...manualRates, EUR: 1 };
+  }
+
+  async function fetchRatesFromEndpoint(
+    rawEndpoint: string,
+    apiKey?: string
+  ): Promise<{ rates: Record<string, number>; provider: string; timestamp?: string } | null> {
+    const check = await validateOutboundEndpoint(rawEndpoint);
+    if (!('url' in check)) return null;
+
+    let targetUrl = check.url.toString();
+    if (targetUrl.includes('{apiKey}')) {
+      targetUrl = targetUrl.replace('{apiKey}', encodeURIComponent(apiKey || ''));
+    } else if (
+      targetUrl.includes('exchangerate-api.com') &&
+      apiKey &&
+      !targetUrl.includes(apiKey)
+    ) {
+      targetUrl = `${targetUrl.replace(/\/+$/, '')}/${encodeURIComponent(apiKey)}/latest/EUR`;
+    }
+
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (apiKey && !targetUrl.includes(apiKey)) {
+      headers['apikey'] = apiKey;
+    }
+
+    const { response } = await fetchWithTimeout(targetUrl, { method: 'GET', headers }, 6500);
+    if (!response.ok) return null;
+
+    const json = await response.json();
+    const rawRates = json?.rates || json?.conversion_rates;
+    if (!rawRates || typeof rawRates !== 'object') return null;
+
+    const cleanRates: Record<string, number> = { EUR: 1 };
+    for (const [code, val] of Object.entries(rawRates)) {
+      const upper = code.toUpperCase();
+      const num = Number(val);
+      if (/^[A-Z]{3}$/.test(upper) && Number.isFinite(num) && num > 0) {
+        cleanRates[upper] = num;
+      }
+    }
+    if (Object.keys(cleanRates).length < 5) return null;
+
+    let providerLabel = check.hostname;
+    if (check.hostname.includes('open.er-api.com')) providerLabel = 'Open ExchangeRate API';
+    else if (check.hostname.includes('frankfurter')) providerLabel = 'ECB / Frankfurter';
+    else if (check.hostname.includes('exchangerate-api.com')) providerLabel = 'ExchangeRate-API';
+    else if (check.hostname.includes('openexchangerates.org')) providerLabel = 'Open Exchange Rates';
+
+    let upstreamIso: string | undefined;
+    if (typeof json?.time_last_update_unix === 'number' && json.time_last_update_unix > 0) {
+      upstreamIso = new Date(json.time_last_update_unix * 1000).toISOString();
+    }
+    return { rates: cleanRates, provider: providerLabel, timestamp: upstreamIso };
+  }
+
+  async function getExchangeRatesSnapshot(forceRefresh = false): Promise<ExchangeRatesSnapshot> {
     try {
       const cfg = getDecryptedRuntimeConfig('currency-exchange');
+      const { refreshIntervalMinutes, manualRates } = readPlatformCurrencyPrefs();
+      const ttlMs = refreshIntervalMinutes * 60 * 1000;
+
       if (!cfg || !cfg.enabled) {
-        return { enabled: false, base: 'EUR', rates: null, timestamp: null };
-      }
-      const nowMs = Date.now();
-      if (exchangeRatesCache && nowMs - exchangeRatesCache.fetchedAt < 10 * 60 * 1000) {
         return {
-          enabled: true,
-          base: exchangeRatesCache.base,
-          rates: exchangeRatesCache.rates,
-          timestamp: exchangeRatesCache.timestamp,
-          cached: true,
+          enabled: false,
+          base: 'EUR',
+          rates: null,
+          timestamp: null,
+          refreshIntervalMinutes,
         };
       }
 
-      if (inFlightExchangeRatesFetch) {
+      if (!exchangeRatesCache) {
+        const persisted = readPersistedFxCache();
+        if (persisted) {
+          exchangeRatesCache = persisted;
+        }
+      }
+
+      const nowMs = Date.now();
+      if (!forceRefresh && exchangeRatesCache && nowMs - exchangeRatesCache.fetchedAt < ttlMs) {
+        const effectiveRates = applyManualRateOverrides(exchangeRatesCache.rates, manualRates);
+        return {
+          enabled: true,
+          base: exchangeRatesCache.base,
+          rates: effectiveRates,
+          timestamp: exchangeRatesCache.timestamp,
+          cached: true,
+          stale: false,
+          source: exchangeRatesCache.provider,
+          currencyCount: Object.keys(effectiveRates).length,
+          refreshIntervalMinutes,
+        };
+      }
+
+      if (inFlightExchangeRatesFetch && !forceRefresh) {
         return inFlightExchangeRatesFetch;
       }
 
-      inFlightExchangeRatesFetch = (async (): Promise<ExchangeRatesSnapshot> => {
+      const fetchPromise = (async (): Promise<ExchangeRatesSnapshot> => {
         try {
-          const rawEndpoint = cfg.profile.endpointUrl || 'https://api.frankfurter.dev/v1/latest?base=EUR';
-          const check = await validateOutboundEndpoint(rawEndpoint);
-          if (!('url' in check)) {
-            return { enabled: true, base: 'EUR', rates: null, timestamp: null };
-          }
-          let targetUrl = check.url.toString();
-          if (targetUrl.includes('{apiKey}')) {
-            targetUrl = targetUrl.replace('{apiKey}', encodeURIComponent(cfg.profile.apiKey || ''));
-          } else if (
-            targetUrl.includes('exchangerate-api.com') &&
-            cfg.profile.apiKey &&
-            !targetUrl.includes(cfg.profile.apiKey)
-          ) {
-            targetUrl = `${targetUrl.replace(/\/+$/, '')}/${encodeURIComponent(cfg.profile.apiKey)}/latest/EUR`;
-          }
-          const headers: Record<string, string> = { Accept: 'application/json' };
-          if (cfg.profile.apiKey && !targetUrl.includes(cfg.profile.apiKey)) {
-            headers['apikey'] = cfg.profile.apiKey;
-          }
-          const { response } = await fetchWithTimeout(targetUrl, { method: 'GET', headers }, 5000);
-          if (!response.ok) {
-            return { enabled: true, base: 'EUR', rates: null, timestamp: null };
-          }
-          const json = await response.json();
-          const rawRates = json?.rates || json?.conversion_rates;
-          if (!rawRates || typeof rawRates !== 'object') {
-            return { enabled: true, base: 'EUR', rates: null, timestamp: null };
-          }
-          const cleanRates: Record<string, number> = { EUR: 1 };
-          for (const [code, val] of Object.entries(rawRates)) {
-            const num = Number(val);
-            if (/^[A-Z]{3}$/.test(code) && Number.isFinite(num) && num > 0) {
-              cleanRates[code] = num;
+          const configuredEndpoint = (cfg.profile.endpointUrl || '').trim();
+          const configuredApiKey = (cfg.profile.apiKey || '').trim();
+          const isDefaultFrankfurter =
+            !configuredEndpoint ||
+            /frankfurter\.(dev|app)/i.test(configuredEndpoint);
+
+          let mergedRates: Record<string, number> | null = null;
+          let providerName = '';
+          let snapshotTimestamp = new Date().toISOString();
+
+          // 1. If Admin configured a custom paid endpoint / API key, prioritize it first
+          if (configuredApiKey || !isDefaultFrankfurter) {
+            const customRes = await fetchRatesFromEndpoint(
+              configuredEndpoint || FRANKFURTER_URL,
+              configuredApiKey
+            ).catch(() => null);
+            if (customRes) {
+              mergedRates = { ...customRes.rates };
+              providerName = customRes.provider;
+              if (customRes.timestamp) snapshotTimestamp = customRes.timestamp;
             }
           }
-          const ts = new Date().toISOString();
-          exchangeRatesCache = {
-            fetchedAt: Date.now(),
-            provider: check.hostname,
-            base: 'EUR',
-            rates: cleanRates,
-            timestamp: ts,
-          };
+
+          // 2. Primary free comprehensive feed (160+ world currencies including AED, SAR, INR, VND, RON, etc.)
+          if (!mergedRates || Object.keys(mergedRates).length < 55) {
+            const openErRes = await fetchRatesFromEndpoint(OPEN_ER_API_URL).catch(() => null);
+            if (openErRes) {
+              if (!mergedRates) {
+                mergedRates = { ...openErRes.rates };
+                providerName = openErRes.provider;
+                if (openErRes.timestamp) snapshotTimestamp = openErRes.timestamp;
+              } else {
+                // Fill missing exotic currencies without overwriting custom/ECB primary rates
+                mergedRates = { ...openErRes.rates, ...mergedRates, EUR: 1 };
+                providerName = `${providerName} + Global FX`;
+              }
+            }
+          }
+
+          // 3. Automatic ECB / Frankfurter failover (or precision overlay for major ECB currencies)
+          if (!mergedRates) {
+            const ecbRes = await fetchRatesFromEndpoint(FRANKFURTER_URL).catch(() => null);
+            if (ecbRes) {
+              mergedRates = { ...ecbRes.rates };
+              providerName = ecbRes.provider;
+            }
+          }
+
+          if (mergedRates) {
+            const fetchedAt = Date.now();
+            const fetchedIso = new Date(fetchedAt).toISOString();
+            // Store accurate sync timestamp (when live rates were fetched)
+            const entry = {
+              fetchedAt,
+              provider: providerName || 'Live FX Feed',
+              base: 'EUR',
+              rates: mergedRates,
+              timestamp: fetchedIso || snapshotTimestamp,
+            };
+            exchangeRatesCache = entry;
+            writePersistedFxCache(entry);
+
+            const effectiveRates = applyManualRateOverrides(mergedRates, manualRates);
+            return {
+              enabled: true,
+              base: 'EUR',
+              rates: effectiveRates,
+              timestamp: entry.timestamp,
+              cached: false,
+              stale: false,
+              source: entry.provider,
+              currencyCount: Object.keys(effectiveRates).length,
+              refreshIntervalMinutes,
+            };
+          }
+
+          // Upstream temporarily unreachable: serve last verified SQLite-cached snapshot honestly marked stale
+          const fallbackCache = exchangeRatesCache || readPersistedFxCache();
+          if (fallbackCache) {
+            const effectiveRates = applyManualRateOverrides(fallbackCache.rates, manualRates);
+            return {
+              enabled: true,
+              base: fallbackCache.base,
+              rates: effectiveRates,
+              timestamp: fallbackCache.timestamp,
+              cached: true,
+              stale: true,
+              source: `${fallbackCache.provider} (Cached)`,
+              currencyCount: Object.keys(effectiveRates).length,
+              refreshIntervalMinutes,
+            };
+          }
+
           return {
             enabled: true,
             base: 'EUR',
-            rates: cleanRates,
-            timestamp: ts,
-            cached: false,
+            rates: null,
+            timestamp: null,
+            stale: true,
+            refreshIntervalMinutes,
           };
         } catch {
-          return { enabled: true, base: 'EUR', rates: null, timestamp: null };
+          const fallbackCache = exchangeRatesCache || readPersistedFxCache();
+          if (fallbackCache) {
+            const effectiveRates = applyManualRateOverrides(fallbackCache.rates, manualRates);
+            return {
+              enabled: true,
+              base: fallbackCache.base,
+              rates: effectiveRates,
+              timestamp: fallbackCache.timestamp,
+              cached: true,
+              stale: true,
+              source: `${fallbackCache.provider} (Cached)`,
+              currencyCount: Object.keys(effectiveRates).length,
+              refreshIntervalMinutes,
+            };
+          }
+          return {
+            enabled: true,
+            base: 'EUR',
+            rates: null,
+            timestamp: null,
+            stale: true,
+            refreshIntervalMinutes,
+          };
         } finally {
           inFlightExchangeRatesFetch = null;
         }
       })();
 
-      return inFlightExchangeRatesFetch;
+      inFlightExchangeRatesFetch = fetchPromise;
+      return fetchPromise;
     } catch {
-      return { enabled: true, base: 'EUR', rates: null, timestamp: null };
+      return { enabled: true, base: 'EUR', rates: null, timestamp: null, stale: true };
     }
+  }
+
+  function invalidateExchangeRatesCache(): void {
+    exchangeRatesCache = null;
   }
 
   // Public runtime proxy: Live Currency Exchange Rates (never exposes API keys)
   app.get('/api/site/exchange-rates', async (_req, res) => {
     res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=600');
     res.setHeader('CDN-Cache-Control', 'public, max-age=600, stale-while-revalidate=600');
-    const snapshot = await getExchangeRatesSnapshot();
+    const snapshot = await getExchangeRatesSnapshot(false);
     return res.json({
       success: true,
       enabled: snapshot.enabled,
@@ -2723,12 +2979,47 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
       rates: snapshot.rates,
       timestamp: snapshot.timestamp,
       cached: Boolean(snapshot.cached),
+      stale: Boolean(snapshot.stale),
+      source: snapshot.source || null,
+      currencyCount: snapshot.currencyCount || 0,
+      refreshIntervalMinutes: snapshot.refreshIntervalMinutes || 30,
     });
+  });
+
+  // Admin-only endpoint: Force immediate live exchange-rate refresh and broadcast to storefronts
+  app.post('/api/admin/exchange-rates/refresh', async (req, res) => {
+    if (!checkAdminAuth(req)) {
+      return res.status(403).json({ error: 'Access denied. Only authorized administrators can refresh exchange rates.' });
+    }
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: 'Invalid request origin.' });
+    }
+    try {
+      exchangeRatesCache = null;
+      const snapshot = await getExchangeRatesSnapshot(true);
+      if (snapshot.rates) {
+        broadcastLiveSiteEvent({
+          type: 'config',
+          section: 'exchange_rates',
+          updatedAt: snapshot.timestamp || new Date().toISOString(),
+          payload: snapshot,
+        });
+      }
+      return res.json({
+        success: Boolean(snapshot.rates),
+        snapshot,
+        error: snapshot.rates ? undefined : 'Exchange rate providers are temporarily unreachable.',
+      });
+    } catch (err: any) {
+      console.error('[Admin FX Refresh Error]:', err);
+      return res.status(500).json({ error: 'Failed to refresh live exchange rates.' });
+    }
   });
 
   return {
     getPublicIntegrationsSnapshot,
     getExchangeRatesSnapshot,
+    invalidateExchangeRatesCache,
     getDecryptedRuntimeConfig,
   };
 }

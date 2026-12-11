@@ -122,4 +122,5 @@ export const STATUS_TRANSLATION_MAP: Record<string, string> = {
   'pending': 'pendingStatus',
   'completed': 'completedStatus',
   'cancelled': 'cancelledStatus',
+  'rejected': 'rejectedStatus',
 };

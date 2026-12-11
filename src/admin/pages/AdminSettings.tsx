@@ -18,6 +18,11 @@ import {
   Mail,
   Sliders,
   ArrowUpRight,
+  RefreshCw,
+  Search,
+  Coins,
+  CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
@@ -28,10 +33,16 @@ import {
   AdminDirectoryEntry,
   SecurityPolicyConfig,
   NotificationPreferencesConfig,
+  CurrencySettingsConfig,
+  ExchangeRatesPayload,
   DEFAULT_PLATFORM_SETTINGS,
   loadAdminConfig,
   saveAdminConfig,
+  refreshExchangeRatesAdmin,
 } from '../../utils/adminConfigClient';
+import { CURRENCIES, LANGUAGES, POPULAR_CURRENCY_CODES } from '../../contexts/SettingsContext';
+import { getCurrencyFlag } from '../../utils/currencyFlags';
+import { fetchJsonSafely } from '../../utils/safeFetch';
 
 export type AdminSettingsSection = 'general' | 'users' | 'security' | 'notifications';
 
@@ -119,6 +130,14 @@ function mergePlatformSettings(raw?: Partial<PlatformSettingsConfig> | null): Pl
     alertOnSupportTickets: true,
   };
 
+  const defaultCurrencySettings: CurrencySettingsConfig = DEFAULT_PLATFORM_SETTINGS.currencySettings || {
+    enabledCurrencies: null,
+    autoDetectCurrency: true,
+    showLanguageBanner: true,
+    refreshIntervalMinutes: 30,
+    manualRates: {},
+  };
+
   const incomingDir = Array.isArray(raw?.adminDirectory) && raw.adminDirectory.length > 0
     ? raw.adminDirectory
     : defaultDirectory;
@@ -126,6 +145,10 @@ function mergePlatformSettings(raw?: Partial<PlatformSettingsConfig> | null): Pl
   return {
     ...DEFAULT_PLATFORM_SETTINGS,
     ...(raw || {}),
+    currencySettings: {
+      ...defaultCurrencySettings,
+      ...(raw?.currencySettings || {}),
+    },
     adminDirectory: incomingDir,
     securityPolicy: {
       ...defaultSecurity,
@@ -181,6 +204,11 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminRole, setNewAdminRole] = useState<AdminRoleKey>('operations');
 
+  // Live Exchange Rates status & currency search in General Settings
+  const [fxSnapshot, setFxSnapshot] = useState<ExchangeRatesPayload | null>(null);
+  const [fxRefreshing, setFxRefreshing] = useState(false);
+  const [currencySearch, setCurrencySearch] = useState('');
+
   useEffect(() => {
     let active = true;
     (async () => {
@@ -202,11 +230,97 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
     };
   }, [user?.email]);
 
+  useEffect(() => {
+    if (section !== 'general') return;
+    let active = true;
+    (async () => {
+      const res = await fetchJsonSafely<ExchangeRatesPayload & { success?: boolean }>(
+        '/api/site/exchange-rates',
+        { method: 'GET' }
+      );
+      if (active && res.ok && res.data?.success) {
+        setFxSnapshot(res.data);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [section]);
+
   const isDirty = savedSnapshot !== '' && JSON.stringify(config) !== savedSnapshot;
   const adminDirectory = config.adminDirectory || [];
   const securityPolicy = config.securityPolicy || DEFAULT_PLATFORM_SETTINGS.securityPolicy!;
   const notificationPreferences =
     config.notificationPreferences || DEFAULT_PLATFORM_SETTINGS.notificationPreferences!;
+  const currencySettings: CurrencySettingsConfig = config.currencySettings || {
+    enabledCurrencies: null,
+    autoDetectCurrency: true,
+    showLanguageBanner: true,
+    refreshIntervalMinutes: 30,
+    manualRates: {},
+  };
+
+  const enabledCurrencySet = useMemo(() => {
+    if (!Array.isArray(currencySettings.enabledCurrencies) || currencySettings.enabledCurrencies.length === 0) {
+      return new Set(CURRENCIES.map((c) => c.code));
+    }
+    return new Set(['EUR', ...currencySettings.enabledCurrencies.map((c) => c.toUpperCase())]);
+  }, [currencySettings.enabledCurrencies]);
+
+  const filteredAdminCurrencies = useMemo(() => {
+    const q = currencySearch.trim().toLowerCase();
+    if (!q) return CURRENCIES;
+    return CURRENCIES.filter(
+      (c) =>
+        c.code.toLowerCase().includes(q) ||
+        c.name.toLowerCase().includes(q) ||
+        c.symbol.toLowerCase().includes(q)
+    );
+  }, [currencySearch]);
+
+  const updateCurrencySettings = (patch: Partial<CurrencySettingsConfig>) => {
+    setConfig((prev) => ({
+      ...prev,
+      currencySettings: {
+        ...(prev.currencySettings || {
+          enabledCurrencies: null,
+          autoDetectCurrency: true,
+          showLanguageBanner: true,
+          refreshIntervalMinutes: 30,
+          manualRates: {},
+        }),
+        ...patch,
+      },
+    }));
+  };
+
+  const toggleSupportedCurrency = (code: string) => {
+    if (code === 'EUR') return; // EUR is always required as base settlement currency
+    const next = new Set(enabledCurrencySet);
+    if (next.has(code)) {
+      next.delete(code);
+    } else {
+      next.add(code);
+    }
+    const list = CURRENCIES.map((c) => c.code).filter((c) => next.has(c));
+    const isAllEnabled = list.length === CURRENCIES.length;
+    updateCurrencySettings({ enabledCurrencies: isAllEnabled ? null : list });
+  };
+
+  const handleRefreshFxNow = async () => {
+    setFxRefreshing(true);
+    const res = await refreshExchangeRatesAdmin(user?.email);
+    setFxRefreshing(false);
+    if (res.ok && res.snapshot) {
+      setFxSnapshot(res.snapshot);
+      notify(
+        'success',
+        `Live rates refreshed (${res.snapshot.currencyCount || Object.keys(res.snapshot.rates || {}).length} currencies via ${res.snapshot.source || 'FX Feed'}).`
+      );
+    } else {
+      notify('error', res.error || 'Could not refresh live exchange rates.');
+    }
+  };
 
   const sectionInfo = SECTION_META[section];
   const SectionIcon = sectionInfo.icon;
@@ -276,6 +390,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
         taxPercent: defaults.taxPercent,
         serviceFeePercent: defaults.serviceFeePercent,
         autoConfirmBookings: defaults.autoConfirmBookings,
+        currencySettings: defaults.currencySettings,
       }));
     } else if (section === 'users') {
       setConfig((prev) => ({
@@ -394,15 +509,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
   };
 
   const currencySymbol =
-    config.defaultCurrency === 'USD'
-      ? '$'
-      : config.defaultCurrency === 'GBP'
-      ? '£'
-      : config.defaultCurrency === 'AED'
-      ? 'AED '
-      : config.defaultCurrency === 'INR'
-      ? '₹'
-      : '€';
+    CURRENCIES.find((c) => c.code === config.defaultCurrency)?.symbol || '€';
 
   if (loading) {
     return (
@@ -479,44 +586,44 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Default Currency
+                    Default Display Currency
                   </label>
                   <select
                     value={config.defaultCurrency}
                     onChange={(e) =>
                       setConfig({
                         ...config,
-                        defaultCurrency: e.target.value as PlatformSettingsConfig['defaultCurrency'],
+                        defaultCurrency: e.target.value,
                       })
                     }
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white font-mono"
                   >
-                    <option value="EUR">EUR (€)</option>
-                    <option value="USD">USD ($)</option>
-                    <option value="GBP">GBP (£)</option>
-                    <option value="AED">AED (د.إ)</option>
-                    <option value="INR">INR (₹)</option>
+                    {CURRENCIES.filter((c) => enabledCurrencySet.has(c.code)).map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.code} ({c.symbol}) — {c.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Storefront Language
+                    Default Storefront Language
                   </label>
                   <select
                     value={config.defaultLanguage}
                     onChange={(e) =>
                       setConfig({
                         ...config,
-                        defaultLanguage: e.target.value as PlatformSettingsConfig['defaultLanguage'],
+                        defaultLanguage: e.target.value,
                       })
                     }
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white"
                   >
-                    <option value="en">English (EN)</option>
-                    <option value="es">Español (ES)</option>
-                    <option value="fr">Français (FR)</option>
-                    <option value="de">Deutsch (DE)</option>
-                    <option value="it">Italiano (IT)</option>
+                    {LANGUAGES.map((lang) => (
+                      <option key={lang.code} value={lang.code}>
+                        {lang.nativeName} ({lang.name} · {lang.code.toUpperCase()})
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -534,6 +641,219 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                     <option value="Asia/Dubai">Asia/Dubai (GST)</option>
                     <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
                   </select>
+                </div>
+              </div>
+
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 pt-2 text-xs">
+                <div className="py-3 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="font-semibold text-slate-900 dark:text-white">
+                      Auto-Suggest Currency by Visitor Country
+                    </p>
+                    <p className="text-slate-500 dark:text-slate-400">
+                      Automatically display local currency estimates on first visit without overriding manual selections.
+                    </p>
+                  </div>
+                  <ToggleSwitch
+                    checked={currencySettings.autoDetectCurrency !== false}
+                    onChange={() =>
+                      updateCurrencySettings({
+                        autoDetectCurrency: !(currencySettings.autoDetectCurrency !== false),
+                      })
+                    }
+                    label="Auto-Suggest Currency by Visitor Country"
+                  />
+                </div>
+                <div className="py-3 last:pb-0 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="font-semibold text-slate-900 dark:text-white">
+                      Show Browser Language Suggestion Banner
+                    </p>
+                    <p className="text-slate-500 dark:text-slate-400">
+                      Offer a non-intrusive banner when a visitor&apos;s browser language differs from the active storefront language.
+                    </p>
+                  </div>
+                  <ToggleSwitch
+                    checked={currencySettings.showLanguageBanner !== false}
+                    onChange={() =>
+                      updateCurrencySettings({
+                        showLanguageBanner: !(currencySettings.showLanguageBanner !== false),
+                      })
+                    }
+                    label="Show Browser Language Suggestion Banner"
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* Supported Currencies & Live Exchange Rate Settings */}
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-2">
+                  <Coins className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Supported Currencies &amp; Live Exchange Rates
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Base payment settlement currency is EUR (€). Enable display currencies and configure live FX sync.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleRefreshFxNow()}
+                  disabled={fxRefreshing}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 self-start sm:self-auto"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${fxRefreshing ? 'animate-spin' : ''}`} />
+                  {fxRefreshing ? 'Refreshing...' : 'Refresh Rates Now'}
+                </button>
+              </div>
+
+              {/* Live FX Feed Status & Cache Interval */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-600 dark:text-slate-300">Live FX Feed Status</span>
+                    {fxSnapshot?.rates && !fxSnapshot.stale ? (
+                      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Active
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        {fxSnapshot?.rates ? 'Cached' : 'Pending Sync'}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-slate-600 dark:text-slate-400">
+                    Source: <span className="font-medium text-slate-900 dark:text-white">{fxSnapshot?.source || 'Open ExchangeRate API + ECB'}</span>
+                  </p>
+                  <p className="text-slate-500 dark:text-slate-400 font-mono tabular-nums text-[11px]">
+                    {fxSnapshot?.timestamp
+                      ? `Updated ${new Date(fxSnapshot.timestamp).toLocaleString()} · ${fxSnapshot.currencyCount || Object.keys(fxSnapshot.rates || {}).length} rates`
+                      : 'Click Refresh Rates Now to fetch latest live rates'}
+                  </p>
+                  <Link
+                    to="/integrations"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-sky-400 hover:underline pt-1"
+                  >
+                    Configure optional paid FX API key in Integrations
+                    <ArrowUpRight className="w-3 h-3" />
+                  </Link>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 space-y-2">
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300">
+                    Exchange Rate Cache Interval
+                  </label>
+                  <select
+                    value={currencySettings.refreshIntervalMinutes || 30}
+                    onChange={(e) =>
+                      updateCurrencySettings({ refreshIntervalMinutes: Number(e.target.value) })
+                    }
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono tabular-nums"
+                  >
+                    <option value={15}>Every 15 minutes</option>
+                    <option value={30}>Every 30 minutes (Recommended)</option>
+                    <option value={60}>Every 1 hour</option>
+                    <option value={180}>Every 3 hours</option>
+                    <option value={360}>Every 6 hours</option>
+                    <option value={1440}>Every 24 hours</option>
+                  </select>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Rates are cached server-side in SQLite and synced to storefronts with zero API secrets exposed.
+                  </p>
+                </div>
+              </div>
+
+              {/* Search & Quick Presets for Enabled Currencies */}
+              <div className="space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                  <div className="relative flex-1 max-w-xs">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={currencySearch}
+                      onChange={(e) => setCurrencySearch(e.target.value)}
+                      placeholder="Filter 65 currencies..."
+                      className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white placeholder:text-slate-400"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      {enabledCurrencySet.size}/{CURRENCIES.length} enabled
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateCurrencySettings({ enabledCurrencies: null })}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold cursor-pointer"
+                    >
+                      Enable All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateCurrencySettings({ enabledCurrencies: [...POPULAR_CURRENCY_CODES] })
+                      }
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold cursor-pointer"
+                    >
+                      Popular 10 Only
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-64 overflow-y-auto pr-1">
+                  {filteredAdminCurrencies.map((c) => {
+                    const isEnabled = enabledCurrencySet.has(c.code);
+                    const isBase = c.code === 'EUR';
+                    const liveRate = fxSnapshot?.rates?.[c.code];
+                    return (
+                      <button
+                        key={c.code}
+                        type="button"
+                        disabled={isBase}
+                        onClick={() => toggleSupportedCurrency(c.code)}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-left transition-colors ${
+                          isBase
+                            ? 'border-blue-300 dark:border-sky-700 bg-blue-50/70 dark:bg-sky-500/10 cursor-default'
+                            : isEnabled
+                            ? 'border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/50 dark:bg-emerald-500/10 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 cursor-pointer'
+                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 opacity-60 hover:opacity-90 cursor-pointer'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-sm leading-none">{getCurrencyFlag(c.code)}</span>
+                            <span className="font-mono font-bold text-xs text-slate-900 dark:text-white">
+                              {c.code}
+                            </span>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {c.symbol}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5 font-mono tabular-nums">
+                            {isBase
+                              ? 'Base (1.00)'
+                              : liveRate
+                              ? `1€ = ${liveRate >= 100 ? liveRate.toFixed(0) : liveRate.toFixed(2)}`
+                              : c.name}
+                          </p>
+                        </div>
+                        <span
+                          className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                            isEnabled
+                              ? 'bg-emerald-600 text-white'
+                              : 'border border-slate-300 dark:border-slate-600'
+                          }`}
+                        >
+                          {isEnabled && <Check className="w-2.5 h-2.5" />}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </section>

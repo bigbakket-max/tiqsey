@@ -23,7 +23,7 @@ import {
   Coins,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { useSettings, CURRENCIES } from "../contexts/SettingsContext";
+import { useSettings } from "../contexts/SettingsContext";
 import { useAuth } from "../contexts/AuthContext";
 import { useWishlist } from "../contexts/WishlistContext";
 import { Currency, Language } from "../types";
@@ -194,6 +194,8 @@ export default function Header({
   const [settingsDefaultTab, setSettingsDefaultTab] = useState<'language' | 'currency'>('language');
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
   const [currDropdownOpen, setCurrDropdownOpen] = useState(false);
+  const [langQuickQuery, setLangQuickQuery] = useState("");
+  const [currQuickQuery, setCurrQuickQuery] = useState("");
   const langDropdownRef = useRef<HTMLDivElement>(null);
   const currDropdownRef = useRef<HTMLDivElement>(null);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
@@ -215,7 +217,58 @@ export default function Header({
     animate: false,
   });
 
-  const { currency, t, language, setCurrency, setLanguage, languages } = useSettings();
+  const {
+    currency,
+    currencies,
+    detectedLocalCurrency,
+    t,
+    language,
+    setCurrency,
+    setLanguage,
+    languages,
+  } = useSettings();
+  const isRtl = language.dir === "rtl";
+
+  const quickFilteredLanguages = React.useMemo(() => {
+    const q = langQuickQuery.trim().toLowerCase();
+    if (!q) return languages;
+    return languages.filter(
+      (l) =>
+        l.name.toLowerCase().includes(q) ||
+        l.nativeName.toLowerCase().includes(q) ||
+        l.code.toLowerCase().includes(q)
+    );
+  }, [languages, langQuickQuery]);
+
+  const quickFilteredCurrencies = React.useMemo(() => {
+    const q = currQuickQuery.trim().toLowerCase();
+    if (q) {
+      return currencies.filter(
+        (c) =>
+          c.code.toLowerCase().includes(q) ||
+          c.name.toLowerCase().includes(q) ||
+          c.symbol.toLowerCase().includes(q)
+      );
+    }
+    const popularOrder = Array.from(
+      new Set([
+        detectedLocalCurrency.code,
+        currency.code,
+        "EUR",
+        "USD",
+        "GBP",
+        "INR",
+        "AED",
+        "SGD",
+        "JPY",
+        "AUD",
+      ])
+    );
+    const ordered = popularOrder
+      .map((code) => currencies.find((c) => c.code === code))
+      .filter((c): c is Currency => !!c);
+    return ordered.length > 0 ? ordered : currencies.slice(0, 10);
+  }, [currencies, currQuickQuery, detectedLocalCurrency.code, currency.code]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -226,8 +279,19 @@ export default function Header({
         setCurrDropdownOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setLangDropdownOpen(false);
+        setCurrDropdownOpen(false);
+        setUserDropdownOpen(false);
+      }
+    };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   const [scrolled, setScrolled] = useState(false);
@@ -485,9 +549,9 @@ export default function Header({
                                   referrerPolicy="no-referrer"
                                 />
                               </div>
-                              <div className="flex flex-col text-left">
+                              <div className="flex flex-col text-start">
                                 <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 tracking-wider uppercase">
-                                  Things to do in
+                                  {t("thingsToDoIn", "Things to do in")}
                                 </span>
                                 <span className="text-[15px] font-bold text-slate-800 dark:text-slate-100 tracking-tight transition-colors group-hover/subitem:text-brand leading-normal">
                                   {region.name}
@@ -520,9 +584,9 @@ export default function Header({
                                   referrerPolicy="no-referrer"
                                 />
                               </div>
-                              <div className="flex flex-col text-left">
+                              <div className="flex flex-col text-start">
                                 <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 tracking-wider uppercase">
-                                  Things to do in
+                                  {t("thingsToDoIn", "Things to do in")}
                                 </span>
                                 <span className="text-[15px] font-bold text-slate-800 dark:text-slate-100 tracking-tight transition-colors group-hover/subitem:text-brand leading-normal">
                                   {dest.name}
@@ -548,7 +612,7 @@ export default function Header({
                     if (onSearch) onSearch(query);
                   }}
                   onSelectAttraction={onViewAttraction}
-                  placeholder="Search attractions, cities or activities."
+                  placeholder={t("searchHeaderPlaceholder", "Search attractions, cities or activities...")}
                   className="w-full"
                 />
               </div>
@@ -559,8 +623,8 @@ export default function Header({
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.95 }}
                 className="relative flex items-center gap-1.5 px-2.5 xl:px-3 py-2 rounded-full bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200/80 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 text-xs font-semibold border border-slate-200/60 dark:border-slate-800 transition-all select-none cursor-pointer shrink-0"
-                title="My Favourite"
-                aria-label="My Favourite"
+                title={t("navFavorites", "My Favourite")}
+                aria-label={t("navFavorites", "My Favourite")}
               >
                 <div className="relative flex items-center justify-center">
                   <Heart
@@ -574,21 +638,26 @@ export default function Header({
                         animate={{ scale: 1, opacity: 1 }}
                         exit={{ scale: 0, opacity: 0 }}
                         key="wishlist-badge"
-                        className="absolute -top-1.5 -right-2 bg-brand text-white text-[9px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center border border-white dark:border-slate-900 select-none shadow-xs"
+                        className="absolute -top-1.5 -end-2 bg-brand text-white text-[9px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center border border-white dark:border-slate-900 select-none shadow-xs"
                       >
                         {wishlist.length}
                       </motion.span>
                     )}
                   </AnimatePresence>
                 </div>
-                <span className="hidden xl:inline font-semibold text-slate-700 dark:text-slate-200 text-xs whitespace-nowrap">My Favourite</span>
+                <span className="hidden xl:inline font-semibold text-slate-700 dark:text-slate-200 text-xs whitespace-nowrap">
+                  {t("navFavorites", "My Favourite")}
+                </span>
               </motion.button>
 
-              {/* Language Trigger & Quick Dropdown */}
+              {/* Language Trigger & Searchable Quick Dropdown */}
               <div className="relative" ref={langDropdownRef}>
                 <button
+                  type="button"
                   onClick={() => {
-                    setLangDropdownOpen(!langDropdownOpen);
+                    const next = !langDropdownOpen;
+                    setLangDropdownOpen(next);
+                    if (next) setLangQuickQuery("");
                     setCurrDropdownOpen(false);
                   }}
                   className={`flex items-center gap-1.5 xl:gap-2 px-2.5 xl:px-3 py-2 rounded-full bg-white dark:bg-slate-900 border transition-all active:scale-95 select-none cursor-pointer shrink-0 font-sans ${
@@ -629,52 +698,70 @@ export default function Header({
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: 8, scale: 0.96 }}
                       transition={{ duration: 0.15 }}
-                      className="absolute right-0 mt-2 w-64 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200/90 dark:border-slate-800 p-2 z-50 font-sans"
+                      className="absolute end-0 mt-2 w-72 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200/90 dark:border-slate-800 p-2 z-50 font-sans"
                     >
-                      <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800/80 mb-1 flex items-center justify-between">
+                      <div className="px-2.5 py-1.5 border-b border-slate-100 dark:border-slate-800/80 mb-1.5 flex items-center justify-between">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                           {t("language", "Language")}
                         </span>
-                        <span className="text-[10px] text-slate-400">Quick switch</span>
+                        <span className="text-[10px] text-slate-400">{t("quickSwitch", "Quick switch")}</span>
+                      </div>
+                      <div className="relative mb-1.5 px-0.5">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={langQuickQuery}
+                          onChange={(e) => setLangQuickQuery(e.target.value)}
+                          placeholder={t("searchLanguagesPlaceholder", "Search languages...")}
+                          className="w-full ps-8 pe-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:border-[#e3000f]"
+                        />
                       </div>
                       <div className="max-h-60 overflow-y-auto space-y-0.5">
-                        {languages.slice(0, 8).map((l) => {
-                          const isSelected = l.code === language.code;
-                          return (
-                            <button
-                              key={`quick-lang-${l.code}`}
-                              onClick={() => {
-                                setLanguage(l);
-                                setLangDropdownOpen(false);
-                              }}
-                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer text-left ${
-                                isSelected
-                                  ? "bg-red-50 dark:bg-red-950/40 text-[#e3000f] font-bold"
-                                  : "text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                              }`}
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <span className="text-base select-none shrink-0" role="img" aria-label={l.name}>
-                                  {l.flag}
-                                </span>
-                                <div className="truncate">
-                                  <span className="block truncate">{l.nativeName}</span>
-                                  {l.nativeName !== l.name && (
-                                    <span className="text-[10px] text-slate-400 font-normal block truncate">
-                                      {l.name}
-                                    </span>
-                                  )}
+                        {quickFilteredLanguages.length > 0 ? (
+                          quickFilteredLanguages.map((l) => {
+                            const isSelected = l.code === language.code;
+                            return (
+                              <button
+                                type="button"
+                                key={`quick-lang-${l.code}`}
+                                onClick={() => {
+                                  setLanguage(l);
+                                  setLangDropdownOpen(false);
+                                }}
+                                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer text-start ${
+                                  isSelected
+                                    ? "bg-red-50 dark:bg-red-950/40 text-[#e3000f] font-bold"
+                                    : "text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className="text-base select-none shrink-0" role="img" aria-label={l.name}>
+                                    {l.flag}
+                                  </span>
+                                  <div className="truncate">
+                                    <span className="block truncate">{l.nativeName}</span>
+                                    {l.nativeName !== l.name && (
+                                      <span className="text-[10px] text-slate-400 font-normal block truncate">
+                                        {l.name}
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
-                              </div>
-                              {isSelected && (
-                                <Check className="w-4 h-4 text-[#e3000f] shrink-0 ml-1.5" strokeWidth={2.5} />
-                              )}
-                            </button>
-                          );
-                        })}
+                                {isSelected && (
+                                  <Check className="w-4 h-4 text-[#e3000f] shrink-0 ms-1.5" strokeWidth={2.5} />
+                                )}
+                              </button>
+                            );
+                          })
+                        ) : (
+                          <div className="py-6 text-center text-xs text-slate-400">
+                            {t("noLanguagesFound", "No languages found")}
+                          </div>
+                        )}
                       </div>
                       <div className="pt-1.5 mt-1 border-t border-slate-100 dark:border-slate-800/80">
                         <button
+                          type="button"
                           onClick={() => {
                             setSettingsDefaultTab("language");
                             setSettingsModalOpen(true);
@@ -683,7 +770,12 @@ export default function Header({
                           className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-center transition-colors cursor-pointer"
                         >
                           <Globe className="w-3.5 h-3.5 text-[#e3000f]" />
-                          <span>All {languages.length} Languages...</span>
+                          <span>
+                            {t("allLanguagesCount", "All {count} Languages...").replace(
+                              "{count}",
+                              String(languages.length)
+                            )}
+                          </span>
                         </button>
                       </div>
                     </motion.div>
@@ -691,11 +783,14 @@ export default function Header({
                 </AnimatePresence>
               </div>
 
-              {/* Currency Trigger & Quick Dropdown */}
+              {/* Currency Trigger & Searchable Quick Dropdown */}
               <div className="relative" ref={currDropdownRef}>
                 <button
+                  type="button"
                   onClick={() => {
-                    setCurrDropdownOpen(!currDropdownOpen);
+                    const next = !currDropdownOpen;
+                    setCurrDropdownOpen(next);
+                    if (next) setCurrQuickQuery("");
                     setLangDropdownOpen(false);
                   }}
                   className={`flex items-center gap-1.5 xl:gap-2 px-2.5 xl:px-3 py-2 rounded-full bg-white dark:bg-slate-900 border transition-all active:scale-95 select-none cursor-pointer shrink-0 font-sans ${
@@ -716,7 +811,7 @@ export default function Header({
                         className="w-full h-full object-cover"
                       />
                     </div>
-                    <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-200 tracking-tight pr-0.5">
+                    <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-200 tracking-tight pe-0.5">
                       {currency.code}
                     </span>
                   </div>
@@ -736,43 +831,57 @@ export default function Header({
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: 8, scale: 0.96 }}
                       transition={{ duration: 0.15 }}
-                      className="absolute right-0 mt-2 w-68 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200/90 dark:border-slate-800 p-2 z-50 font-sans"
+                      className="absolute end-0 mt-2 w-72 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200/90 dark:border-slate-800 p-2 z-50 font-sans"
                     >
-                      <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800/80 mb-1 flex items-center justify-between">
+                      <div className="px-2.5 py-1.5 border-b border-slate-100 dark:border-slate-800/80 mb-1.5 flex items-center justify-between">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                           {t("currency", "Currency")}
                         </span>
-                        <span className="text-[10px] text-slate-400">Popular</span>
+                        <span className="text-[10px] text-slate-400">
+                          {currQuickQuery.trim()
+                            ? `${quickFilteredCurrencies.length}`
+                            : t("popularLabel", "Popular")}
+                        </span>
+                      </div>
+                      <div className="relative mb-1.5 px-0.5">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={currQuickQuery}
+                          onChange={(e) => setCurrQuickQuery(e.target.value)}
+                          placeholder={t("searchCurrenciesPlaceholder", "Search currencies...")}
+                          className="w-full ps-8 pe-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:border-[#e3000f]"
+                        />
                       </div>
                       <div className="max-h-60 overflow-y-auto space-y-0.5">
-                        {["EUR", "USD", "GBP", "INR", "AED", "SGD", "JPY", "AUD"]
-                          .map((code) => CURRENCIES.find((c) => c.code === code))
-                          .filter((c): c is Currency => !!c)
-                          .map((c) => {
+                        {quickFilteredCurrencies.length > 0 ? (
+                          quickFilteredCurrencies.map((c) => {
                             const isSelected = c.code === currency.code;
                             const flag = getCurrencyFlag(c.code);
+                            const hasRate = c.code === "EUR" || (c.hasLiveRate && c.rate > 0);
                             return (
                               <button
+                                type="button"
                                 key={`quick-curr-${c.code}`}
                                 onClick={() => {
                                   setCurrency(c);
                                   setCurrDropdownOpen(false);
                                 }}
-                                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer text-left ${
+                                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer text-start ${
                                   isSelected
                                     ? "bg-red-50 dark:bg-red-950/40 text-[#e3000f] font-bold"
                                     : "text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                                 }`}
                               >
-                                <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                   <span className="text-base select-none shrink-0" role="img" aria-label={c.code}>
                                     {flag}
                                   </span>
                                   <div className="truncate">
-                                    <span className="font-bold text-slate-900 dark:text-white mr-1.5">
+                                    <span className="font-bold text-slate-900 dark:text-white me-1.5">
                                       {c.code}
                                     </span>
-                                    <span className="text-slate-500 dark:text-slate-400">
+                                    <span className="text-slate-500 dark:text-slate-400" dir="ltr">
                                       ({c.symbol})
                                     </span>
                                     <span className="text-[10px] text-slate-400 font-normal block truncate">
@@ -780,15 +889,27 @@ export default function Header({
                                     </span>
                                   </div>
                                 </div>
-                                {isSelected && (
-                                  <Check className="w-4 h-4 text-[#e3000f] shrink-0 ml-1.5" strokeWidth={2.5} />
+                                {isSelected ? (
+                                  <Check className="w-4 h-4 text-[#e3000f] shrink-0 ms-1.5" strokeWidth={2.5} />
+                                ) : (
+                                  <span className="text-[10px] text-slate-400 font-mono tabular-nums shrink-0 ms-1.5" dir="ltr">
+                                    {hasRate
+                                      ? `1€=${c.rate >= 100 ? c.rate.toFixed(0) : c.rate.toFixed(2)}`
+                                      : "—"}
+                                  </span>
                                 )}
                               </button>
                             );
-                          })}
+                          })
+                        ) : (
+                          <div className="py-6 text-center text-xs text-slate-400">
+                            {t("noCurrenciesFound", "No currencies found")}
+                          </div>
+                        )}
                       </div>
                       <div className="pt-1.5 mt-1 border-t border-slate-100 dark:border-slate-800/80">
                         <button
+                          type="button"
                           onClick={() => {
                             setSettingsDefaultTab("currency");
                             setSettingsModalOpen(true);
@@ -797,7 +918,12 @@ export default function Header({
                           className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-center transition-colors cursor-pointer"
                         >
                           <Coins className="w-3.5 h-3.5 text-[#e3000f]" />
-                          <span>All {CURRENCIES.length} Currencies & Regions...</span>
+                          <span>
+                            {t("allCurrenciesCount", "All {count} Currencies...").replace(
+                              "{count}",
+                              String(currencies.length)
+                            )}
+                          </span>
                         </button>
                       </div>
                     </motion.div>
@@ -808,6 +934,7 @@ export default function Header({
               {user ? (
                 <div className="relative">
                   <button
+                    type="button"
                     onClick={() => setUserDropdownOpen(!userDropdownOpen)}
                     className="flex items-center gap-2 px-2 py-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                   >
@@ -829,41 +956,44 @@ export default function Header({
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           exit={{ opacity: 0, y: 10, scale: 0.95 }}
                           transition={{ duration: 0.15 }}
-                          className="absolute top-full mt-3 right-0 w-64 bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl shadow-xl p-3 z-[60]"
+                          className="absolute top-full mt-3 end-0 w-64 bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl shadow-xl p-3 z-[60]"
                         >
-                          <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 mb-2">
+                          <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 mb-2 text-start">
                             <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{user.name}</p>
                             <p className="text-xs text-slate-500 truncate">{user.email}</p>
                           </div>
                           <button
+                            type="button"
                             onClick={() => {
                               setUserDropdownOpen(false);
                               if (onNavigate) onNavigate("profile");
                             }}
-                            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm transition-colors text-left mb-1"
+                            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm transition-colors text-start mb-1 cursor-pointer"
                           >
                             <User className="w-4 h-4 text-brand" />
-                            My Profile
+                            {t("navProfile", "My Profile")}
                           </button>
                           <button
+                            type="button"
                             onClick={() => {
                               setUserDropdownOpen(false);
                               if (onNavigate) onNavigate("my-bookings");
                             }}
-                            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm transition-colors text-left mb-1"
+                            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm transition-colors text-start mb-1 cursor-pointer"
                           >
                             <Ticket className="w-4 h-4 text-brand" />
-                            My Bookings
+                            {t("navMyBookings", "My Bookings")}
                           </button>
                           <button
+                            type="button"
                             onClick={() => {
                               logout();
                               setUserDropdownOpen(false);
                             }}
-                            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 font-bold text-sm transition-colors text-left"
+                            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 font-bold text-sm transition-colors text-start cursor-pointer"
                           >
                             <LogOut className="w-4 h-4" />
-                            Sign Out
+                            {t("navLogout", "Sign out")}
                           </button>
                         </motion.div>
                       </>
@@ -872,12 +1002,13 @@ export default function Header({
                 </div>
               ) : (
                 <button
+                  type="button"
                   onClick={() => {
                     if (onNavigate) onNavigate("sign-in");
                   }}
                   className="px-3.5 xl:px-5 py-2 text-[13px] xl:text-[14px] font-bold text-white bg-brand hover:bg-brand-dark rounded-full transition-all duration-200 shadow-xs active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
                 >
-                  Sign In
+                  {t("navSignIn", "Sign in")}
                 </button>
               )}
             </div>
@@ -1005,7 +1136,7 @@ export default function Header({
                 setMobileSearchExpanded(false);
                 if (onViewAttraction) onViewAttraction(id);
               }}
-              placeholder="Find places, tours, things to do..."
+              placeholder={t("searchHeaderPlaceholder", "Search attractions, cities or activities...")}
             />
           </div>
         )}
@@ -1022,11 +1153,11 @@ export default function Header({
                 onClick={() => setMobileMenuOpen(false)}
               />
               <motion.div
-                initial={{ x: "-100%" }}
+                initial={{ x: isRtl ? "100%" : "-100%" }}
                 animate={{ x: 0 }}
-                exit={{ x: "-100%" }}
+                exit={{ x: isRtl ? "100%" : "-100%" }}
                 transition={{ type: "spring", bounce: 0, duration: 0.4 }}
-                className="fixed top-0 left-0 bottom-0 w-[85vw] max-w-[360px] bg-white dark:bg-slate-950 z-[70] shadow-2xl flex flex-col overflow-y-auto pb-safe"
+                className={`fixed top-0 bottom-0 ${isRtl ? "right-0" : "left-0"} w-[85vw] max-w-[360px] bg-white dark:bg-slate-950 z-[70] shadow-2xl flex flex-col overflow-y-auto pb-safe`}
               >
                 <div className="flex items-center justify-between p-5 sm:p-6 border-b border-gray-100 dark:border-slate-800">
                   <div className="flex items-center gap-2">
@@ -1037,7 +1168,7 @@ export default function Header({
                   <button
                     type="button"
                     onClick={() => setMobileMenuOpen(false)}
-                    aria-label="Close navigation menu"
+                    aria-label={t("close", "Close")}
                     className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-gray-50 dark:bg-slate-900 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer"
                   >
                     <X className="w-5 h-5" />
@@ -1055,52 +1186,56 @@ export default function Header({
                               className="w-full h-full rounded-full object-cover" 
                             />
                           </div>
-                          <div className="flex flex-col flex-1 overflow-hidden">
+                          <div className="flex flex-col flex-1 overflow-hidden text-start">
                             <span className="text-sm font-bold text-slate-900 dark:text-white truncate">{user.name}</span>
                             <span className="text-xs text-slate-500 truncate">{user.email}</span>
                           </div>
                         </div>
                         <button
+                          type="button"
                           onClick={() => {
                             setMobileMenuOpen(false);
                             if (onNavigate) onNavigate("profile");
                           }}
-                          className="flex items-center gap-3 text-lg font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 py-3 px-4 rounded-xl transition-colors text-left"
+                          className="flex items-center gap-3 text-lg font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 py-3 px-4 rounded-xl transition-colors text-start"
                         >
                           <User className="w-5 h-5 text-brand" />
-                          <span>My Profile</span>
+                          <span>{t("navProfile", "My Profile")}</span>
                         </button>
                         <button
+                          type="button"
                           onClick={() => {
                             setMobileMenuOpen(false);
                             if (onNavigate) onNavigate("my-bookings");
                           }}
-                          className="flex items-center gap-3 text-base font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 py-3 px-4 rounded-xl transition-colors text-left min-h-[44px]"
+                          className="flex items-center gap-3 text-base font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 py-3 px-4 rounded-xl transition-colors text-start min-h-[44px]"
                         >
                           <Ticket className="w-5 h-5 text-brand" />
-                          <span>My Bookings</span>
+                          <span>{t("navMyBookings", "My Bookings")}</span>
                         </button>
                         <button
+                          type="button"
                           onClick={() => {
                             logout();
                             setMobileMenuOpen(false);
                           }}
-                          className="flex items-center gap-3 text-base font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 py-3 px-4 rounded-xl transition-colors text-left min-h-[44px]"
+                          className="flex items-center gap-3 text-base font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 py-3 px-4 rounded-xl transition-colors text-start min-h-[44px]"
                         >
                           <LogOut className="w-5 h-5" />
-                          <span>Sign Out</span>
+                          <span>{t("navLogout", "Sign out")}</span>
                         </button>
                       </div>
                     ) : (
                       <div className="flex flex-col gap-3 mb-2">
                         <button
+                          type="button"
                           onClick={() => {
                             setMobileMenuOpen(false);
                             if (onNavigate) onNavigate("sign-in");
                           }}
                           className="w-full min-h-[46px] flex items-center justify-center gap-3 text-base font-bold text-white bg-brand hover:bg-brand-dark py-3 px-4 rounded-xl transition-colors shadow-sm"
                         >
-                          Sign in
+                          {t("navSignIn", "Sign in")}
                         </button>
                       </div>
                     )}
@@ -1131,7 +1266,7 @@ export default function Header({
                       },
                       {
                         name: "Blog",
-                        label: "Travel Blog",
+                        label: t("navTravelBlog", "Travel Blog"),
                         active: (pageName as string) === "blog",
                         icon: BookOpen,
                       },
@@ -1143,6 +1278,7 @@ export default function Header({
                       },
                     ].map((item) => (
                       <button
+                        type="button"
                         key={item.name}
                         onClick={() => {
                           setMobileMenuOpen(false);
@@ -1160,7 +1296,7 @@ export default function Header({
                             if (onNavigate) onNavigate("about");
                           }
                         }}
-                        className={`flex items-center justify-between text-left gap-3 text-base font-bold py-3 px-4 rounded-xl transition-colors min-h-[44px] ${
+                        className={`flex items-center justify-between text-start gap-3 text-base font-bold py-3 px-4 rounded-xl transition-colors min-h-[44px] ${
                           item.active
                             ? "bg-brand/5 text-brand dark:bg-brand/10"
                             : "text-gray-900 hover:bg-gray-50 dark:text-slate-100 dark:hover:bg-slate-900"
@@ -1177,12 +1313,13 @@ export default function Header({
                     {/* Browse Destinations Collapsible */}
                     <div className="flex flex-col">
                       <button
+                        type="button"
                         onClick={() => setMobileDestinationsOpen(!mobileDestinationsOpen)}
-                        className={`flex items-center justify-between text-left gap-3 text-lg font-bold py-3 px-4 rounded-xl transition-colors text-gray-900 hover:bg-gray-50 dark:text-slate-100 dark:hover:bg-slate-900`}
+                        className={`flex items-center justify-between text-start gap-3 text-lg font-bold py-3 px-4 rounded-xl transition-colors text-gray-900 hover:bg-gray-50 dark:text-slate-100 dark:hover:bg-slate-900`}
                       >
                         <div className="flex items-center gap-3">
                           <Compass className="w-5 h-5 text-current" />
-                          <span>Browse Destinations</span>
+                          <span>{t("allDestinations", "All Destinations")}</span>
                         </div>
                         <ChevronDown
                           className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${mobileDestinationsOpen ? "rotate-180" : ""}`}
@@ -1194,7 +1331,7 @@ export default function Header({
                             initial={{ height: 0, opacity: 0 }}
                             animate={{ height: "auto", opacity: 1 }}
                             exit={{ height: 0, opacity: 0 }}
-                            className="overflow-hidden pl-4 pr-2 flex flex-col gap-4 mt-1.5"
+                            className="overflow-hidden ps-4 pe-2 flex flex-col gap-4 mt-1.5"
                           >
                             {/* Regions Section */}
                             <div className="flex flex-col">
@@ -1204,12 +1341,13 @@ export default function Header({
                               <div className="flex flex-col gap-1">
                                 {POPULAR_REGIONS.map((region, idx) => (
                                   <button
+                                    type="button"
                                     key={idx}
                                     onClick={() => {
                                       setMobileMenuOpen(false);
                                       if (onSearch) onSearch(region.query);
                                     }}
-                                    className="flex items-center gap-3 p-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-900/50 text-left w-full transition-all cursor-pointer"
+                                    className="flex items-center gap-3 p-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-900/50 text-start w-full transition-all cursor-pointer"
                                   >
                                     <img
                                       src={region.image}
@@ -1335,9 +1473,9 @@ export default function Header({
                           window.scrollTo({ top: 0, behavior: "smooth" });
                         }
                       }}
-                      className="flex items-center gap-3 text-lg font-bold text-[#1A2B48] hover:bg-gray-50 dark:hover:bg-slate-900 dark:text-slate-100 py-3 px-4 rounded-xl transition-colors text-left cursor-pointer"
+                      className="flex items-center gap-3 text-lg font-bold text-[#1A2B48] hover:bg-gray-50 dark:hover:bg-slate-900 dark:text-slate-100 py-3 px-4 rounded-xl transition-colors text-start cursor-pointer"
                     >
-                      Support &amp; About Tiqsey
+                      {t("support", "Support")} &amp; {t("aboutTiqsey", "About Tiqsey")}
                     </button>
                   </div>
                 </div>

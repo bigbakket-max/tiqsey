@@ -276,43 +276,44 @@ export default function AttractionDetailModal({
   onNavigateToDestination,
   onNavigateToHome
 }: Props) {
-  const { formatPrice, t, currency } = useSettings();
+  const {
+    formatPrice,
+    formatBaseEur,
+    getDualPrice,
+    allCurrencies,
+    exchangeRatesTimestamp,
+    language,
+    t,
+    currency,
+  } = useSettings();
   const { user, addBooking } = useAuth();
   const { toggleWishlist, isWishlisted } = useWishlist();
 
-  const currencySymbol = useMemo(() => {
-    switch (currency.code) {
-      case 'INR': return '₹';
-      case 'USD': return '$';
-      case 'EUR': return '€';
-      case 'GBP': return '£';
-      case 'JPY': return '¥';
-      case 'AUD': return 'A$';
-      case 'CAD': return 'C$';
-      case 'SGD': return 'S$';
-      default: return currency.code;
-    }
-  }, [currency.code]);
-
   const formatPriceScreenshotWay = (val: number) => {
-    const converted = val * currency.rate;
-    const formattedVal = converted % 1 === 0 ? converted.toFixed(0) : converted.toFixed(2);
-    // Standardize to uppercase currency code space value, like EUR 55
-    return `${currency.code} ${formattedVal}`;
+    return formatPrice(val, 'EUR');
   };
 
   const formatLocalPrice = (priceInEur: number) => {
     if (!attraction || !attraction.currency) return null;
-    if (attraction.currency.toUpperCase() === currency.code.toUpperCase()) return null;
-    
-    // Look up timezone-defined local currency
-    const localCurrObj = CURRENCIES.find(c => c.code === attraction.currency?.toUpperCase());
-    if (!localCurrObj) return null;
+    const targetCode = attraction.currency.toUpperCase();
+    if (targetCode === currency.code.toUpperCase()) return null;
+
+    const localCurrObj = allCurrencies.find((c) => c.code === targetCode);
+    if (!localCurrObj || localCurrObj.rate <= 0) return null;
 
     const converted = priceInEur * localCurrObj.rate;
-    const formattedVal = converted % 1 === 0 ? converted.toFixed(0) : converted.toFixed(2);
-    // Format nicely e.g., "approx. USD 120.00"
-    return `(approx. ${localCurrObj.code} ${formattedVal})`;
+    const locale = language.locale || language.code || 'en-US';
+    try {
+      const formatted = new Intl.NumberFormat(locale, {
+        style: 'currency',
+        currency: localCurrObj.code,
+        minimumFractionDigits: localCurrObj.decimals ?? 2,
+        maximumFractionDigits: localCurrObj.decimals ?? 2,
+      }).format(converted);
+      return `(${t('approxLabel', 'approx.')} ${formatted})`;
+    } catch {
+      return `(${t('approxLabel', 'approx.')} ${localCurrObj.code} ${converted.toFixed(2)})`;
+    }
   };
 
   const TIMEZONE_TO_IANA: Record<string, string> = {
@@ -1284,7 +1285,7 @@ export default function AttractionDetailModal({
     setCheckoutError(null);
     
     if (!bookingDate) {
-      setCheckoutError('Please select a preferred travel date from the calendar (Mandatory).');
+      setCheckoutError(t('valSelectDate', 'Please select a preferred travel date from the calendar (Mandatory).'));
       const target = document.getElementById('visit-date-section');
       if (target) {
         target.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1293,32 +1294,32 @@ export default function AttractionDetailModal({
     }
 
     if (!travelerFirstName.trim()) {
-      setCheckoutError("First Name* is required.");
+      setCheckoutError(t('valFirstNameRequired', 'First Name is required.'));
       return;
     }
 
     if (!travelerLastName.trim()) {
-      setCheckoutError("Last Name* is required.");
+      setCheckoutError(t('valLastNameRequired', 'Last Name is required.'));
       return;
     }
 
     if (!guestEmail.trim() || !guestEmail.includes('@')) {
-      setCheckoutError("A valid email address* is required.");
+      setCheckoutError(t('valEmailRequired', 'A valid email address is required.'));
       return;
     }
 
     if (!travelerCountry) {
-      setCheckoutError("Please select your country*.");
+      setCheckoutError(t('valCountryRequired', 'Please select your country.'));
       return;
     }
 
     if (!travelerCountryCode) {
-      setCheckoutError("Please select your country code*.");
+      setCheckoutError(t('valCountryCodeRequired', 'Please select your country code.'));
       return;
     }
 
     if (!travelerPhoneNumber.trim()) {
-      setCheckoutError("Please enter your phone number*.");
+      setCheckoutError(t('valPhoneRequired', 'Please enter your phone number.'));
       return;
     }
 
@@ -1326,15 +1327,15 @@ export default function AttractionDetailModal({
     for (let i = 0; i < additionalPassengers.length; i++) {
       const p = additionalPassengers[i];
       if (!p.firstName.trim()) {
-        setCheckoutError(`First Name* is required for Traveler #${i + 2} (${p.type}).`);
+        setCheckoutError(t('valTravelerFirstNameRequired', 'First Name is required for Traveler #{num}.', { num: i + 2 }));
         return;
       }
       if (!p.lastName.trim()) {
-        setCheckoutError(`Last Name* is required for Traveler #${i + 2} (${p.type}).`);
+        setCheckoutError(t('valTravelerLastNameRequired', 'Last Name is required for Traveler #{num}.', { num: i + 2 }));
         return;
       }
       if (p.type === 'Child' && !p.dateOfBirth?.trim()) {
-        setCheckoutError(`Date of Birth* is required for Child Traveler #${i + 2}.`);
+        setCheckoutError(t('valChildDobRequired', 'Date of Birth is required for Child Traveler #{num}.', { num: i + 2 }));
         return;
       }
     }
@@ -1349,9 +1350,9 @@ export default function AttractionDetailModal({
         if (booked + totalRequested > capacity) {
           const remaining = Math.max(0, capacity - booked);
           if (remaining === 0) {
-            setCheckoutError(`This timeslot (${selectedTimeSlot}) is Sold Out. Please select another time slot.`);
+            setCheckoutError(t('valSlotSoldOut', 'This timeslot ({slot}) is sold out. Please select another time slot.', { slot: selectedTimeSlot }));
           } else {
-            setCheckoutError(`Not enough capacity left. Only ${remaining} ticket(s) left for this timeslot (${selectedTimeSlot}). You are trying to book ${totalRequested} tickets.`);
+            setCheckoutError(t('valCapacityInsufficient', 'Only {remaining} ticket(s) left for {slot}. You requested {requested}.', { remaining, slot: selectedTimeSlot, requested: totalRequested }));
           }
           return;
         }
@@ -1361,17 +1362,18 @@ export default function AttractionDetailModal({
     setIsSubmitting(true);
     try {
       // Create guest info object with full customer contact details
-      const fullPhone = travelerCountryCode && travelerPhoneNumber 
-        ? `${travelerCountryCode} ${travelerPhoneNumber}`.trim() 
+      const fullPhone = travelerCountryCode && travelerPhoneNumber
+        ? `${travelerCountryCode} ${travelerPhoneNumber}`.trim()
         : (travelerPhoneNumber || '');
-      const guestInfo = { 
-        name: guestName, 
-        email: guestEmail, 
-        phone: fullPhone, 
-        country: travelerCountry, 
-        passengers: additionalPassengers 
+      const guestInfo = {
+        name: guestName,
+        email: guestEmail,
+        phone: fullPhone,
+        country: travelerCountry,
+        passengers: additionalPassengers
       };
       const finalTimeSlot = selectedTimeSlot || '11:00 AM';
+      // Actual final payment settlement is always preserved in EUR without mutating base/vendor amounts
       const response = await addBooking(
         attraction.id,
         `${attraction.name} - ${selectedPackage.name}`,
@@ -1386,13 +1388,13 @@ export default function AttractionDetailModal({
         additionalPassengers,
         totalPriceFloat,
         finalTimeSlot,
-        currency.code,
-        totalPriceFloat * currency.rate,
-        currencySymbol
+        'EUR',
+        totalPriceFloat,
+        '€'
       );
       setBookingSuccess(response);
     } catch (err: any) {
-      setCheckoutError(err.message || 'An error occurred during booking process.');
+      setCheckoutError(err.message || t('valBookingError', 'An error occurred during the booking process.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -1901,8 +1903,7 @@ export default function AttractionDetailModal({
                             if (dayOfWeek >= 2 && dayOfWeek <= 4) {
                               dayPrice = pricePerItem * 0.75; // 25% weekday discount
                             }
-                            const convertedPrice = dayPrice * currency.rate;
-                            const formattedCellPrice = `${currencySymbol} ${convertedPrice.toFixed(1)}`;
+                            const formattedCellPrice = formatPrice(dayPrice, 'EUR');
 
                             let btnClasses = "w-full h-12 sm:h-14 rounded-xl flex flex-col justify-center items-center transition-all cursor-pointer text-center select-none border shadow-3xs px-0.5 overflow-hidden";
                             
@@ -2439,10 +2440,10 @@ export default function AttractionDetailModal({
                       <div className="space-y-2.5 mb-6 text-xs">
                         <div className="flex justify-between font-bold text-slate-500 dark:text-slate-400">
                           <span>
-                            {guestCount} x Adult Ticket
+                            {guestCount} x {t('adultTicket', 'Adult Ticket')}
                           </span>
-                          <span className="tabular-nums">
-                            {currency.code} {((pricePerItem * guestCount) * currency.rate).toFixed(2)}
+                          <span className="tabular-nums" dir="ltr">
+                            {formatPrice(pricePerItem * guestCount, 'EUR')}
                           </span>
                         </div>
                         {childCount > 0 && (
@@ -2450,15 +2451,15 @@ export default function AttractionDetailModal({
                             <span>
                               {childCount} x {t('childTicket', 'Child Ticket')}
                             </span>
-                            <span className="tabular-nums">
-                              {currency.code} {((childPricePerItem * childCount) * currency.rate).toFixed(2)}
+                            <span className="tabular-nums" dir="ltr">
+                              {formatPrice(childPricePerItem * childCount, 'EUR')}
                             </span>
                           </div>
                         )}
                         <div className="flex justify-between font-bold text-slate-500 dark:text-slate-400">
                           <span>{t('bookingFee', 'Booking Fee')}</span>
-                          <span className="text-emerald-600 dark:text-emerald-400 font-extrabold tabular-nums">
-                            {currency.code} 0.00
+                          <span className="text-emerald-600 dark:text-emerald-400 font-extrabold tabular-nums" dir="ltr">
+                            {formatPrice(0, 'EUR')}
                           </span>
                         </div>
                         <div className="flex justify-between font-bold text-slate-500 dark:text-slate-400">
@@ -2468,7 +2469,7 @@ export default function AttractionDetailModal({
                         {promoDiscount > 0 && (
                           <div className="flex justify-between font-bold text-emerald-600 dark:text-emerald-400">
                             <span>{t('promoDiscount', 'Promo Discount')}</span>
-                            <span className="tabular-nums">-{currency.code} {(promoDiscount * currency.rate).toFixed(2)}</span>
+                            <span className="tabular-nums" dir="ltr">-{formatPrice(promoDiscount, 'EUR')}</span>
                           </div>
                         )}
                       </div>
@@ -2495,29 +2496,53 @@ export default function AttractionDetailModal({
                         {promoSuccess && <p className="text-emerald-600 text-xs font-semibold">{promoSuccess}</p>}
                       </div>
 
-                      {/* Grand total price block */}
-                      <div className="bg-[#FFF9EE] dark:bg-amber-950/10 p-4 rounded-xl border border-[#FFEEDB] dark:border-amber-900/20 mb-6 flex items-center justify-between">
-                        <div>
-                          <span className="text-[10px] font-bold text-amber-800 dark:text-amber-400 uppercase tracking-widest block">{t('totalPriceAllInc', 'Total Price (All Inc.)')}</span>
-                          <span className="text-xl font-black text-slate-900 dark:text-white leading-none">
-                            {currency.code} {(totalPriceFloat * currency.rate).toFixed(2)}
-                          </span>
-                          {(() => {
-                            const localPriceStr = formatLocalPrice(totalPriceFloat);
-                            if (localPriceStr) {
-                              return (
-                                <span className="text-[11px] text-slate-500 font-bold block mt-1">
-                                  {localPriceStr}
+                      {/* Grand total price block with clear final payment currency disclosure */}
+                      {(() => {
+                        const dualTotal = getDualPrice(totalPriceFloat, 'EUR');
+                        return (
+                          <div className="bg-[#FFF9EE] dark:bg-amber-950/10 p-4 rounded-xl border border-[#FFEEDB] dark:border-amber-900/20 mb-6 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <span className="text-[10px] font-bold text-amber-800 dark:text-amber-400 uppercase tracking-widest block">
+                                  {dualTotal.isForeignCurrency
+                                    ? t('estimatedTotalCurrency', 'Estimated Total ({currency})', { currency: dualTotal.currencyCode })
+                                    : t('totalPriceAllInc', 'Total Price (All Inc.)')}
                                 </span>
-                              );
-                            }
-                            return null;
-                          })()}
-                        </div>
-                        <span className="text-[10px] font-black text-[#F36C21] bg-[#FFF9EE] dark:bg-amber-900/30 px-2 py-1 rounded-[4px] border border-[#FFEEDB] dark:border-amber-900/40">
-                          Secure Rate
-                        </span>
-                      </div>
+                                <span className="text-xl font-black text-slate-900 dark:text-white leading-none tabular-nums inline-block mt-0.5" dir="ltr">
+                                  {dualTotal.formattedConverted}
+                                </span>
+                              </div>
+                              <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300 shrink-0">
+                                {t('paymentCurrencyBadge', 'Charged in EUR')}
+                              </span>
+                            </div>
+
+                            {dualTotal.isForeignCurrency && (
+                              <div className="pt-2 border-t border-amber-200/70 dark:border-amber-900/30 text-[11px] space-y-0.5">
+                                <div className="flex items-center justify-between font-bold text-slate-800 dark:text-slate-200">
+                                  <span>{t('finalPaymentAmountEur', 'Final payment amount (EUR)')}</span>
+                                  <span className="tabular-nums font-mono" dir="ltr">{dualTotal.formattedBase}</span>
+                                </div>
+                                <p className="text-slate-500 dark:text-slate-400 leading-snug">
+                                  {t('chargedInEurDisclaimer', 'Displayed in {currency} for convenience. Your final payment is processed in EUR (€).', { currency: dualTotal.currencyCode })}
+                                </p>
+                              </div>
+                            )}
+
+                            {(() => {
+                              const localPriceStr = formatLocalPrice(totalPriceFloat);
+                              if (localPriceStr && !dualTotal.isForeignCurrency) {
+                                return (
+                                  <span className="text-[11px] text-slate-500 font-semibold block" dir="ltr">
+                                    {localPriceStr}
+                                  </span>
+                                );
+                              }
+                              return null;
+                            })()}
+                          </div>
+                        );
+                      })()}
 
                       {/* Final Submit & Alerts */}
                       {attraction?.isAvailable === false ? (
@@ -2798,30 +2823,35 @@ export default function AttractionDetailModal({
                     const safeOriginal = Math.max(originalPricePerItem, pricePerItem || 1);
                     const discountPercent = Math.max(0, Math.round(((safeOriginal - (pricePerItem || 0)) / safeOriginal) * 100));
 
+                    const dualCurrent = getDualPrice(pricePerItem || attraction.price, 'EUR');
+
                     return (
                       <div className="space-y-1">
                         {/* Line 1: Starting from Original Price */}
                         <div className="text-slate-500 dark:text-slate-400 font-semibold text-xs flex items-center gap-1.5">
-                          <span>Starting from</span>
-                          <span className="line-through text-slate-400 dark:text-slate-500 font-medium">
-                            {currency.code} {Math.round(safeOriginal * currency.rate)}
+                          <span>{t('startingFrom', 'Starting from')}</span>
+                          <span className="line-through text-slate-400 dark:text-slate-500 font-medium tabular-nums" dir="ltr">
+                            {formatPrice(safeOriginal, 'EUR')}
                           </span>
                         </div>
 
                         {/* Line 2: Price per Person */}
-                        <div className="flex items-baseline gap-2">
-                          <span className="text-3xl sm:text-4xl font-black text-[#e3000f] tracking-tight">
-                            {currency.code} {Math.round((pricePerItem || attraction.price) * currency.rate)}
+                        <div className="flex items-baseline gap-2 flex-wrap">
+                          <span className="text-3xl sm:text-4xl font-black text-[#e3000f] tracking-tight tabular-nums" dir="ltr">
+                            {dualCurrent.formattedConverted}
                           </span>
                           <span className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400">
-                            per Person
+                            {t('perPerson', 'per Person')}
                           </span>
                         </div>
 
                         {/* Dual Currency Parity Note */}
-                        {currency.code !== 'EUR' && (
-                          <div className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium tracking-tight">
-                            <span>Base: €{(pricePerItem || attraction.price).toFixed(2)} · Live ECB rate</span>
+                        {dualCurrent.isForeignCurrency && (
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium tracking-tight">
+                            <span>
+                              {t('chargedInEurShort', 'Billed in EUR')}: <strong className="tabular-nums text-slate-700 dark:text-slate-300" dir="ltr">{dualCurrent.formattedBase}</strong>
+                              {exchangeRatesTimestamp ? ` · ${exchangeRatesTimestamp}` : ''}
+                            </span>
                           </div>
                         )}
 
@@ -2829,7 +2859,7 @@ export default function AttractionDetailModal({
                         {discountPercent > 0 && (
                           <div className="pt-1">
                             <span className="inline-block bg-red-50 dark:bg-red-950/40 text-[#e3000f] font-bold text-xs px-2.5 py-0.5 rounded">
-                              {discountPercent}% OFF
+                              {discountPercent}% {t('offLabel', 'OFF')}
                             </span>
                           </div>
                         )}
@@ -2844,7 +2874,7 @@ export default function AttractionDetailModal({
                         disabled
                         className="w-full bg-slate-300 dark:bg-slate-700 text-white text-sm font-bold rounded-full py-3.5 flex items-center justify-center cursor-not-allowed select-none"
                       >
-                        Currently Unavailable
+                        {t('currentlyUnavailable', 'Currently Unavailable')}
                       </button>
                     </div>
                   ) : (
@@ -2859,7 +2889,7 @@ export default function AttractionDetailModal({
                       {/* Giant Red BOOK NOW Button with arrow in white circle */}
                       {(() => {
                         const pkg = selectedPackage as any;
-                        const isAffiliate = 
+                        const isAffiliate =
                           (pkg?.bookingMode === 'affiliate') ||
                           (attraction?.bookingMode === 'affiliate' && pkg?.bookingMode !== 'manual');
 
@@ -2870,9 +2900,9 @@ export default function AttractionDetailModal({
                             onClick={isAffiliate ? () => handleBookNow(selectedPackage) : handleScrollToPackages}
                             className="w-full bg-[#e3000f] hover:bg-[#c7000d] active:scale-[0.99] text-white text-base font-extrabold rounded-full py-3.5 px-6 shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2.5 cursor-pointer uppercase tracking-wider"
                           >
-                            <span>BOOK NOW</span>
+                            <span>{t('bookNow', 'Book Now')}</span>
                             <span className="w-5 h-5 rounded-full bg-white text-[#e3000f] flex items-center justify-center shrink-0">
-                              <ArrowRight className="w-3.5 h-3.5 stroke-[3]" />
+                              <ArrowRight className="w-3.5 h-3.5 stroke-[3] rtl-flip" />
                             </span>
                           </button>
                         );
@@ -2911,8 +2941,8 @@ export default function AttractionDetailModal({
                   {customersAlsoBought.map(attr => {
                     const isWish = isWishlisted(attr.id);
                     const hasDiscount = attr.discountPrice && attr.discountPrice < attr.price;
-                    const displayDiscountPrice = hasDiscount ? (attr.discountPrice! * currency.rate).toFixed(2) : null;
-                    const displayRegularPrice = ((hasDiscount ? attr.price : (attr.price || 0)) * currency.rate).toFixed(2);
+                    const formattedDiscount = hasDiscount ? formatPrice(attr.discountPrice!, attr.currency || 'EUR') : null;
+                    const formattedRegular = formatPrice(attr.price || 0, attr.currency || 'EUR');
 
                     return (
                       <div
@@ -2941,8 +2971,8 @@ export default function AttractionDetailModal({
                               e.stopPropagation();
                               toggleWishlist(attr);
                             }}
-                            className="absolute top-2.5 right-2.5 w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-white/95 dark:bg-slate-900/90 backdrop-blur-xs flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-red-500 dark:hover:text-red-400 shadow-xs hover:scale-110 active:scale-95 transition-all cursor-pointer"
-                            aria-label="Save to Wishlist"
+                            className="absolute top-2.5 end-2.5 w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-white/95 dark:bg-slate-900/90 backdrop-blur-xs flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-red-500 dark:hover:text-red-400 shadow-xs hover:scale-110 active:scale-95 transition-all cursor-pointer"
+                            aria-label={t('saveToWishlist', 'Save to Wishlist')}
                           >
                             <Heart className={`w-4 h-4 ${isWish ? 'fill-red-500 text-red-500' : ''}`} />
                           </button>
@@ -2956,7 +2986,7 @@ export default function AttractionDetailModal({
                               <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
                               <span>{attr.rating || 4.5}</span>
                               <span className="text-slate-400 font-normal">
-                                ({((attr.reviewsCount || 1200)).toLocaleString()})
+                                ({((attr.reviewsCount || 1200)).toLocaleString(language.locale || language.code)})
                               </span>
                             </div>
 
@@ -2967,19 +2997,19 @@ export default function AttractionDetailModal({
                           </div>
 
                           {/* Price */}
-                          <div className="mt-3 flex items-baseline gap-1.5 pt-0.5">
-                            {hasDiscount ? (
+                          <div className="mt-3 flex items-baseline gap-1.5 pt-0.5 tabular-nums" dir="ltr">
+                            {hasDiscount && formattedDiscount ? (
                               <>
                                 <span className="text-sm sm:text-base font-extrabold text-[#e3000f]">
-                                  {currencySymbol}{displayDiscountPrice}
+                                  {formattedDiscount}
                                 </span>
                                 <span className="text-xs text-slate-400 line-through font-medium">
-                                  {currencySymbol}{displayRegularPrice}
+                                  {formattedRegular}
                                 </span>
                               </>
                             ) : (
                               <span className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                                {currencySymbol}{displayRegularPrice}
+                                {formattedRegular}
                               </span>
                             )}
                           </div>
@@ -3299,12 +3329,18 @@ export default function AttractionDetailModal({
                 )}
                 <div>
                   <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">{t('amountProcessed', 'Amount Processed')}</span>
-                  <span className="text-brand text-sm font-black">{formatPrice(bookingSuccess.totalPrice ?? totalPriceFloat, attraction?.currency)}</span>
+                  <span className="text-brand text-sm font-black tabular-nums" dir="ltr">
+                    {formatBaseEur(bookingSuccess.paymentPrice ?? bookingSuccess.totalPrice ?? totalPriceFloat)}
+                  </span>
+                  {currency.code !== 'EUR' && (
+                    <span className="block text-[10px] text-slate-500 dark:text-slate-400 font-medium tabular-nums" dir="ltr">
+                      ≈ {formatPrice(bookingSuccess.totalPrice ?? totalPriceFloat, 'EUR')}
+                    </span>
+                  )}
                 </div>
                 <div>
                   <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">{t('passStatus', 'Pass Status')}</span>
                   <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1 uppercase text-[10px] font-black">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
                     {t('activeAdmissionQR', 'Active admission QR')}
                   </span>
                 </div>
@@ -3313,13 +3349,13 @@ export default function AttractionDetailModal({
               {/* Digital entry ticket barcode / QR illustration */}
               <div className="mt-6 pt-5 border-t border-gray-200 dark:border-slate-800/80 flex flex-col items-center justify-center gap-2">
                 <div className="w-24 h-24 bg-white p-2.5 rounded-xl border border-gray-200 shadow-sm flex items-center justify-center">
-                  <img 
-                    src="https://upload.wikimedia.org/wikipedia/commons/d/d0/QR_code_for_all_about_QR_codes_on_English_Wikipedia.svg" 
-                    alt="Digital Boarding Pass Admission QR code" 
+                  <img
+                    src="https://upload.wikimedia.org/wikipedia/commons/d/d0/QR_code_for_all_about_QR_codes_on_English_Wikipedia.svg"
+                    alt="Digital Boarding Pass Admission QR code"
                     className="w-full h-full object-contain"
                   />
                 </div>
-                <span className="text-[9px] font-mono font-bold text-slate-400 uppercase tracking-widest select-none">
+                <span className="text-[9px] font-mono font-bold text-slate-400 uppercase tracking-widest select-none" dir="ltr">
                   {t('ticketPassUUID', 'Ticket pass UUID')}: {bookingSuccess.id || 'CONF-8172901-AMS'}
                 </span>
               </div>
@@ -3341,14 +3377,7 @@ export default function AttractionDetailModal({
                     timeSlot: selectedTimeSlot,
                     passengerName: bookingSuccess.guestInfo?.name || guestName || 'Valued Explorer',
                     ticketsCount: guestCount + childCount,
-                    totalPrice: bookingSuccess.paymentCurrency && bookingSuccess.paymentPrice !== undefined ? (
-                      new Intl.NumberFormat('en-US', {
-                        style: 'currency',
-                        currency: bookingSuccess.paymentCurrency,
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2
-                      }).format(bookingSuccess.paymentPrice)
-                    ) : (bookingSuccess.totalPrice ?? totalPriceFloat),
+                    totalPrice: formatBaseEur(bookingSuccess.paymentPrice ?? bookingSuccess.totalPrice ?? totalPriceFloat),
                     additionalPassengers: additionalPassengers || bookingSuccess.guestInfo?.passengers,
                   });
                 }}
@@ -3712,14 +3741,14 @@ export default function AttractionDetailModal({
           <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
             <div className="min-w-0">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block leading-tight">
-                Starting from
+                {t('startingFrom', 'Starting from')}
               </span>
               <div className="flex items-baseline gap-1.5">
-                <span className="text-lg sm:text-xl font-black text-[#e3000f] tabular-nums leading-tight">
-                  {currency.code} {Math.round((pricePerItem || attraction.price) * currency.rate)}
+                <span className="text-lg sm:text-xl font-black text-[#e3000f] tabular-nums leading-tight" dir="ltr">
+                  {formatPrice(pricePerItem || attraction.price, 'EUR')}
                 </span>
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
-                  / person
+                  / {t('perPersonShort', 'person')}
                 </span>
               </div>
             </div>
@@ -3730,7 +3759,7 @@ export default function AttractionDetailModal({
                 disabled
                 className="min-h-[44px] px-5 bg-slate-300 dark:bg-slate-700 text-white text-xs font-bold rounded-full cursor-not-allowed shrink-0"
               >
-                Unavailable
+                {t('unavailable', 'Unavailable')}
               </button>
             ) : (
               (() => {
@@ -3744,8 +3773,8 @@ export default function AttractionDetailModal({
                     onClick={isAffiliate ? () => handleBookNow(selectedPackage) : handleScrollToPackages}
                     className="min-h-[44px] px-6 bg-[#e3000f] hover:bg-[#c7000d] active:scale-95 text-white text-xs sm:text-sm font-extrabold rounded-full shadow-md flex items-center justify-center gap-2 uppercase tracking-wider shrink-0 cursor-pointer"
                   >
-                    <span>BOOK NOW</span>
-                    <ArrowRight className="w-4 h-4 stroke-[2.5]" />
+                    <span>{t('bookNow', 'Book Now')}</span>
+                    <ArrowRight className="w-4 h-4 stroke-[2.5] rtl-flip" />
                   </button>
                 );
               })()

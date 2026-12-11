@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useSettings } from "../contexts/SettingsContext";
+import { getCurrencyFractionDigits } from "../utils/currencyFlags";
 import { Booking } from "../types";
 import { motion, AnimatePresence, LayoutGroup } from "motion/react";
 import { downloadTicketVoucher } from "../utils/ticketDownloader";
@@ -35,7 +36,21 @@ export default function MyBookingsPage({
   onNavigateToSignIn,
 }: MyBookingsPageProps) {
   const { user, bookings, submitReview, addBooking, cancelBooking } = useAuth();
-  const { formatPrice, t } = useSettings();
+  const { formatPrice, language, t } = useSettings();
+  const activeLocale = language?.locale || language?.code || 'en-US';
+  const formatRecordedPrice = (amount: number, code: string) => {
+    const digits = getCurrencyFractionDigits(code);
+    try {
+      return new Intl.NumberFormat(activeLocale, {
+        style: 'currency',
+        currency: code,
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }).format(amount);
+    } catch {
+      return `${code} ${amount.toFixed(digits)}`;
+    }
+  };
   
   const [activeTab, setActiveTab] = useState<"upcoming" | "completed">("upcoming");
   const [selectedBookingForTicket, setSelectedBookingForTicket] = useState<Booking | null>(null);
@@ -362,32 +377,30 @@ export default function MyBookingsPage({
                             {/* Badges */}
                             {booking.status === 'pending' && (
                               <span className="flex items-center gap-1 text-[10px] font-extrabold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-amber-150 dark:border-amber-900/30">
-                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                                Pending
+                                {t('pendingStatus', 'Pending')}
                               </span>
                             )}
                             {booking.status === 'confirmed' && (
                               <span className="flex items-center gap-1.5 text-[10px] font-extrabold text-[#0070bc] dark:text-blue-400 bg-blue-50 dark:bg-blue-950/30 px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-blue-150/30 dark:border-blue-900/30">
-                                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-                                Confirmed
+                                {t('confirmedStatus', 'Confirmed')}
                               </span>
                             )}
                             {booking.status === 'completed' && (
                               <span className="flex items-center gap-1 text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-emerald-150/50 dark:border-emerald-900/30">
                                 <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                                Completed
+                                {t('completedStatus', 'Completed')}
                               </span>
                             )}
                             {booking.status === 'cancelled' && (
                               <span className="flex items-center gap-1 text-[10px] font-extrabold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/30 px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-rose-150/50 dark:border-rose-900/30">
                                 <XCircle className="w-3 h-3 text-rose-500" />
-                                Cancelled
+                                {t('cancelledStatus', 'Cancelled')}
                               </span>
                             )}
                             {booking.status === 'rejected' && (
                               <span className="flex items-center gap-1 text-[10px] font-extrabold text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/30 px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-slate-200 dark:border-slate-800/30">
                                 <XCircle className="w-3 h-3 text-slate-500" />
-                                Rejected
+                                {t('rejectedStatus', 'Rejected')}
                               </span>
                             )}
                           </div>
@@ -422,14 +435,9 @@ export default function MyBookingsPage({
                             <span className="text-slate-300 dark:text-slate-700 select-none">&bull;</span>
 
                             {/* Price */}
-                            <div className="font-bold text-slate-800 dark:text-slate-200">
+                            <div className="font-bold text-slate-800 dark:text-slate-200 tabular-nums" dir="ltr">
                               {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                                new Intl.NumberFormat('en-US', {
-                                  style: 'currency',
-                                  currency: booking.paymentCurrency,
-                                  minimumFractionDigits: 2,
-                                  maximumFractionDigits: 2
-                                }).format(booking.paymentPrice)
+                                formatRecordedPrice(booking.paymentPrice, booking.paymentCurrency)
                               ) : (
                                 formatPrice(booking.totalPrice, "EUR")
                               )}
@@ -446,7 +454,7 @@ export default function MyBookingsPage({
                           className="text-[#0070bc] hover:text-[#005c9e] hover:underline text-xs font-bold flex items-center gap-1.5 min-h-[38px] cursor-pointer transition-colors"
                         >
                           <span>↓</span>
-                          <span>Download PDF voucher</span>
+                          <span>{t('downloadPdfVoucher', 'Download PDF voucher')}</span>
                         </button>
 
                         {/* Right Actions: Rate or Cancel */}
@@ -723,12 +731,7 @@ export default function MyBookingsPage({
                       passengerName: selectedBookingForTicket.guestInfo?.name || user?.name || "Valued Explorer",
                       ticketsCount: selectedBookingForTicket.ticketsCount,
                       totalPrice: selectedBookingForTicket.paymentCurrency && selectedBookingForTicket.paymentPrice !== undefined ? (
-                        new Intl.NumberFormat('en-US', {
-                          style: 'currency',
-                          currency: selectedBookingForTicket.paymentCurrency,
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2
-                        }).format(selectedBookingForTicket.paymentPrice)
+                        formatRecordedPrice(selectedBookingForTicket.paymentPrice, selectedBookingForTicket.paymentCurrency)
                       ) : selectedBookingForTicket.totalPrice,
                       additionalPassengers: selectedBookingForTicket.passengers || selectedBookingForTicket.guestInfo?.passengers,
                     });
@@ -736,7 +739,7 @@ export default function MyBookingsPage({
                   className="flex-1 h-11 bg-brand text-white text-xs font-black uppercase tracking-wider rounded-xl hover:bg-opacity-95 shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
-                  <span>Download PDF</span>
+                  <span>{t('downloadTicket', 'Download PDF')}</span>
                 </button>
                 <button
                   onClick={() => window.print()}
