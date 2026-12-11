@@ -481,7 +481,7 @@ export default function AdminLayout() {
   return (
     <div className="tiqsey-admin-shell flex flex-col h-[100dvh] bg-[#F8F9FC] dark:bg-slate-950 font-sans antialiased text-slate-900 dark:text-slate-100 overflow-hidden">
       {/* Top Header */}
-      <header className="h-14 md:h-13 bg-gradient-to-r from-[#1e40af] via-[#2563eb] to-[#0284c7] dark:from-[#0f172a] dark:via-[#1e3a5f] dark:to-[#0284c7] border-b border-white/20 dark:border-slate-800 flex items-center justify-between gap-2 sm:gap-3 px-3 sm:px-4 lg:px-6 z-30 shrink-0 relative shadow-sm">
+      <header className="h-14 md:h-13 bg-gradient-to-r from-[#1e40af] via-[#2563eb] to-[#0284c7] dark:from-[#0f172a] dark:via-[#1e3a5f] dark:to-[#0284c7] border-b border-white/20 dark:border-slate-800 flex items-center justify-between gap-2 sm:gap-3 px-3 sm:px-4 lg:px-5 z-30 shrink-0 relative shadow-sm">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
           {/* Mobile Sidebar Toggle */}
           <button
@@ -821,7 +821,7 @@ export default function AdminLayout() {
         {/* Main Content Area */}
         <div className="relative flex-1 flex flex-col h-full overflow-hidden min-w-0 bg-[#F8F9FC] dark:bg-slate-950">
           {/* Breadcrumbs Bar */}
-          <div className="min-h-[36px] py-1.5 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-8 shrink-0 shadow-xs">
+          <div className="min-h-[36px] py-1.5 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-5 shrink-0 shadow-xs">
             <nav
               className="flex text-xs font-medium text-slate-500 overflow-x-auto no-scrollbar min-w-0"
               aria-label="Breadcrumb"
@@ -848,7 +848,7 @@ export default function AdminLayout() {
           </div>
 
           {/* Page Content with Smooth Animated Route Transitions */}
-          <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 pb-24 md:pb-8 lg:pt-5 lg:px-8">
+          <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 pb-24 md:pb-8 lg:pt-4 lg:px-5">
             <AnimatePresence mode="wait">
               <motion.div
                 key={location.pathname}

@@ -1040,7 +1040,7 @@ export default function Bookings() {
 
   if (selectedBooking) {
     return (
-      <div className="w-full mx-auto pb-24 md:pb-12 pl-7 sm:pl-12 pr-3 sm:pr-6 lg:pl-12 lg:pr-8 overflow-x-clip">
+      <div className="w-full pb-24 md:pb-12 overflow-x-clip">
         <BookingDetailsView
           booking={selectedBooking}
           onBack={() => {
@@ -1056,7 +1056,7 @@ export default function Bookings() {
   }
 
   return (
-    <div className="space-y-5 w-full mx-auto pb-24 md:pb-12 pl-7 sm:pl-12 pr-3 sm:pr-6 lg:pl-12 lg:pr-8 overflow-x-clip">
+    <div className="space-y-5 w-full pb-24 md:pb-12 overflow-x-clip">
 
       {fetchError && (
         <div className="bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-medium font-sans">

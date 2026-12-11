@@ -460,7 +460,7 @@ export default function AnnouncementBarManager() {
 
   if (loading) {
     return (
-      <div className="max-w-6xl mx-auto space-y-6">
+      <div className="w-full space-y-6">
         <div className="h-14 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
         <div className="h-40 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -472,7 +472,7 @@ export default function AnnouncementBarManager() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-5 pb-6">
+    <div className="w-full space-y-5 pb-6">
       {/* ── Page Header ─────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-3.5 min-w-0">

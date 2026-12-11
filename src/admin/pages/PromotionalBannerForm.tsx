@@ -490,7 +490,7 @@ export default function PromotionalBannerForm() {
   };
 
   return (
-    <div className="space-y-6 pb-24 lg:pb-20 max-w-7xl mx-auto overflow-x-clip">
+    <div className="space-y-6 pb-24 lg:pb-20 w-full overflow-x-clip">
       {/* Toast Notification */}
       {notification && (
         <div className={`fixed bottom-20 md:bottom-6 right-4 sm:right-6 left-4 sm:left-auto z-50 flex items-center gap-2 px-4 py-3 rounded-xl text-white shadow-2xl text-sm font-medium animate-in fade-in slide-in-from-bottom-4 duration-200 ${

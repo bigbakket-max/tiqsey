@@ -1331,7 +1331,7 @@ export default function StorageManager() {
   const normalizedPreviewBucketId = normalizeBucketName(newBucketName);
 
   return (
-    <div className="max-w-6xl mx-auto pb-10 space-y-5">
+    <div className="w-full pb-10 space-y-5">
       {/* Hidden file inputs */}
       <input
         ref={multiUploadInputRef}
