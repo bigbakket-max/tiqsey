@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import React, { useState, useEffect, lazy, Suspense } from "react";
+import { AnimatePresence } from "motion/react";
 import Header from "./components/Header";
 import PromotionalAnnouncementBar from "./components/PromotionalAnnouncementBar";
 import Hero from "./components/Hero";
@@ -11,36 +11,50 @@ import TrustBar from "./components/TrustBar";
 import RecentlyViewed from "./components/RecentlyViewed";
 import HotDeals from "./components/HotDeals";
 import Footer from "./components/Footer";
-import ActivitiesPage from "./components/ActivitiesPage";
-import AttractionDetailModal from "./components/AttractionDetailModal";
-import WishlistSidebar from "./components/WishlistSidebar";
 import { ScrollReveal } from "./components/ScrollReveal";
 import { useSettings } from "./contexts/SettingsContext";
 import { useAuth } from "./contexts/AuthContext";
 import { POPULAR_ATTRACTIONS, DESTINATIONS } from "./data/mockData";
 import { getDisplayProductId } from "./utils/productIdGenerator";
 import { Attraction } from "./types";
-import AttractionsAndMuseumsPage from "./components/AttractionsAndMuseumsPage";
-import HotDealsPage from "./components/HotDealsPage";
-import BlogPage from "./components/BlogPage";
-import SignInPage from "./components/SignInPage";
-import RegisterPage from "./components/RegisterPage";
-import WishlistPage from "./components/WishlistPage";
-import MyBookingsPage from "./components/MyBookingsPage";
-import ProfilePage from "./components/ProfilePage";
-import AboutPage from "./components/AboutPage";
-import PrivacyPolicyPage from "./components/PrivacyPolicyPage";
-import CookiePolicyPage from "./components/CookiePolicyPage";
-import TermsAndConditionsPage from "./components/TermsAndConditionsPage";
 import LanguageDetectionBanner from "./components/LanguageDetectionBanner";
 import MobileBottomNav from "./components/MobileBottomNav";
-
 import ErrorBoundary from "./components/ErrorBoundary";
+import { ensureEditorFontsLoaded } from "./utils/editorFonts";
 import {
   PUBLIC_SITE_CONFIG_EVENT,
   readLocalWebsiteSettings,
   type WebsiteSettingsConfig,
 } from "./utils/adminConfigClient";
+
+// Route-level code splitting: secondary pages & heavy modals load on demand
+const ActivitiesPage = lazy(() => import("./components/ActivitiesPage"));
+const AttractionDetailModal = lazy(() => import("./components/AttractionDetailModal"));
+const WishlistSidebar = lazy(() => import("./components/WishlistSidebar"));
+const AttractionsAndMuseumsPage = lazy(() => import("./components/AttractionsAndMuseumsPage"));
+const HotDealsPage = lazy(() => import("./components/HotDealsPage"));
+const BlogPage = lazy(() => {
+  ensureEditorFontsLoaded();
+  return import("./components/BlogPage");
+});
+const SignInPage = lazy(() => import("./components/SignInPage"));
+const RegisterPage = lazy(() => import("./components/RegisterPage"));
+const WishlistPage = lazy(() => import("./components/WishlistPage"));
+const MyBookingsPage = lazy(() => import("./components/MyBookingsPage"));
+const ProfilePage = lazy(() => import("./components/ProfilePage"));
+const AboutPage = lazy(() => import("./components/AboutPage"));
+const PrivacyPolicyPage = lazy(() => import("./components/PrivacyPolicyPage"));
+const CookiePolicyPage = lazy(() => import("./components/CookiePolicyPage"));
+const TermsAndConditionsPage = lazy(() => import("./components/TermsAndConditionsPage"));
+
+function StorefrontRouteFallback() {
+  return (
+    <div className="min-h-[60vh] w-full flex flex-col items-center justify-center gap-3 py-16">
+      <div className="w-8 h-8 rounded-full border-2 border-slate-300 dark:border-slate-700 border-t-brand animate-spin" />
+      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Loading...</span>
+    </div>
+  );
+}
 
 type AppPage =
   | "home"
@@ -717,7 +731,9 @@ export default function App() {
           }}
           onSearch={handleGlobalSearch}
         />
-        {mainContent()}
+        <Suspense fallback={<StorefrontRouteFallback />}>
+          {mainContent()}
+        </Suspense>
         <Footer
           onExplore={navigateHome}
           onNavigate={(page) => {
@@ -735,18 +751,20 @@ export default function App() {
 
         <AnimatePresence>
           {wishlistOpen && (
-            <WishlistSidebar
-              isOpen={wishlistOpen}
-              onClose={() => setWishlistOpen(false)}
-              onViewAttraction={handleViewAttraction}
-              onViewFullWishlist={() => {
-                setSelectedDestination(null);
-                setSelectedAttractionId(null);
-                setCurrentPage("wishlist");
-                window.history.pushState({}, "", "/wishlist");
-                window.scrollTo(0, 0);
-              }}
-            />
+            <Suspense fallback={null}>
+              <WishlistSidebar
+                isOpen={wishlistOpen}
+                onClose={() => setWishlistOpen(false)}
+                onViewAttraction={handleViewAttraction}
+                onViewFullWishlist={() => {
+                  setSelectedDestination(null);
+                  setSelectedAttractionId(null);
+                  setCurrentPage("wishlist");
+                  window.history.pushState({}, "", "/wishlist");
+                  window.scrollTo(0, 0);
+                }}
+              />
+            </Suspense>
           )}
         </AnimatePresence>
 

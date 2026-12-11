@@ -269,7 +269,7 @@ export default function LargeFeaturedBanner({
                 src={slide.imageUrl}
                 alt={slide.title || 'Promotional Banner'}
                 className="w-full h-full object-cover object-center transform group-hover:scale-[1.015] transition-transform duration-700 ease-out"
-                loading={idx === 0 ? 'eager' : 'lazy'}
+                loading="lazy"
                 decoding="async"
               />
             </div>

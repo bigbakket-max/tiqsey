@@ -1,6 +1,5 @@
 import { StrictMode, Suspense, lazy, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App.tsx';
 import './index.css';
 import { SettingsProvider } from './contexts/SettingsContext';
 import { AuthProvider } from './contexts/AuthContext';
@@ -17,7 +16,8 @@ import {
   getAdminBasePath,
 } from './utils/appConfig';
 
-// Lazy-load the Admin Panel chunk so public storefront visitors never download admin code
+// Lazy-load Admin and Public shells so visitors only download the active portal
+const App = lazy(() => import('./App.tsx'));
 const AdminApp = lazy(() => import('./admin/AdminApp.tsx'));
 
 function Root() {
@@ -107,7 +107,15 @@ function Root() {
                 </Suspense>
               ) : (
                 <ErrorBoundary>
-                  <App />
+                  <Suspense
+                    fallback={
+                      <div className="min-h-screen w-full bg-[#f0f4f8] dark:bg-slate-950 flex items-center justify-center">
+                        <div className="w-8 h-8 rounded-full border-2 border-slate-300 dark:border-slate-700 border-t-[#e3000f] animate-spin" />
+                      </div>
+                    }
+                  >
+                    <App />
+                  </Suspense>
                 </ErrorBoundary>
               )}
             </BlogProvider>

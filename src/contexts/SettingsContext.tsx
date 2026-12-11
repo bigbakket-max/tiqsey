@@ -1,7 +1,11 @@
 import React, { createContext, useContext, useState, ReactNode, useEffect, useCallback } from 'react';
 import { Currency, Theme, Language, WorldRegion, DualPrice } from '../types';
 import {
-  allTranslations,
+  enTranslations,
+  EN_VALUE_TO_KEY_MAP,
+  getCachedTranslations,
+  hasLoadedTranslations,
+  loadLanguageTranslations,
   CATEGORY_TRANSLATION_MAP,
   REGION_TRANSLATION_MAP,
   STATUS_TRANSLATION_MAP,
@@ -199,6 +203,21 @@ export const SettingsProvider = ({ children }: { children: ReactNode }) => {
     const saved = localStorage.getItem('tiqsey_theme') as Theme;
     return saved || 'light';
   });
+
+  // Trigger re-render once a lazily fetched non-English translation dictionary finishes loading
+  const [, setLoadedLangVersion] = useState<number>(0);
+
+  useEffect(() => {
+    const code = language?.code || 'en';
+    if (code === 'en' || hasLoadedTranslations(code)) return;
+    let active = true;
+    void loadLanguageTranslations(code).then(() => {
+      if (active) setLoadedLangVersion((v) => v + 1);
+    });
+    return () => {
+      active = false;
+    };
+  }, [language?.code]);
 
   const applyExchangeRatesPayload = useCallback((payload: ExchangeRatesPayload | null | undefined) => {
     if (!payload || !payload.enabled || !payload.rates || typeof payload.rates !== 'object') {
@@ -549,8 +568,8 @@ export const SettingsProvider = ({ children }: { children: ReactNode }) => {
   ): string => {
     if (!key) return '';
     const langCode = language?.code || 'en';
-    const dict = allTranslations[langCode] || allTranslations['en'] || {};
-    const enDict = allTranslations['en'] || {};
+    const dict = getCachedTranslations(langCode);
+    const enDict = enTranslations;
 
     let actualParams: Record<string, string | number> | undefined;
     let fallbackStr: string | undefined;
@@ -588,11 +607,11 @@ export const SettingsProvider = ({ children }: { children: ReactNode }) => {
       text = dict[statKey] || enDict[statKey];
     }
 
-    // 6. Reverse lookup: if key is an English value
+    // 6. Reverse lookup: O(1) lookup if key is an English value
     if (!text) {
-      const foundEntry = Object.entries(enDict).find(([_, v]) => v.toLowerCase() === key.toLowerCase());
-      if (foundEntry) {
-        text = dict[foundEntry[0]] || foundEntry[1];
+      const mappedKey = EN_VALUE_TO_KEY_MAP.get(key.toLowerCase());
+      if (mappedKey) {
+        text = dict[mappedKey] || enDict[mappedKey];
       }
     }
 

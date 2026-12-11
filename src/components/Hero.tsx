@@ -199,6 +199,7 @@ export default function Hero({ onSelectDestination, onSearch }: HeroProps) {
                     src={img.url} 
                     className="w-full h-full object-cover select-none" 
                     alt={img.label} 
+                    loading="lazy"
                     decoding="async"
                     referrerPolicy="no-referrer" 
                   />
@@ -321,6 +322,8 @@ export default function Hero({ onSelectDestination, onSearch }: HeroProps) {
                     src={img.url} 
                     className="w-full h-full object-cover select-none" 
                     alt={img.label} 
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer" 
                   />
                 </motion.div>

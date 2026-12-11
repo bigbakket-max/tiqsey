@@ -41,6 +41,15 @@ function finalizeTargetBundle(sourceFileName: string | null, outDir: string, isA
             '  RewriteRule . /index.html [L]',
             '</IfModule>',
             '',
+            '<IfModule mod_headers.c>',
+            '  <FilesMatch "\\.(js|css|woff2|woff|ttf|png|jpg|jpeg|webp|avif|svg|ico)$">',
+            '    Header set Cache-Control "public, max-age=31536000, immutable"',
+            '  </FilesMatch>',
+            '  <FilesMatch "^index\\.html$">',
+            '    Header set Cache-Control "no-cache, must-revalidate"',
+            '  </FilesMatch>',
+            '</IfModule>',
+            '',
           ].join('\n'),
           'utf8'
         );
@@ -92,8 +101,49 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir,
       emptyOutDir: true,
+      target: 'es2020',
+      cssCodeSplit: true,
       rollupOptions: {
         input: path.resolve(__dirname, entryHtml),
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return;
+            if (
+              id.includes('/node_modules/react/') ||
+              id.includes('/node_modules/react-dom/') ||
+              id.includes('/node_modules/scheduler/') ||
+              id.includes('/node_modules/react-router')
+            ) {
+              return 'vendor-react';
+            }
+            if (id.includes('/node_modules/motion/') || id.includes('/node_modules/framer-motion/')) {
+              return 'vendor-motion';
+            }
+            if (id.includes('/node_modules/@supabase/')) {
+              return 'vendor-supabase';
+            }
+            if (id.includes('/node_modules/lucide-react/')) {
+              return 'vendor-lucide';
+            }
+            if (id.includes('/node_modules/recharts/') || id.includes('/node_modules/d3-')) {
+              return 'vendor-recharts';
+            }
+            if (id.includes('/node_modules/@tiptap/') || id.includes('/node_modules/prosemirror')) {
+              return 'vendor-tiptap';
+            }
+            if (
+              id.includes('/node_modules/react-markdown/') ||
+              id.includes('/node_modules/remark-') ||
+              id.includes('/node_modules/rehype-') ||
+              id.includes('/node_modules/micromark') ||
+              id.includes('/node_modules/mdast') ||
+              id.includes('/node_modules/hast') ||
+              id.includes('/node_modules/unist')
+            ) {
+              return 'vendor-markdown';
+            }
+          },
+        },
       },
     },
     resolve: {
