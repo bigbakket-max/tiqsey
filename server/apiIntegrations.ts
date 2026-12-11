@@ -831,6 +831,7 @@ export interface ApiIntegrationsMountOptions {
     payload?: any;
   }) => number;
   onSupabaseConfigChanged?: () => void;
+  onIntegrationChanged?: (slug: string) => void;
 }
 
 export interface ExchangeRatesSnapshot {
@@ -854,6 +855,14 @@ export interface ApiIntegrationsRuntimeService {
     environment: IntegrationEnvironment;
     profile: StoredEnvProfile;
   } | null;
+  getDecryptedRuntimeConfigForEnv: (
+    slug: string,
+    env: IntegrationEnvironment
+  ) => {
+    enabled: boolean;
+    environment: IntegrationEnvironment;
+    profile: StoredEnvProfile;
+  } | null;
 }
 
 export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): ApiIntegrationsRuntimeService {
@@ -867,6 +876,7 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
     fetchSiteSettingFromSupabase,
     broadcastLiveSiteEvent,
     onSupabaseConfigChanged,
+    onIntegrationChanged,
   } = opts;
 
   // 1. Ensure SQLite tables exist
@@ -1183,7 +1193,7 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
       // Strictly allowlist browser-safe public values ONLY
       if (row.enabled && def?.supportsPublicKey) {
         const publicVal = row.slug === 'paypal'
-          ? (effective.publicKey || effective.apiKey)
+          ? (effective.apiKey || effective.publicKey)
           : effective.publicKey;
         if (publicVal) {
           entry.publicKey = publicVal;
@@ -1216,7 +1226,28 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
     };
   }
 
+  function getDecryptedRuntimeConfigForEnv(
+    slug: string,
+    env: IntegrationEnvironment
+  ): {
+    enabled: boolean;
+    environment: IntegrationEnvironment;
+    profile: StoredEnvProfile;
+  } | null {
+    const row = db.prepare('SELECT * FROM api_integrations WHERE slug = ?').get(slug) as any;
+    if (!row) return null;
+    const { effective } = resolveEnvProfileWithFallback(row, env);
+    return {
+      enabled: Boolean(row.enabled),
+      environment: env,
+      profile: effective,
+    };
+  }
+
   async function syncEncryptedVaultAndBroadcast(changedSlug?: string): Promise<number> {
+    if (changedSlug) {
+      onIntegrationChanged?.(changedSlug);
+    }
     const now = new Date().toISOString();
     const publicSnapshot = getPublicIntegrationsSnapshot();
 
@@ -1689,7 +1720,7 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
 
     // 4. PayPal
     if (slug === 'paypal') {
-      const clientId = effective.publicKey || effective.apiKey;
+      const clientId = effective.apiKey || effective.publicKey;
       const clientSecret = effective.apiSecret;
       if (!clientId || !clientSecret) {
         return makeResult({
@@ -1697,7 +1728,7 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
           status: 'error',
           errorCategory: 'missing_credentials',
           message: 'Both PayPal Client ID and Client Secret are required.',
-          troubleshooting: 'Copy the Sandbox or Live App credentials from PayPal Developer Dashboard -> Apps & Credentials.',
+          troubleshooting: 'Copy the Sandbox or Live REST API App credentials from PayPal Developer Dashboard -> Apps & Credentials.',
           httpStatus: null,
           latencyMs: 0,
         });
@@ -1713,12 +1744,17 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
           body: 'grant_type=client_credentials',
         });
         if (response.status === 401) {
+          const isHostedButtonId = clientId.startsWith('BAA');
           return makeResult({
             ok: false,
             status: 'error',
             errorCategory: 'auth_failure',
-            message: 'PayPal OAuth token exchange failed (HTTP 401 Invalid Client).',
-            troubleshooting: 'Verify you are using Sandbox keys with api-m.sandbox.paypal.com and Live keys with api-m.paypal.com.',
+            message: isHostedButtonId
+              ? 'PayPal rejected this Client ID for REST API checkout (BAA... is a Hosted Button ID).'
+              : 'PayPal OAuth token exchange failed (HTTP 401 Invalid Client).',
+            troubleshooting: isHostedButtonId
+              ? 'Go to developer.paypal.com -> Apps & Credentials -> select your Sandbox or Live REST API App and copy its Client ID (usually starts with A...) and Secret.'
+              : 'Verify you are using Sandbox keys with api-m.sandbox.paypal.com and Live keys with api-m.paypal.com.',
             httpStatus: 401,
             latencyMs,
           });
@@ -3026,5 +3062,6 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
     getExchangeRatesSnapshot,
     invalidateExchangeRatesCache,
     getDecryptedRuntimeConfig,
+    getDecryptedRuntimeConfigForEnv,
   };
 }

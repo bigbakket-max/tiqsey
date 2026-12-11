@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, Lock } from 'lucide-react';
 import { resolveApiUrl } from '../utils/appConfig';
+import { PUBLIC_INTEGRATIONS_STORAGE_KEY } from '../utils/adminConfigClient';
 
 export interface PayPalPublicConfigResponse {
   success?: boolean;
@@ -9,7 +10,7 @@ export interface PayPalPublicConfigResponse {
   clientId: string | null;
   mode: 'sandbox' | 'live';
   currency: 'EUR';
-  source?: 'admin_vault' | 'env' | 'none';
+  source?: 'admin_vault' | 'env' | 'public_sync' | 'none';
 }
 
 export interface PayPalCaptureResult {
@@ -53,6 +54,29 @@ const PAYPAL_SDK_SCRIPT_ATTR = 'data-tiqsey-paypal-sdk';
 let sdkLoadPromise: Promise<void> | null = null;
 let loadedSdkKey = '';
 
+function readSyncedPublicPayPalConfig(): PayPalPublicConfigResponse | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(PUBLIC_INTEGRATIONS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const entry = parsed?.paypal;
+    if (entry && entry.enabled && typeof entry.publicKey === 'string' && entry.publicKey.trim()) {
+      return {
+        configured: true,
+        enabled: true,
+        clientId: entry.publicKey.trim(),
+        mode: entry.environment === 'development' ? 'sandbox' : 'live',
+        currency: 'EUR',
+        source: 'public_sync',
+      };
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
 function loadPayPalSdk(clientId: string): Promise<void> {
   const sdkKey = `${clientId}:EUR:capture`;
   if (typeof window === 'undefined') {
@@ -93,7 +117,7 @@ function loadPayPalSdk(clientId: string): Promise<void> {
 
     script.onerror = () => {
       sdkLoadPromise = null;
-      reject(new Error('Unable to load PayPal SDK. Please verify your internet connection or PayPal Client ID.'));
+      reject(new Error('Unable to load PayPal checkout right now. Please try again or use Instant Booking.'));
     };
 
     document.head.appendChild(script);
@@ -125,6 +149,7 @@ export const PayPalCheckoutButton: React.FC<PayPalCheckoutButtonProps> = ({
     onValidateBeforeOrder,
     onPaymentSuccess,
     onPaymentError,
+    onConfigLoaded,
   });
 
   latestPropsRef.current = {
@@ -137,66 +162,79 @@ export const PayPalCheckoutButton: React.FC<PayPalCheckoutButtonProps> = ({
     onValidateBeforeOrder,
     onPaymentSuccess,
     onPaymentError,
+    onConfigLoaded,
   };
 
-  const [config, setConfig] = useState<PayPalPublicConfigResponse | null>(null);
-  const [loadingConfig, setLoadingConfig] = useState(true);
+  const [config, setConfig] = useState<PayPalPublicConfigResponse | null>(() => readSyncedPublicPayPalConfig());
+  const [loadingConfig, setLoadingConfig] = useState<boolean>(() => !readSyncedPublicPayPalConfig());
   const [sdkReady, setSdkReady] = useState(false);
   const [sdkError, setSdkError] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
-  // Fetch public PayPal config from backend
-  useEffect(() => {
-    let active = true;
-    setLoadingConfig(true);
-
-    fetch(resolveApiUrl('/api/payments/paypal/config'), {
-      method: 'GET',
-      credentials: 'include',
-      headers: { Accept: 'application/json' },
-    })
-      .then(async (res) => {
-        const ct = res.headers.get('content-type') || '';
-        if (!res.ok || !ct.includes('application/json')) {
-          throw new Error('PayPal configuration endpoint unavailable');
-        }
-        return (await res.json()) as PayPalPublicConfigResponse;
-      })
-      .then((data) => {
-        if (!active) return;
-        const normalized: PayPalPublicConfigResponse = {
-          configured: Boolean(data?.configured),
-          enabled: Boolean(data?.enabled && data?.clientId),
-          clientId: data?.clientId || null,
-          mode: data?.mode === 'live' ? 'live' : 'sandbox',
-          currency: 'EUR',
-          source: data?.source || 'none',
-        };
-        setConfig(normalized);
-        onConfigLoaded?.(normalized);
-      })
-      .catch(() => {
-        if (!active) return;
-        const fallback: PayPalPublicConfigResponse = {
-          configured: false,
-          enabled: false,
-          clientId: null,
-          mode: 'sandbox',
-          currency: 'EUR',
-          source: 'none',
-        };
-        setConfig(fallback);
-        onConfigLoaded?.(fallback);
-      })
-      .finally(() => {
-        if (active) setLoadingConfig(false);
+  const fetchPayPalConfig = useCallback(async (isInitial = false) => {
+    if (isInitial) setLoadingConfig(true);
+    try {
+      const res = await fetch(resolveApiUrl('/api/payments/paypal/config'), {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
       });
-
-    return () => {
-      active = false;
-    };
+      const ct = res.headers.get('content-type') || '';
+      if (!res.ok || !ct.includes('application/json')) {
+        throw new Error('PayPal configuration endpoint unavailable');
+      }
+      const data = (await res.json()) as PayPalPublicConfigResponse;
+      const normalized: PayPalPublicConfigResponse = {
+        configured: Boolean(data?.configured),
+        enabled: Boolean(data?.enabled && data?.clientId),
+        clientId: data?.clientId || null,
+        mode: data?.mode === 'live' ? 'live' : 'sandbox',
+        currency: 'EUR',
+        source: data?.source || 'none',
+      };
+      setConfig(normalized);
+      latestPropsRef.current.onConfigLoaded?.(normalized);
+    } catch {
+      const syncedFallback = readSyncedPublicPayPalConfig();
+      const resolved: PayPalPublicConfigResponse = syncedFallback || {
+        configured: false,
+        enabled: false,
+        clientId: null,
+        mode: 'sandbox',
+        currency: 'EUR',
+        source: 'none',
+      };
+      setConfig(resolved);
+      latestPropsRef.current.onConfigLoaded?.(resolved);
+    } finally {
+      setLoadingConfig(false);
+    }
   }, []);
+
+  // Fetch public PayPal config on mount & re-sync whenever Admin updates integrations
+  useEffect(() => {
+    void fetchPayPalConfig(true);
+
+    const handleLiveSync = () => {
+      void fetchPayPalConfig(false);
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === PUBLIC_INTEGRATIONS_STORAGE_KEY) {
+        void fetchPayPalConfig(false);
+      }
+    };
+
+    window.addEventListener('tiqsey:site-config-updated', handleLiveSync);
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('focus', handleLiveSync);
+    return () => {
+      window.removeEventListener('tiqsey:site-config-updated', handleLiveSync);
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('focus', handleLiveSync);
+    };
+  }, [fetchPayPalConfig]);
 
   // Load PayPal SDK & render Smart Payment Buttons when configured
   useEffect(() => {
@@ -317,7 +355,7 @@ export const PayPalCheckoutButton: React.FC<PayPalCheckoutButtonProps> = ({
             latestPropsRef.current.onPaymentError(
               rawMsg && !/popup close/i.test(rawMsg)
                 ? rawMsg
-                : 'PayPal encountered an error. Please try again or choose another payment method.'
+                : 'PayPal encountered an error. Please try again or choose Instant Booking.'
             );
           },
         });
@@ -353,15 +391,13 @@ export const PayPalCheckoutButton: React.FC<PayPalCheckoutButtonProps> = ({
 
   if (!config?.enabled || !config.clientId) {
     return (
-      <div className="rounded-xl border border-amber-200/80 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-950/20 p-3.5 text-xs space-y-1.5">
-        <div className="flex items-center gap-2 font-bold text-amber-800 dark:text-amber-300">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>PayPal Checkout Not Configured Yet</span>
+      <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/40 p-3.5 text-xs space-y-1">
+        <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-200">
+          <AlertCircle className="w-4 h-4 text-slate-500 shrink-0" />
+          <span>PayPal Checkout Currently Unavailable</span>
         </div>
-        <p className="text-amber-700/90 dark:text-amber-400/90 leading-relaxed">
-          Add your PayPal Sandbox or Live Client ID &amp; Secret in{' '}
-          <span className="font-semibold">Admin → Settings → API Keys &amp; Integrations → PayPal API</span>{' '}
-          (or set <span className="font-mono">PAYPAL_CLIENT_ID</span> &amp; <span className="font-mono">PAYPAL_CLIENT_SECRET</span>) to accept live PayPal payments.
+        <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+          Please use Instant Booking below to complete your reservation immediately.
         </p>
       </div>
     );

@@ -2676,18 +2676,13 @@ export default function AttractionDetailModal({
                                 onPaymentSuccess={handlePayPalPaymentSuccess}
                                 onPaymentError={(msg) => setCheckoutError(msg)}
                                 onConfigLoaded={(cfg) => {
-                                  setPaypalAvailable(Boolean(cfg.enabled && cfg.clientId));
+                                  const isReady = Boolean(cfg.enabled && cfg.clientId);
+                                  setPaypalAvailable(isReady);
+                                  if (!isReady) {
+                                    setPaymentMethod('direct');
+                                  }
                                 }}
                               />
-                              {!paypalAvailable && (
-                                <button
-                                  type="button"
-                                  onClick={() => setPaymentMethod('direct')}
-                                  className="w-full py-2.5 px-4 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                                >
-                                  Continue with Instant Booking Instead
-                                </button>
-                              )}
                             </div>
                           ) : (
                             <form onSubmit={handleCreateBooking} className="space-y-4">

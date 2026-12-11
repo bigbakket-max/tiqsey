@@ -1467,7 +1467,11 @@ async function startServer() {
     } else if (reqPath === '/api/site/exchange-rates' && isReadMethod) {
       res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=600');
       res.setHeader('CDN-Cache-Control', 'public, max-age=600, stale-while-revalidate=600');
-    } else if (reqPath.startsWith('/api/site/') || reqPath.startsWith('/api/inventory/')) {
+    } else if (
+      reqPath.startsWith('/api/site/') ||
+      reqPath.startsWith('/api/inventory/') ||
+      reqPath.startsWith('/api/payments/')
+    ) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.setHeader('CDN-Cache-Control', 'no-store');
       res.setHeader('Pragma', 'no-cache');
@@ -2116,6 +2120,11 @@ async function startServer() {
       lastSupabaseCheckTime = 0;
       lastSupabaseDbError = null;
       lastSupabaseStorageError = null;
+    },
+    onIntegrationChanged: (slug) => {
+      if (slug === 'paypal') {
+        paypalService.clearTokenCache();
+      }
     },
   });
 

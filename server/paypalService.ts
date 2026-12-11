@@ -137,20 +137,44 @@ export function createPayPalService(getRuntime: () => ApiIntegrationsRuntimeServ
     const vaultCfg = runtime?.getDecryptedRuntimeConfig('paypal') || null;
 
     if (vaultCfg) {
-      const vaultClientId = String(vaultCfg.profile.publicKey || vaultCfg.profile.apiKey || '').trim();
-      const vaultClientSecret = String(vaultCfg.profile.apiSecret || '').trim();
-      const vaultMode: PayPalMode = vaultCfg.environment === 'production' ? 'live' : 'sandbox';
-      const vaultBaseUrl = resolveAllowedBaseUrl(vaultMode, vaultCfg.profile.endpointUrl);
+      const pickClientId = (prof: { apiKey?: string; publicKey?: string }) =>
+        String(prof.apiKey || prof.publicKey || '').trim();
+      const pickSecret = (prof: { apiSecret?: string }) => String(prof.apiSecret || '').trim();
 
-      if (vaultClientId && vaultClientSecret) {
+      const activeClientId = pickClientId(vaultCfg.profile);
+      const activeSecret = pickSecret(vaultCfg.profile);
+      const activeMode: PayPalMode = vaultCfg.environment === 'production' ? 'live' : 'sandbox';
+      const activeBaseUrl = resolveAllowedBaseUrl(activeMode, vaultCfg.profile.endpointUrl);
+
+      if (activeClientId && activeSecret) {
         return {
           enabled: Boolean(vaultCfg.enabled),
-          clientId: vaultClientId,
-          clientSecret: vaultClientSecret,
-          mode: vaultBaseUrl === LIVE_BASE_URL ? 'live' : 'sandbox',
-          baseUrl: vaultBaseUrl,
+          clientId: activeClientId,
+          clientSecret: activeSecret,
+          mode: activeBaseUrl === LIVE_BASE_URL ? 'live' : 'sandbox',
+          baseUrl: activeBaseUrl,
           source: 'admin_vault',
         };
+      }
+
+      // If the active environment doesn't have a complete key pair yet, fall back to the other environment
+      const altEnv = vaultCfg.environment === 'production' ? 'development' : 'production';
+      const altCfg = runtime?.getDecryptedRuntimeConfigForEnv?.('paypal', altEnv) || null;
+      if (altCfg) {
+        const altClientId = pickClientId(altCfg.profile);
+        const altSecret = pickSecret(altCfg.profile);
+        const altMode: PayPalMode = altEnv === 'production' ? 'live' : 'sandbox';
+        const altBaseUrl = resolveAllowedBaseUrl(altMode, altCfg.profile.endpointUrl);
+        if (altClientId && altSecret) {
+          return {
+            enabled: Boolean(vaultCfg.enabled),
+            clientId: altClientId,
+            clientSecret: altSecret,
+            mode: altBaseUrl === LIVE_BASE_URL ? 'live' : 'sandbox',
+            baseUrl: altBaseUrl,
+            source: 'admin_vault',
+          };
+        }
       }
     }
 
@@ -229,6 +253,11 @@ export function createPayPalService(getRuntime: () => ApiIntegrationsRuntimeServ
     const data: any = await response.json().catch(() => ({}));
     if (!response.ok || !data?.access_token) {
       tokenCache = null;
+      if (response.status === 401 && creds.clientId.startsWith('BAA')) {
+        throw new Error(
+          'PayPal credentials mismatch: BAA... is a Hosted Button ID. Please use your REST API App Client ID & Secret from developer.paypal.com -> Apps & Credentials.'
+        );
+      }
       const reason = data?.error_description || data?.error || `HTTP ${response.status}`;
       throw new Error(`PayPal authentication failed: ${reason}`);
     }
