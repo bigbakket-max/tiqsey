@@ -468,11 +468,11 @@ export default function SearchBar({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.98 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className={`absolute top-full mt-2.5 bg-white dark:bg-slate-900 shadow-[0_24px_50px_rgba(0,0,0,0.18)] border border-slate-200/90 dark:border-slate-800 overflow-hidden z-[999999] ${
+            className={`absolute top-full mt-2.5 bg-white dark:bg-slate-900 shadow-[0_24px_50px_rgba(0,0,0,0.18)] border border-slate-200/90 dark:border-slate-800 overflow-hidden z-[999999] max-w-[calc(100vw-24px)] ${
               isCompact
                 ? isPageFilter
-                  ? "left-0 right-0 md:right-auto md:w-[580px] lg:w-[620px] rounded-2xl"
-                  : "right-0 w-[calc(100vw-24px)] sm:w-[460px] md:w-[580px] lg:w-[620px] rounded-2xl"
+                  ? "left-0 right-0 md:right-auto md:w-[540px] lg:w-[600px] rounded-2xl"
+                  : "left-0 right-0 lg:left-auto lg:right-0 lg:w-[560px] xl:w-[620px] rounded-2xl"
                 : "left-1/2 -translate-x-1/2 w-[calc(100vw-24px)] sm:w-[540px] md:w-[640px] lg:w-[700px] rounded-2xl sm:rounded-[24px]"
             }`}
           >

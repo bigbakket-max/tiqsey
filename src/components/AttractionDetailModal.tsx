@@ -1557,7 +1557,7 @@ export default function AttractionDetailModal({
       </Helmet>
       
       {/* Top pristine Header Navigation bar */}
-      <div id="booking-sticky-header" className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-gray-200 dark:border-slate-800 px-3 sm:px-4 py-2 sm:py-2.5 shadow-xs">
+      <div id="booking-sticky-header" className="relative lg:sticky lg:top-[68px] z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-gray-200 dark:border-slate-800 px-3 sm:px-4 py-2 sm:py-2.5 shadow-xs">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
           <button 
             id="back-list-btn"
@@ -2168,7 +2168,7 @@ export default function AttractionDetailModal({
                     </div>
 
                     {/* STEP D: Required Traveler Details */}
-                    <div className="bg-white dark:bg-slate-900 p-6 rounded-[24px] border border-gray-200 dark:border-slate-800 space-y-5 shadow-3xs">
+                    <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-[24px] border border-gray-200 dark:border-slate-800 space-y-5 shadow-3xs">
                       <div className="flex items-center gap-2.5">
                         <div className="w-[6px] h-[22px] bg-[#e3000f] rounded-sm shrink-0" />
                         <h3 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
@@ -2596,7 +2596,7 @@ export default function AttractionDetailModal({
                 
                 {/* Title & Metadata Header - Below the images */}
                 <div id="booking-title-section" className="space-y-2 mb-6">
-                  <h1 className="text-2xl sm:text-3.5xl lg:text-[34px] font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
+                  <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
                     {attraction.name}
                   </h1>
 
@@ -2692,7 +2692,7 @@ export default function AttractionDetailModal({
                           setSelectedPackageId(pkg.id);
                           setExpandedPackageId(pkg.id);
                         }}
-                        className={`relative rounded-2xl transition-all duration-300 select-none outline-none scroll-mt-24 p-5 cursor-pointer ${
+                        className={`relative rounded-2xl transition-all duration-300 select-none outline-none scroll-mt-24 p-4 sm:p-5 cursor-pointer ${
                           isSelected
                             ? 'bg-white dark:bg-slate-900 border-2 border-[#e3000f] shadow-xs'
                             : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
@@ -2786,10 +2786,10 @@ export default function AttractionDetailModal({
               </div>
               
               {/* RIGHT COLUMN: Interactive Checkout Pane */}
-              <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-20 z-10 self-start">
+              <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-[132px] z-10 self-start">
                 
                 {/* Dynamic Checkout Box matching screenshot */}
-                <div id="booking-checkout-box" className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-6 shadow-xs select-none space-y-4">
+                <div id="booking-checkout-box" className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-6 shadow-xs select-none space-y-4">
                   
                   {(() => {
                     const originalPricePerItem = attraction?.discountPrice 
@@ -2941,7 +2941,7 @@ export default function AttractionDetailModal({
                               e.stopPropagation();
                               toggleWishlist(attr);
                             }}
-                            className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-white/95 dark:bg-slate-900/90 backdrop-blur-xs flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-red-500 dark:hover:text-red-400 shadow-xs hover:scale-110 active:scale-95 transition-all cursor-pointer"
+                            className="absolute top-2.5 right-2.5 w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-white/95 dark:bg-slate-900/90 backdrop-blur-xs flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-red-500 dark:hover:text-red-400 shadow-xs hover:scale-110 active:scale-95 transition-all cursor-pointer"
                             aria-label="Save to Wishlist"
                           >
                             <Heart className={`w-4 h-4 ${isWish ? 'fill-red-500 text-red-500' : ''}`} />
@@ -3485,7 +3485,7 @@ export default function AttractionDetailModal({
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">
                   Quick Share
                 </span>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {/* Email */}
                   <a
                     href={`mailto:?subject=${encodeURIComponent(

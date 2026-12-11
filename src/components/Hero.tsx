@@ -222,7 +222,7 @@ export default function Hero({ onSelectDestination, onSearch }: HeroProps) {
               {t('heroEyebrow', 'DISCOVER. DREAM. EXPLORE.')}
             </span>
 
-            <h1 className="text-[30px] sm:text-4xl md:text-5xl lg:text-[52px] xl:text-[56px] font-black text-slate-900 dark:text-white tracking-tight leading-[1.08] max-w-[700px] mx-auto mb-2">
+            <h1 className="text-[28px] min-[375px]:text-[32px] sm:text-4xl md:text-5xl lg:text-[52px] xl:text-[56px] font-black text-slate-900 dark:text-white tracking-tight leading-[1.08] max-w-[700px] mx-auto mb-2 [text-wrap:balance]">
               <span className="block font-black text-slate-900 dark:text-white">
                 {t('heroTitle1', 'Explore')}
               </span>
@@ -232,7 +232,7 @@ export default function Hero({ onSelectDestination, onSearch }: HeroProps) {
               <span className="block font-black text-brand">
                 {t('heroTitle3', 'experiences')}
               </span>
-              <span className="inline-flex items-center justify-center flex-wrap gap-x-2 font-['Sedgwick_Ave','Caveat_Brush','Caveat',cursive] font-normal text-[32px] sm:text-[42px] md:text-[50px] lg:text-[56px] xl:text-[62px] tracking-[0.01em] leading-[1.15] mt-1 max-w-full">
+              <span className="inline-flex items-center justify-center flex-wrap gap-x-2 font-['Sedgwick_Ave','Caveat_Brush','Caveat',cursive] font-normal text-[30px] min-[375px]:text-[34px] sm:text-[42px] md:text-[50px] lg:text-[56px] xl:text-[62px] tracking-[0.01em] leading-[1.15] mt-1 max-w-full">
                 <span className="relative inline-block -rotate-[1.5deg] px-2 pb-1">
                   <span className="bg-gradient-to-r from-[#ea580c] via-[#f97316] to-[#f59e0b] dark:from-[#fb923c] dark:via-[#f97316] dark:to-[#fbbf24] bg-clip-text text-transparent">
                     {t('heroTitle4', 'around the world')}

@@ -56,7 +56,7 @@ export default function Newsletter() {
                 <span>You&apos;re subscribed to Tiqsey travel deals &amp; priority offers.</span>
               </div>
             ) : (
-              <form className="flex flex-col sm:flex-row gap-2 max-w-md mx-auto sm:mx-0 mt-3" onSubmit={handleSubmit} noValidate>
+              <form className="flex flex-col sm:flex-row gap-2.5 max-w-md mx-auto sm:mx-0 mt-3" onSubmit={handleSubmit} noValidate>
                 <input 
                   type="email"
                   value={email}
@@ -66,11 +66,11 @@ export default function Newsletter() {
                   }}
                   placeholder={t('yourEmail')} 
                   aria-label="Email address for newsletter"
-                  className="flex-1 bg-white/10 backdrop-blur-md border border-white/30 rounded-full px-4 py-2 text-white placeholder:text-white/60 font-semibold focus:outline-none focus:border-white transition-all text-xs"
+                  className="flex-1 min-h-[44px] bg-white/10 backdrop-blur-md border border-white/30 rounded-full px-4 py-2.5 text-white placeholder:text-white/60 font-semibold focus:outline-none focus:border-white transition-all text-sm sm:text-xs"
                 />
                 <button
                   type="submit"
-                  className="bg-white text-slate-950 hover:bg-slate-100 font-extrabold px-5 py-2 rounded-full text-xs uppercase tracking-wider hover:scale-103 active:scale-97 transition-all shadow-md whitespace-nowrap cursor-pointer"
+                  className="min-h-[44px] bg-white text-slate-950 hover:bg-slate-100 font-extrabold px-6 py-2.5 rounded-full text-xs uppercase tracking-wider hover:scale-103 active:scale-97 transition-all shadow-md whitespace-nowrap cursor-pointer"
                 >
                   {t('subscribe')}
                 </button>

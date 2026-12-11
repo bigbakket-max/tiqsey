@@ -97,10 +97,10 @@ export default function Footer({ onExplore, onNavigate }: { onExplore?: () => vo
 
       <div className="max-w-7xl mx-auto px-3 sm:px-6 md:px-10 relative z-10">
         <div className="bg-[#071124] rounded-2xl md:rounded-3xl p-5 sm:p-8 md:p-10 border border-slate-800/80 shadow-2xl">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-6 pb-10 border-b border-slate-800/80">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-6 pb-10 border-b border-slate-800/80">
             
             {/* Column 1: Brand & Support Card (4 cols) */}
-            <div className="lg:col-span-4 space-y-6">
+            <div className="sm:col-span-2 lg:col-span-4 space-y-6">
               <div>
                 <span className="text-3xl md:text-4xl font-black tracking-tight text-white block">
                   Tiqsey<span className="text-[#e3000f]">.</span>
@@ -116,7 +116,7 @@ export default function Footer({ onExplore, onNavigate }: { onExplore?: () => vo
                   href={facebookHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-9 h-9 rounded-full bg-[#0e1d38] hover:bg-[#e3000f] text-slate-300 hover:text-white flex items-center justify-center transition-all duration-200 border border-slate-800/80 shadow-xs"
+                  className="w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-[#0e1d38] hover:bg-[#e3000f] text-slate-300 hover:text-white flex items-center justify-center transition-all duration-200 border border-slate-800/80 shadow-xs"
                   aria-label="Facebook"
                   title="Facebook"
                 >
@@ -126,7 +126,7 @@ export default function Footer({ onExplore, onNavigate }: { onExplore?: () => vo
                   href={instagramHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-9 h-9 rounded-full bg-[#0e1d38] hover:bg-[#e3000f] text-slate-300 hover:text-white flex items-center justify-center transition-all duration-200 border border-slate-800/80 shadow-xs"
+                  className="w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-[#0e1d38] hover:bg-[#e3000f] text-slate-300 hover:text-white flex items-center justify-center transition-all duration-200 border border-slate-800/80 shadow-xs"
                   aria-label="Instagram"
                   title="Instagram"
                 >
@@ -134,7 +134,7 @@ export default function Footer({ onExplore, onNavigate }: { onExplore?: () => vo
                 </a>
                 <a
                   href={`mailto:${supportEmailAddr}`}
-                  className="w-9 h-9 rounded-full bg-[#0e1d38] hover:bg-[#e3000f] text-slate-300 hover:text-white flex items-center justify-center transition-all duration-200 border border-slate-800/80 shadow-xs"
+                  className="w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-[#0e1d38] hover:bg-[#e3000f] text-slate-300 hover:text-white flex items-center justify-center transition-all duration-200 border border-slate-800/80 shadow-xs"
                   aria-label="Gmail / Email Support"
                   title={`Email Us (${supportEmailAddr})`}
                 >
@@ -215,7 +215,7 @@ export default function Footer({ onExplore, onNavigate }: { onExplore?: () => vo
             </div>
 
             {/* Column 4: Support & Media + Newsletter (4 cols in lg) */}
-            <div className="lg:col-span-4 space-y-4">
+            <div className="sm:col-span-2 lg:col-span-4 space-y-4">
               <div>
                 <h4 className="font-extrabold text-white text-sm uppercase tracking-wider">Support & Media</h4>
                 <div className="w-5 h-[2px] bg-[#e3000f] rounded-full mt-2" />
@@ -249,19 +249,20 @@ export default function Footer({ onExplore, onNavigate }: { onExplore?: () => vo
                   Get the latest travel deals and inspiration straight to your inbox.
                 </p>
 
-                <form onSubmit={handleSubscribe} className="relative flex items-center">
+                <form onSubmit={handleSubscribe} className="relative flex items-center max-w-md">
                   <input
                     type="email"
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
                     placeholder="Enter your email"
                     required
-                    className="w-full bg-[#0d1a33]/90 text-white text-sm px-4 py-2.5 rounded-full border border-slate-800/80 focus:outline-none focus:border-[#e3000f] placeholder:text-slate-500 pr-12 font-medium transition-all"
+                    className="w-full min-h-[44px] bg-[#0d1a33]/90 text-white text-sm px-4 py-2.5 rounded-full border border-slate-800/80 focus:outline-none focus:border-[#e3000f] placeholder:text-slate-500 pr-12 font-medium transition-all"
                   />
                   <button
                     type="submit"
-                    className="absolute right-1.5 w-8 h-8 rounded-full bg-[#e3000f] hover:bg-red-600 text-white flex items-center justify-center transition-all shadow-md cursor-pointer active:scale-95 shrink-0"
+                    className="absolute right-1.5 w-9 h-9 rounded-full bg-[#e3000f] hover:bg-red-600 text-white flex items-center justify-center transition-all shadow-md cursor-pointer active:scale-95 shrink-0"
                     title="Subscribe"
+                    aria-label="Subscribe to newsletter"
                   >
                     {subscribed ? <Check className="w-4 h-4 stroke-[3]" /> : <ArrowRight className="w-4 h-4 stroke-[2.5]" />}
                   </button>
@@ -347,10 +348,10 @@ export default function Footer({ onExplore, onNavigate }: { onExplore?: () => vo
             </div>
 
             {/* Language & Currency Selectors */}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 onClick={() => setSettingsModalOpen(true)}
-                className="flex items-center gap-1.5 bg-[#0d1a33] hover:bg-[#122240] text-slate-200 text-xs px-3 py-1.5 rounded-lg border border-slate-800 font-semibold transition-all cursor-pointer shadow-xs active:scale-95"
+                className="flex items-center gap-1.5 min-h-[40px] bg-[#0d1a33] hover:bg-[#122240] text-slate-200 text-xs px-3 py-2 rounded-lg border border-slate-800 font-semibold transition-all cursor-pointer shadow-xs active:scale-95"
               >
                 <Globe className="w-3.5 h-3.5 text-slate-400" />
                 <span className="uppercase">{language.code}</span>
@@ -359,7 +360,7 @@ export default function Footer({ onExplore, onNavigate }: { onExplore?: () => vo
 
               <button
                 onClick={() => setSettingsModalOpen(true)}
-                className="flex items-center gap-1.5 bg-[#0d1a33] hover:bg-[#122240] text-slate-200 text-xs px-3 py-1.5 rounded-lg border border-slate-800 font-semibold transition-all cursor-pointer shadow-xs active:scale-95"
+                className="flex items-center gap-1.5 min-h-[40px] bg-[#0d1a33] hover:bg-[#122240] text-slate-200 text-xs px-3 py-2 rounded-lg border border-slate-800 font-semibold transition-all cursor-pointer shadow-xs active:scale-95"
               >
                 <div className="w-4 h-3 select-none shrink-0 rounded-xs overflow-hidden flex items-center justify-center border border-slate-700">
                   <SafeFlag

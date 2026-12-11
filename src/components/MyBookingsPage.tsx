@@ -594,7 +594,7 @@ export default function MyBookingsPage({
               </div>
 
               {/* Ticket Details */}
-              <div className="p-6 space-y-6 flex-1 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 overflow-y-auto">
+              <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 flex-1 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 overflow-y-auto">
                 <div className="grid grid-cols-2 gap-y-4 gap-x-2">
                   <div>
                     <span className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider block">
@@ -708,7 +708,7 @@ export default function MyBookingsPage({
               </div>
 
               {/* Print / Action Footer */}
-              <div className="p-5 bg-slate-50 dark:bg-slate-950 border-t border-slate-100 dark:border-slate-850 flex items-center gap-3 shrink-0 select-none">
+              <div className="p-4 sm:p-5 pb-safe bg-slate-50 dark:bg-slate-950 border-t border-slate-100 dark:border-slate-850 flex items-center gap-3 shrink-0 select-none">
                 <button
                   onClick={() => {
                     downloadTicketVoucher({

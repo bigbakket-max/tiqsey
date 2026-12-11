@@ -189,6 +189,7 @@ export default function Header({
   const { wishlist } = useWishlist();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileDestinationsOpen, setMobileDestinationsOpen] = useState(false);
+  const [mobileSearchExpanded, setMobileSearchExpanded] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [settingsDefaultTab, setSettingsDefaultTab] = useState<'language' | 'currency'>('language');
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
@@ -241,7 +242,11 @@ export default function Header({
     const handleScroll = () => {
       if (!ticking) {
         window.requestAnimationFrame(() => {
-          setScrolled(window.scrollY > 150);
+          const isNowScrolled = window.scrollY > 150;
+          setScrolled(isNowScrolled);
+          if (!isNowScrolled) {
+            setMobileSearchExpanded(false);
+          }
           ticking = false;
         });
         ticking = true;
@@ -372,8 +377,8 @@ export default function Header({
         <div
           className={`h-[56px] sm:h-[68px] relative z-50 backdrop-blur-md transition-colors ${!scrolled && pageName === "home" && !activeDestination ? "bg-[#f0f4f8]/95 dark:bg-slate-950/95 border-b border-gray-200/60 dark:border-slate-800/50 md:border-b-transparent" : "bg-white/95 dark:bg-slate-900/95 border-b border-gray-100/80 dark:border-slate-850/80"}`}
         >
-          <div className="max-w-[1440px] mx-auto px-2.5 sm:px-4 lg:px-6 h-full flex items-center justify-between gap-2 lg:gap-3 xl:gap-5">
-            <div className="flex items-center gap-2 sm:gap-3 shrink-0 mr-1 sm:mr-2 lg:mr-3 xl:mr-4">
+          <div className="max-w-[1440px] mx-auto px-2.5 sm:px-4 lg:px-5 xl:px-6 h-full flex items-center justify-between gap-1.5 sm:gap-2 lg:gap-2.5 xl:gap-5">
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0 mr-0.5 sm:mr-2 xl:mr-4">
               <div
                 className="flex items-center cursor-pointer shrink-0 transition-all duration-300 hover:opacity-90 active:scale-95 select-none"
                 onClick={() => {
@@ -381,7 +386,7 @@ export default function Header({
                   window.scrollTo(0, 0);
                 }}
               >
-                <span className="font-black tracking-tight text-[22px] sm:text-[25px] text-brand dark:text-brand transition-colors leading-none">
+                <span className="font-black tracking-tight text-[20px] min-[375px]:text-[22px] sm:text-[25px] text-brand dark:text-brand transition-colors leading-none">
                   Tiqsey<span className="text-brand">.</span>
                 </span>
               </div>
@@ -461,7 +466,7 @@ export default function Header({
 
                     {item.type === "region" && (
                       <div className="absolute top-full left-1/2 -translate-x-1/2 mt-0 pt-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
-                        <div className="bg-white dark:bg-slate-900 shadow-2xl border border-slate-100 dark:border-slate-800 rounded-2xl p-6 w-[860px] transform origin-top scale-95 group-hover:scale-100 transition-all duration-200 grid grid-cols-3 gap-4">
+                        <div className="bg-white dark:bg-slate-900 shadow-2xl border border-slate-100 dark:border-slate-800 rounded-2xl p-6 w-[860px] max-w-[calc(100vw-32px)] transform origin-top scale-95 group-hover:scale-100 transition-all duration-200 grid grid-cols-3 gap-4">
                           {POPULAR_REGIONS.map((region, rIdx) => (
                             <a
                               key={rIdx}
@@ -496,7 +501,7 @@ export default function Header({
 
                     {item.type === "destination" && (
                       <div className="absolute top-full left-1/2 -translate-x-1/2 mt-0 pt-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
-                        <div className="bg-white dark:bg-slate-900 shadow-2xl border border-slate-100 dark:border-slate-800 rounded-2xl p-6 w-[860px] transform origin-top scale-95 group-hover:scale-100 transition-all duration-200 grid grid-cols-4 gap-4">
+                        <div className="bg-white dark:bg-slate-900 shadow-2xl border border-slate-100 dark:border-slate-800 rounded-2xl p-6 w-[860px] max-w-[calc(100vw-32px)] transform origin-top scale-95 group-hover:scale-100 transition-all duration-200 grid grid-cols-4 gap-4">
                           {POPULAR_DESTINATIONS.map((dest, dIdx) => (
                             <a
                               key={dIdx}
@@ -534,9 +539,9 @@ export default function Header({
             </div>
 
             {/* Desktop Actions */}
-            <div className="hidden lg:flex items-center justify-end gap-2 lg:gap-2.5 shrink-0">
+            <div className="hidden lg:flex items-center justify-end gap-1.5 xl:gap-2.5 shrink-0">
               {/* Desktop Search Bar */}
-              <div className="w-[180px] lg:w-[220px] xl:w-[280px] 2xl:w-[320px] relative hidden lg:block transition-all duration-300">
+              <div className="w-[170px] xl:w-[250px] 2xl:w-[310px] relative hidden lg:block transition-all duration-300">
                 <SearchBar
                   isCompact={true}
                   onSearch={(query) => {
@@ -553,7 +558,7 @@ export default function Header({
                 onClick={onWishlistOpen}
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.95 }}
-                className="relative flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200/80 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 text-xs font-semibold border border-slate-200/60 dark:border-slate-800 transition-all select-none cursor-pointer shrink-0"
+                className="relative flex items-center gap-1.5 px-2.5 xl:px-3 py-2 rounded-full bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200/80 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 text-xs font-semibold border border-slate-200/60 dark:border-slate-800 transition-all select-none cursor-pointer shrink-0"
                 title="My Favourite"
                 aria-label="My Favourite"
               >
@@ -576,7 +581,7 @@ export default function Header({
                     )}
                   </AnimatePresence>
                 </div>
-                <span className="font-semibold text-slate-700 dark:text-slate-200 text-xs whitespace-nowrap">My Favourite</span>
+                <span className="hidden xl:inline font-semibold text-slate-700 dark:text-slate-200 text-xs whitespace-nowrap">My Favourite</span>
               </motion.button>
 
               {/* Language Trigger & Quick Dropdown */}
@@ -586,7 +591,7 @@ export default function Header({
                     setLangDropdownOpen(!langDropdownOpen);
                     setCurrDropdownOpen(false);
                   }}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-full bg-white dark:bg-slate-900 border transition-all active:scale-95 select-none cursor-pointer shrink-0 font-sans ${
+                  className={`flex items-center gap-1.5 xl:gap-2 px-2.5 xl:px-3 py-2 rounded-full bg-white dark:bg-slate-900 border transition-all active:scale-95 select-none cursor-pointer shrink-0 font-sans ${
                     langDropdownOpen
                       ? "border-[#e3000f] ring-2 ring-[#e3000f]/15"
                       : "border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -693,7 +698,7 @@ export default function Header({
                     setCurrDropdownOpen(!currDropdownOpen);
                     setLangDropdownOpen(false);
                   }}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-full bg-white dark:bg-slate-900 border transition-all active:scale-95 select-none cursor-pointer shrink-0 font-sans ${
+                  className={`flex items-center gap-1.5 xl:gap-2 px-2.5 xl:px-3 py-2 rounded-full bg-white dark:bg-slate-900 border transition-all active:scale-95 select-none cursor-pointer shrink-0 font-sans ${
                     currDropdownOpen
                       ? "border-[#e3000f] ring-2 ring-[#e3000f]/15"
                       : "border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -870,7 +875,7 @@ export default function Header({
                   onClick={() => {
                     if (onNavigate) onNavigate("sign-in");
                   }}
-                  className="px-5 py-2 text-[14px] font-bold text-white bg-brand hover:bg-brand-dark rounded-full transition-all duration-200 shadow-xs active:scale-95 cursor-pointer shrink-0"
+                  className="px-3.5 xl:px-5 py-2 text-[13px] xl:text-[14px] font-bold text-white bg-brand hover:bg-brand-dark rounded-full transition-all duration-200 shadow-xs active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   Sign In
                 </button>
@@ -878,11 +883,35 @@ export default function Header({
             </div>
 
             {/* Mobile Menu Toggle & Wishlist button */}
-            <div className="flex lg:hidden items-center gap-1">
+            <div className="flex lg:hidden items-center gap-0.5 sm:gap-1">
+              {/* Quick Search Toggle when scrolled past top on mobile */}
+              {scrolled && (
+                <motion.button
+                  type="button"
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  onClick={() => setMobileSearchExpanded((prev) => !prev)}
+                  className={`min-w-[40px] min-h-[40px] w-10 h-10 rounded-full flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+                    mobileSearchExpanded
+                      ? "bg-brand/10 text-brand"
+                      : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  }`}
+                  title="Search"
+                  aria-label="Toggle search bar"
+                  aria-expanded={mobileSearchExpanded}
+                >
+                  {mobileSearchExpanded ? (
+                    <X className="w-4.5 h-4.5" strokeWidth={2.25} />
+                  ) : (
+                    <Search className="w-4.5 h-4.5" strokeWidth={2.25} />
+                  )}
+                </motion.button>
+              )}
+
               {/* Compact Settings Trigger */}
               <button
                 onClick={() => setSettingsModalOpen(true)}
-                className="flex items-center gap-1 min-h-[40px] h-9 px-2.5 rounded-full text-slate-700 dark:text-slate-300 hover:bg-slate-100/60 dark:hover:bg-slate-850/60 border border-slate-200/60 dark:border-slate-800 transition-all active:scale-95 select-none cursor-pointer shrink-0 bg-white/80 dark:bg-slate-900/80 shadow-2xs"
+                className="flex items-center gap-1 min-h-[40px] h-9 px-2 min-[375px]:px-2.5 rounded-full text-slate-700 dark:text-slate-300 hover:bg-slate-100/60 dark:hover:bg-slate-850/60 border border-slate-200/60 dark:border-slate-800 transition-all active:scale-95 select-none cursor-pointer shrink-0 bg-white/80 dark:bg-slate-900/80 shadow-2xs"
                 title={`${language.code.toUpperCase()} / ${currency.code.toUpperCase()}`}
               >
                 <div className="w-4 h-3 select-none shrink-0 border border-slate-100 dark:border-slate-800 rounded-[2px] overflow-hidden bg-slate-100 dark:bg-slate-900 flex items-center justify-center">
@@ -895,7 +924,7 @@ export default function Header({
                 </div>
                 <span className="text-[11px] font-bold uppercase">{language.code}</span>
                 <span className="text-slate-300 dark:text-slate-700 text-[10px]">•</span>
-                <div className="w-4 h-3 select-none shrink-0 border border-slate-100 dark:border-slate-800 rounded-[2px] overflow-hidden bg-slate-100 dark:bg-slate-900 flex items-center justify-center">
+                <div className="hidden min-[360px]:flex w-4 h-3 select-none shrink-0 border border-slate-100 dark:border-slate-800 rounded-[2px] overflow-hidden bg-slate-100 dark:bg-slate-900 items-center justify-center">
                   <SafeFlag
                     src={`https://flagcdn.com/w40/${getCurrencyCountryCode(currency.code)}.png`}
                     alt={`${currency.code} flag`}
@@ -963,17 +992,23 @@ export default function Header({
           </div>
         </div>
 
-        {/* Mobile Search Bar */}
-        <div className="lg:hidden px-3 sm:px-4 pb-2.5 pt-1">
-          <SearchBar
-            isCompact={true}
-            onSearch={(query) => {
-              if (onSearch) onSearch(query);
-            }}
-            onSelectAttraction={onViewAttraction}
-            placeholder="Find places, tours, things to do..."
-          />
-        </div>
+        {/* Mobile Search Bar (visible at page top or when expanded while scrolled) */}
+        {(!scrolled || mobileSearchExpanded) && (
+          <div className="lg:hidden px-3 sm:px-4 pb-2.5 pt-1 border-b border-slate-100/80 dark:border-slate-800/80">
+            <SearchBar
+              isCompact={true}
+              onSearch={(query) => {
+                setMobileSearchExpanded(false);
+                if (onSearch) onSearch(query);
+              }}
+              onSelectAttraction={(id) => {
+                setMobileSearchExpanded(false);
+                if (onViewAttraction) onViewAttraction(id);
+              }}
+              placeholder="Find places, tours, things to do..."
+            />
+          </div>
+        )}
 
         {/* Universal Menu Drawer */}
         <AnimatePresence>
@@ -991,17 +1026,19 @@ export default function Header({
                 animate={{ x: 0 }}
                 exit={{ x: "-100%" }}
                 transition={{ type: "spring", bounce: 0, duration: 0.4 }}
-                className="fixed top-0 left-0 bottom-0 w-[85vw] max-w-[360px] bg-white dark:bg-slate-950 z-[70] shadow-2xl flex flex-col overflow-y-auto"
+                className="fixed top-0 left-0 bottom-0 w-[85vw] max-w-[360px] bg-white dark:bg-slate-950 z-[70] shadow-2xl flex flex-col overflow-y-auto pb-safe"
               >
-                <div className="flex items-center justify-between p-6 border-b border-gray-100 dark:border-slate-800">
+                <div className="flex items-center justify-between p-5 sm:p-6 border-b border-gray-100 dark:border-slate-800">
                   <div className="flex items-center gap-2">
-                    <span className="font-black tracking-tight text-3xl text-brand dark:text-brand select-none">
+                    <span className="font-black tracking-tight text-2xl sm:text-3xl text-brand dark:text-brand select-none">
                       Tiqsey<span className="text-brand">.</span>
                     </span>
                   </div>
                   <button
+                    type="button"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="p-2 rounded-lg bg-gray-50 dark:bg-slate-900 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors"
+                    aria-label="Close navigation menu"
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-gray-50 dark:bg-slate-900 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer"
                   >
                     <X className="w-5 h-5" />
                   </button>

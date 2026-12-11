@@ -683,9 +683,13 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
   const contentInner = (
     <div
       className={`relative z-10 max-w-[1440px] mx-auto w-full px-3 sm:px-6 ${
+        config.dismissible ? 'pr-10 sm:pr-12' : ''
+      } ${
+        config.showCountdown && !forceCompact ? 'xl:px-48' : ''
+      } ${
         forceCompact ? 'py-2' : 'py-2 sm:py-2.5'
       } flex items-center justify-center gap-x-3 gap-y-1.5 ${
-        forceCompact ? 'flex-wrap' : 'flex-wrap sm:flex-nowrap'
+        forceCompact ? 'flex-wrap' : 'flex-wrap xl:flex-nowrap'
       }`}
     >
       {/* Centered Promo Lockup with Optional Angled Ribbon Accents */}
@@ -753,8 +757,8 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
           className={`${
             forceCompact
               ? 'static'
-              : 'static lg:absolute lg:right-6 xl:right-10 lg:top-1/2 lg:-translate-y-1/2'
-          } ${config.dismissible && !forceCompact ? 'lg:right-12 xl:right-14' : ''} shrink-0`}
+              : 'static xl:absolute xl:right-8 xl:top-1/2 xl:-translate-y-1/2'
+          } ${config.dismissible && !forceCompact ? 'xl:right-14' : ''} shrink-0`}
         >
           <AnnouncementCountdownClock
             styleId={resolveAnnouncementClockStyle(config.clockStyle)}
@@ -779,7 +783,7 @@ export const PromotionalAnnouncementBar: React.FC<PromotionalAnnouncementBarProp
           onClick={handleDismiss}
           aria-label="Dismiss promotional announcement"
           style={customColors ? { color: customColors.textColor } : undefined}
-          className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-white/85 hover:text-white hover:bg-black/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+          className="absolute right-1.5 sm:right-3 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md text-white/85 hover:text-white hover:bg-black/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
         </button>

@@ -41,7 +41,7 @@ function RecentlyViewedCard({ item, onSelect, formatPrice }: RecentlyViewedCardP
   return (
     <div
       onClick={() => onSelect(item.id)}
-      className="group cursor-pointer shrink-0 snap-start w-[78vw] max-w-[290px] sm:max-w-none sm:w-[calc(50%-12px)] lg:w-[calc(25%-18px)] bg-white dark:bg-slate-950 rounded-2xl overflow-hidden border border-slate-100 dark:border-slate-850/80 shadow-[0_8px_30px_-10px_rgba(0,0,0,0.04)] hover:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.08)] hover:-translate-y-1 transition-all duration-500 flex flex-col h-full"
+      className="group cursor-pointer shrink-0 snap-start w-[78vw] max-w-[290px] sm:max-w-none sm:w-[calc(50%-10px)] md:w-[calc(33.333%-16px)] lg:w-[calc(25%-18px)] bg-white dark:bg-slate-950 rounded-2xl overflow-hidden border border-slate-100 dark:border-slate-850/80 shadow-[0_8px_30px_-10px_rgba(0,0,0,0.04)] hover:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.08)] hover:-translate-y-1 transition-all duration-500 flex flex-col h-full"
     >
       <div className="relative aspect-[1.4/1] overflow-hidden bg-slate-100 dark:bg-slate-900">
         <img 
@@ -170,7 +170,7 @@ export default function RecentlyViewed({ items, onSelect, onClear }: RecentlyVie
             type="button"
             onClick={scrollLeft}
             disabled={!showLeftScroll}
-            className={`hidden md:flex absolute -left-5 top-[40%] -translate-y-1/2 z-40 w-11 h-11 rounded-full bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 items-center justify-center text-slate-800 dark:text-slate-100 shadow-[0_8px_30px_rgba(0,0,0,0.12)] active:scale-95 transition-all duration-300 select-none cursor-pointer ${
+            className={`hidden md:flex absolute left-1.5 xl:-left-5 top-[40%] -translate-y-1/2 z-40 w-11 h-11 rounded-full bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 items-center justify-center text-slate-800 dark:text-slate-100 shadow-[0_8px_30px_rgba(0,0,0,0.12)] active:scale-95 transition-all duration-300 select-none cursor-pointer ${
               !showLeftScroll ? 'opacity-0 pointer-events-none scale-90' : 'opacity-100 hover:scale-105'
             }`}
             aria-label="Previous"
@@ -183,7 +183,7 @@ export default function RecentlyViewed({ items, onSelect, onClear }: RecentlyVie
             type="button"
             onClick={scrollRight}
             disabled={!showRightScroll}
-            className={`hidden md:flex absolute -right-5 top-[40%] -translate-y-1/2 z-40 w-11 h-11 rounded-full bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 items-center justify-center text-slate-800 dark:text-slate-100 shadow-[0_8px_30px_rgba(0,0,0,0.12)] active:scale-95 transition-all duration-300 select-none cursor-pointer ${
+            className={`hidden md:flex absolute right-1.5 xl:-right-5 top-[40%] -translate-y-1/2 z-40 w-11 h-11 rounded-full bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 items-center justify-center text-slate-800 dark:text-slate-100 shadow-[0_8px_30px_rgba(0,0,0,0.12)] active:scale-95 transition-all duration-300 select-none cursor-pointer ${
               !showRightScroll ? 'opacity-0 pointer-events-none scale-90' : 'opacity-100 hover:scale-105'
             }`}
             aria-label="Next"

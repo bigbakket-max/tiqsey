@@ -160,7 +160,7 @@ export default function HotDeals({
             type="button"
             onClick={scrollLeft}
             disabled={!showLeftScroll}
-            className={`hidden md:flex absolute -left-5 top-[45%] -translate-y-1/2 z-40 w-11 h-11 rounded-full bg-[#131938]/95 backdrop-blur-md border border-orange-500/40 items-center justify-center text-orange-400 hover:text-white hover:bg-orange-500 hover:border-orange-500 shadow-[0_8px_20px_rgba(0,0,0,0.5)] active:scale-90 transition-all duration-300 select-none cursor-pointer ${
+            className={`hidden md:flex absolute left-1.5 xl:-left-5 top-[45%] -translate-y-1/2 z-40 w-11 h-11 rounded-full bg-[#131938]/95 backdrop-blur-md border border-orange-500/40 items-center justify-center text-orange-400 hover:text-white hover:bg-orange-500 hover:border-orange-500 shadow-[0_8px_20px_rgba(0,0,0,0.5)] active:scale-90 transition-all duration-300 select-none cursor-pointer ${
               !showLeftScroll
                 ? "opacity-0 pointer-events-none scale-90"
                 : "opacity-100 hover:scale-105"
@@ -175,7 +175,7 @@ export default function HotDeals({
             type="button"
             onClick={scrollRight}
             disabled={!showRightScroll}
-            className={`hidden md:flex absolute -right-5 top-[45%] -translate-y-1/2 z-40 w-11 h-11 rounded-full bg-[#131938]/95 backdrop-blur-md border border-orange-500/40 items-center justify-center text-orange-400 hover:text-white hover:bg-orange-500 hover:border-orange-500 shadow-[0_8px_20px_rgba(0,0,0,0.5)] active:scale-90 transition-all duration-300 select-none cursor-pointer ${
+            className={`hidden md:flex absolute right-1.5 xl:-right-5 top-[45%] -translate-y-1/2 z-40 w-11 h-11 rounded-full bg-[#131938]/95 backdrop-blur-md border border-orange-500/40 items-center justify-center text-orange-400 hover:text-white hover:bg-orange-500 hover:border-orange-500 shadow-[0_8px_20px_rgba(0,0,0,0.5)] active:scale-90 transition-all duration-300 select-none cursor-pointer ${
               !showRightScroll
                 ? "opacity-0 pointer-events-none scale-90"
                 : "opacity-100 hover:scale-105"
@@ -210,7 +210,7 @@ export default function HotDeals({
                     exit={{ opacity: 0, scale: 0.95 }}
                     transition={{ duration: 0.4 }}
                     onClick={() => onViewAttraction(attr.id)}
-                    className="group cursor-pointer relative bg-[#131838]/85 hover:bg-[#181f45] backdrop-blur-md rounded-2xl overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.4)] hover:shadow-[0_20px_50px_rgba(249,115,22,0.18)] border border-white/10 hover:border-orange-500/40 flex flex-col h-full transform hover:-translate-y-1.5 transition-all duration-300 w-[82vw] max-w-[300px] sm:max-w-none sm:w-[calc(50%-10px)] lg:w-[calc(25%-18px)] shrink-0 snap-start"
+                    className="group cursor-pointer relative bg-[#131838]/85 hover:bg-[#181f45] backdrop-blur-md rounded-2xl overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.4)] hover:shadow-[0_20px_50px_rgba(249,115,22,0.18)] border border-white/10 hover:border-orange-500/40 flex flex-col h-full transform hover:-translate-y-1.5 transition-all duration-300 w-[82vw] max-w-[300px] sm:max-w-none sm:w-[calc(50%-10px)] md:w-[calc(33.333%-16px)] lg:w-[calc(25%-18px)] shrink-0 snap-start"
                   >
                     {/* Top image and badge overlay */}
                     <div className="relative aspect-[4/3] overflow-hidden">

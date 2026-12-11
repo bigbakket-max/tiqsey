@@ -49,7 +49,7 @@ export default function WishlistSidebar({ isOpen, onClose, onViewAttraction, onV
         animate={isOpen ? { x: 0 } : { x: '100%' }}
         exit={{ x: '100%' }}
         transition={{ type: 'spring', damping: 25, stiffness: 220 }}
-        className="fixed right-0 top-0 bottom-0 w-full max-w-[440px] bg-white dark:bg-slate-900 border-l border-slate-100 dark:border-slate-800 shadow-2xl z-[130] flex flex-col font-sans"
+        className="fixed right-0 top-0 bottom-0 w-full max-w-[440px] bg-white dark:bg-slate-900 border-l border-slate-100 dark:border-slate-800 shadow-2xl z-[130] flex flex-col font-sans pb-safe"
         id="wishlist-sidebar-container"
       >
         {/* Header */}

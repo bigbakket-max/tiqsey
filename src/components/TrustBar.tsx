@@ -516,7 +516,7 @@ export default function TrustBar() {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ delay: index * 0.08, duration: 0.35 }}
-                  className="flex flex-col items-start gap-3.5 p-4.5 sm:p-5 md:p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl w-[78vw] max-w-[290px] sm:max-w-none sm:w-auto shrink-0 snap-center hover:-translate-y-1 hover:shadow-md shadow-xs transition-all duration-300"
+                  className="flex flex-col items-start gap-3.5 p-4 sm:p-5 md:p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl w-[78vw] max-w-[290px] sm:max-w-none sm:w-auto shrink-0 snap-center hover:-translate-y-1 hover:shadow-md shadow-xs transition-all duration-300"
                 >
                   <div className="flex items-start justify-start w-full pointer-events-none">
                     {characterElement}

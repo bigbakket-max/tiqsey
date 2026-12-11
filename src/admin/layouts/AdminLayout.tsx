@@ -997,8 +997,8 @@ export default function AdminLayout() {
   return (
     <div className="tiqsey-admin-shell flex flex-col h-[100dvh] bg-[#F8F9FC] dark:bg-slate-950 font-sans antialiased text-slate-900 dark:text-slate-100 overflow-hidden">
       {/* Top Header */}
-      <header className="h-14 md:h-13 bg-gradient-to-r from-[#1e40af] via-[#2563eb] to-[#0284c7] dark:from-[#0f172a] dark:via-[#1e3a5f] dark:to-[#0284c7] border-b border-white/20 dark:border-slate-800 flex items-center justify-between px-3 sm:px-4 lg:px-6 z-30 shrink-0 relative shadow-sm">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+      <header className="h-14 md:h-13 bg-gradient-to-r from-[#1e40af] via-[#2563eb] to-[#0284c7] dark:from-[#0f172a] dark:via-[#1e3a5f] dark:to-[#0284c7] border-b border-white/20 dark:border-slate-800 flex items-center justify-between gap-2 sm:gap-3 px-3 sm:px-4 lg:px-6 z-30 shrink-0 relative shadow-sm">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
           {/* Mobile Sidebar Toggle */}
           <button 
             onClick={() => setMobileMenuOpen(true)}
@@ -1026,8 +1026,8 @@ export default function AdminLayout() {
           </button>
         </div>
 
-        {/* Global Search Bar (Desktop) */}
-        <div className="absolute left-1/2 -translate-x-1/2 max-w-md w-full hidden md:block px-4">
+        {/* Global Search Bar (Tablet & Desktop - flex item prevents overlap) */}
+        <div className="hidden md:block flex-1 max-w-md mx-2 lg:mx-6 min-w-0">
           <form onSubmit={handleGlobalSearch} className="relative group">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
               <Search className="h-3.5 w-3.5 text-slate-400 group-focus-within:text-sky-600 transition-colors" />
@@ -1292,7 +1292,7 @@ export default function AdminLayout() {
                 animate={{ x: 0 }}
                 exit={{ x: '-100%' }}
                 transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                className="relative w-64 max-w-[85%] h-full bg-gradient-to-b from-[#0b1120] via-[#0f172a] to-[#020617] flex flex-col shadow-2xl z-10"
+                className="relative w-64 max-w-[85%] h-full bg-gradient-to-b from-[#0b1120] via-[#0f172a] to-[#020617] flex flex-col shadow-2xl z-10 pb-safe"
               >
                 <div className="flex items-center justify-between p-3 border-b border-slate-800/80">
                   <div className="flex items-center gap-2">
@@ -1300,8 +1300,10 @@ export default function AdminLayout() {
                     <span className="font-extrabold text-white text-base">TIQSEY ADMIN</span>
                   </div>
                   <button 
+                    type="button"
                     onClick={() => setMobileMenuOpen(false)} 
-                    className="p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+                    aria-label="Close navigation menu"
+                    className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
