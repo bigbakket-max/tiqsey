@@ -1,5 +1,6 @@
 import { StrictMode, Suspense, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
+import App from './App.tsx';
 import './index.css';
 import { SettingsProvider } from './contexts/SettingsContext';
 import { AuthProvider } from './contexts/AuthContext';
@@ -19,8 +20,7 @@ import {
 
 installChunkErrorRecovery();
 
-// Lazy-load Admin and Public shells with automatic stale-chunk recovery
-const App = lazyWithRetry(() => import('./App.tsx'));
+// Lazy-load AdminApp only on admin routes so public visitors never download admin code
 const AdminApp = lazyWithRetry(() => import('./admin/AdminApp.tsx'));
 
 function Root() {
@@ -110,15 +110,7 @@ function Root() {
                 </Suspense>
               ) : (
                 <ErrorBoundary>
-                  <Suspense
-                    fallback={
-                      <div className="min-h-screen w-full bg-[#f0f4f8] dark:bg-slate-950 flex items-center justify-center">
-                        <div className="w-8 h-8 rounded-full border-2 border-slate-300 dark:border-slate-700 border-t-[#e3000f] animate-spin" />
-                      </div>
-                    }
-                  >
-                    <App />
-                  </Suspense>
+                  <App />
                 </ErrorBoundary>
               )}
             </BlogProvider>

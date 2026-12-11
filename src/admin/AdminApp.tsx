@@ -1,4 +1,4 @@
-import React, { lazy, Suspense } from 'react';
+import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
@@ -8,38 +8,39 @@ import { DiamondDotsSpinner } from './components/AdminMotion';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { getAdminBasePath } from '../utils/appConfig';
 import { ensureEditorFontsLoaded } from '../utils/editorFonts';
+import { lazyWithRetry } from '../utils/chunkRecovery';
 
-// Route-level code splitting: each admin page & heavy library (Recharts, Tiptap, Jimp, JSZip) loads on demand
-const AdminLayout = lazy(() => import('./layouts/AdminLayout'));
-const AdminSignInPage = lazy(() => import('./pages/AdminSignInPage'));
-const Dashboard = lazy(() => import('./pages/Dashboard'));
-const Inventory = lazy(() => {
+// Route-level code splitting with automatic stale-chunk retry/recovery
+const AdminLayout = lazyWithRetry(() => import('./layouts/AdminLayout'));
+const AdminSignInPage = lazyWithRetry(() => import('./pages/AdminSignInPage'));
+const Dashboard = lazyWithRetry(() => import('./pages/Dashboard'));
+const Inventory = lazyWithRetry(() => {
   ensureEditorFontsLoaded();
   return import('./pages/Inventory');
 });
-const Bookings = lazy(() => import('./pages/Bookings'));
-const Analytics = lazy(() => import('./pages/Analytics'));
-const Blog = lazy(() => import('./pages/Blog'));
-const BlogPostForm = lazy(() => {
+const Bookings = lazyWithRetry(() => import('./pages/Bookings'));
+const Analytics = lazyWithRetry(() => import('./pages/Analytics'));
+const Blog = lazyWithRetry(() => import('./pages/Blog'));
+const BlogPostForm = lazyWithRetry(() => {
   ensureEditorFontsLoaded();
   return import('./pages/BlogPostForm');
 });
-const PromotionalBanners = lazy(() => import('./pages/PromotionalBanners'));
-const PromotionalBannerForm = lazy(() => import('./pages/PromotionalBannerForm'));
-const AnnouncementBarManager = lazy(() => import('./pages/AnnouncementBarManager'));
-const GeminiLogoShowcase = lazy(() => import('./pages/GeminiLogoShowcase'));
-const FaviconManagement = lazy(() => import('./pages/FaviconManagement'));
-const StorageManager = lazy(() => import('./pages/StorageManager'));
-const Customers = lazy(() => import('./pages/Customers'));
-const CouponsManager = lazy(() => import('./pages/CouponsManager'));
-const WebsiteSettings = lazy(() => import('./pages/WebsiteSettings'));
-const ThemeSettings = lazy(() => import('./pages/ThemeSettings'));
-const MenusManager = lazy(() => import('./pages/MenusManager'));
-const Payments = lazy(() => import('./pages/Payments'));
-const Reports = lazy(() => import('./pages/Reports'));
-const Support = lazy(() => import('./pages/Support'));
-const ApiIntegrations = lazy(() => import('./pages/ApiIntegrations'));
-const AdminSettings = lazy(() => import('./pages/AdminSettings'));
+const PromotionalBanners = lazyWithRetry(() => import('./pages/PromotionalBanners'));
+const PromotionalBannerForm = lazyWithRetry(() => import('./pages/PromotionalBannerForm'));
+const AnnouncementBarManager = lazyWithRetry(() => import('./pages/AnnouncementBarManager'));
+const GeminiLogoShowcase = lazyWithRetry(() => import('./pages/GeminiLogoShowcase'));
+const FaviconManagement = lazyWithRetry(() => import('./pages/FaviconManagement'));
+const StorageManager = lazyWithRetry(() => import('./pages/StorageManager'));
+const Customers = lazyWithRetry(() => import('./pages/Customers'));
+const CouponsManager = lazyWithRetry(() => import('./pages/CouponsManager'));
+const WebsiteSettings = lazyWithRetry(() => import('./pages/WebsiteSettings'));
+const ThemeSettings = lazyWithRetry(() => import('./pages/ThemeSettings'));
+const MenusManager = lazyWithRetry(() => import('./pages/MenusManager'));
+const Payments = lazyWithRetry(() => import('./pages/Payments'));
+const Reports = lazyWithRetry(() => import('./pages/Reports'));
+const Support = lazyWithRetry(() => import('./pages/Support'));
+const ApiIntegrations = lazyWithRetry(() => import('./pages/ApiIntegrations'));
+const AdminSettings = lazyWithRetry(() => import('./pages/AdminSettings'));
 
 function AdminFullScreenFallback({ label = 'Loading Tiqsey Admin...' }: { label?: string }) {
   return (

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, lazy, Suspense } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import { AnimatePresence } from "motion/react";
 import Header from "./components/Header";
 import PromotionalAnnouncementBar from "./components/PromotionalAnnouncementBar";
@@ -21,31 +21,32 @@ import LanguageDetectionBanner from "./components/LanguageDetectionBanner";
 import MobileBottomNav from "./components/MobileBottomNav";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ensureEditorFontsLoaded } from "./utils/editorFonts";
+import { lazyWithRetry } from "./utils/chunkRecovery";
 import {
   PUBLIC_SITE_CONFIG_EVENT,
   readLocalWebsiteSettings,
   type WebsiteSettingsConfig,
 } from "./utils/adminConfigClient";
 
-// Route-level code splitting: secondary pages & heavy modals load on demand
-const ActivitiesPage = lazy(() => import("./components/ActivitiesPage"));
-const AttractionDetailModal = lazy(() => import("./components/AttractionDetailModal"));
-const WishlistSidebar = lazy(() => import("./components/WishlistSidebar"));
-const AttractionsAndMuseumsPage = lazy(() => import("./components/AttractionsAndMuseumsPage"));
-const HotDealsPage = lazy(() => import("./components/HotDealsPage"));
-const BlogPage = lazy(() => {
+// Route-level code splitting with automatic stale-chunk retry/recovery
+const ActivitiesPage = lazyWithRetry(() => import("./components/ActivitiesPage"));
+const AttractionDetailModal = lazyWithRetry(() => import("./components/AttractionDetailModal"));
+const WishlistSidebar = lazyWithRetry(() => import("./components/WishlistSidebar"));
+const AttractionsAndMuseumsPage = lazyWithRetry(() => import("./components/AttractionsAndMuseumsPage"));
+const HotDealsPage = lazyWithRetry(() => import("./components/HotDealsPage"));
+const BlogPage = lazyWithRetry(() => {
   ensureEditorFontsLoaded();
   return import("./components/BlogPage");
 });
-const SignInPage = lazy(() => import("./components/SignInPage"));
-const RegisterPage = lazy(() => import("./components/RegisterPage"));
-const WishlistPage = lazy(() => import("./components/WishlistPage"));
-const MyBookingsPage = lazy(() => import("./components/MyBookingsPage"));
-const ProfilePage = lazy(() => import("./components/ProfilePage"));
-const AboutPage = lazy(() => import("./components/AboutPage"));
-const PrivacyPolicyPage = lazy(() => import("./components/PrivacyPolicyPage"));
-const CookiePolicyPage = lazy(() => import("./components/CookiePolicyPage"));
-const TermsAndConditionsPage = lazy(() => import("./components/TermsAndConditionsPage"));
+const SignInPage = lazyWithRetry(() => import("./components/SignInPage"));
+const RegisterPage = lazyWithRetry(() => import("./components/RegisterPage"));
+const WishlistPage = lazyWithRetry(() => import("./components/WishlistPage"));
+const MyBookingsPage = lazyWithRetry(() => import("./components/MyBookingsPage"));
+const ProfilePage = lazyWithRetry(() => import("./components/ProfilePage"));
+const AboutPage = lazyWithRetry(() => import("./components/AboutPage"));
+const PrivacyPolicyPage = lazyWithRetry(() => import("./components/PrivacyPolicyPage"));
+const CookiePolicyPage = lazyWithRetry(() => import("./components/CookiePolicyPage"));
+const TermsAndConditionsPage = lazyWithRetry(() => import("./components/TermsAndConditionsPage"));
 
 function StorefrontRouteFallback() {
   return (

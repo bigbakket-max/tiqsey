@@ -98,7 +98,8 @@ export function installChunkErrorRecovery(): void {
 }
 
 /**
- * Wraps React.lazy with automatic one-shot recovery when a hashed module chunk is missing after a deploy.
+ * Wraps React.lazy with an automatic transient retry and one-shot stale-chunk recovery
+ * when a hashed module chunk is missing after a new deployment.
  */
 export function lazyWithRetry<T extends ComponentType<any>>(
   importer: () => Promise<{ default: T }>
@@ -106,11 +107,20 @@ export function lazyWithRetry<T extends ComponentType<any>>(
   return lazy(async () => {
     try {
       return await importer();
-    } catch (err) {
-      if (isChunkLoadError(err)) {
-        tryRecoverFromChunkError(err);
+    } catch (firstErr) {
+      if (isChunkLoadError(firstErr)) {
+        // Brief retry handles momentary edge propagation or network blips before forcing a reload
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        try {
+          return await importer();
+        } catch (secondErr) {
+          if (isChunkLoadError(secondErr)) {
+            tryRecoverFromChunkError(secondErr);
+          }
+          throw secondErr;
+        }
       }
-      throw err;
+      throw firstErr;
     }
   });
 }
