@@ -277,5 +277,13 @@ export interface Booking {
   paymentCurrency?: string;
   paymentPrice?: number;
   paymentSymbol?: string;
+  paymentMethod?: string;
+  paymentProvider?: string;
+  paymentStatus?: string;
+  paypalOrderId?: string;
+  paypalCaptureId?: string;
+  payerEmail?: string;
+  refundId?: string;
+  refundedAt?: string;
 }
 

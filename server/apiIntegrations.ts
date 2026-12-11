@@ -1181,8 +1181,13 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
         updatedAt: row.updated_at,
       };
       // Strictly allowlist browser-safe public values ONLY
-      if (row.enabled && def?.supportsPublicKey && effective.publicKey) {
-        entry.publicKey = effective.publicKey;
+      if (row.enabled && def?.supportsPublicKey) {
+        const publicVal = row.slug === 'paypal'
+          ? (effective.publicKey || effective.apiKey)
+          : effective.publicKey;
+        if (publicVal) {
+          entry.publicKey = publicVal;
+        }
       }
       if (row.enabled && def?.allowPublicEndpoint && effective.endpointUrl) {
         entry.endpointUrl = effective.endpointUrl;

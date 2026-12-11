@@ -36,7 +36,15 @@ interface AuthContextType {
     timeslot?: string,
     paymentCurrency?: string,
     paymentPrice?: number,
-    paymentSymbol?: string
+    paymentSymbol?: string,
+    paymentMeta?: {
+      paymentMethod?: string;
+      paymentProvider?: string;
+      paymentStatus?: string;
+      paypalOrderId?: string;
+      paypalCaptureId?: string;
+      payerEmail?: string;
+    }
   ) => Promise<Booking>;
   rateBooking: (bookingId: string, rating: number) => Promise<void>;
   submitReview: (
@@ -726,7 +734,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     timeslot?: string,
     paymentCurrency?: string,
     paymentPrice?: number,
-    paymentSymbol?: string
+    paymentSymbol?: string,
+    paymentMeta?: {
+      paymentMethod?: string;
+      paymentProvider?: string;
+      paymentStatus?: string;
+      paypalOrderId?: string;
+      paypalCaptureId?: string;
+      payerEmail?: string;
+    }
   ): Promise<Booking> => {
     let activeUser = user;
     if (!activeUser && guestInfo) {
@@ -812,7 +828,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       createdAt: createdAtStr,
       paymentCurrency,
       paymentPrice,
-      paymentSymbol
+      paymentSymbol,
+      paymentMethod: paymentMeta?.paymentMethod || 'direct',
+      paymentProvider: paymentMeta?.paymentProvider || (paymentMeta?.paymentMethod === 'paypal' ? 'paypal' : 'tiqsey'),
+      paymentStatus: paymentMeta?.paymentStatus || (paymentMeta?.paypalCaptureId ? 'paid' : 'confirmed'),
+      paypalOrderId: paymentMeta?.paypalOrderId || undefined,
+      paypalCaptureId: paymentMeta?.paypalCaptureId || undefined,
+      payerEmail: paymentMeta?.payerEmail || undefined,
     };
     
     const updatedBookings = [newBooking, ...bookings];

@@ -403,6 +403,11 @@ export default function MyBookingsPage({
                                 {t('rejectedStatus', 'Rejected')}
                               </span>
                             )}
+                            {booking.paymentMethod === 'paypal' && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-[#003087] dark:text-[#75b8ff] bg-[#0070ba]/10 px-2 py-0.5 rounded-md uppercase tracking-wider border border-[#0070ba]/20">
+                                PayPal{booking.paymentStatus === 'refunded' ? ' • Refunded' : ''}
+                              </span>
+                            )}
                           </div>
 
                           {/* Attraction Title */}

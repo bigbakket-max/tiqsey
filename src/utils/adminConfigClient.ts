@@ -222,6 +222,14 @@ export interface LiveBookingRecord {
   paymentCurrency?: string;
   paymentPrice?: number;
   paymentSymbol?: string;
+  paymentMethod?: string;
+  paymentProvider?: string;
+  paymentStatus?: string;
+  paypalOrderId?: string;
+  paypalCaptureId?: string;
+  payerEmail?: string;
+  refundId?: string;
+  refundedAt?: string;
 }
 
 export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettingsConfig = {
@@ -1573,6 +1581,46 @@ function normalizeBookingRecord(raw: any): LiveBookingRecord {
     paymentCurrency: raw?.paymentCurrency || raw?.payment_currency || 'EUR',
     paymentPrice: Number(raw?.paymentPrice ?? raw?.payment_price ?? totalPrice) || totalPrice,
     paymentSymbol: raw?.paymentSymbol || raw?.payment_symbol || '€',
+    paymentMethod: raw?.paymentMethod || raw?.payment_method || undefined,
+    paymentProvider: raw?.paymentProvider || raw?.payment_provider || undefined,
+    paymentStatus: raw?.paymentStatus || raw?.payment_status || undefined,
+    paypalOrderId: raw?.paypalOrderId || raw?.paypal_order_id || undefined,
+    paypalCaptureId: raw?.paypalCaptureId || raw?.paypal_capture_id || undefined,
+    payerEmail: raw?.payerEmail || raw?.payer_email || undefined,
+    refundId: raw?.refundId || raw?.refund_id || undefined,
+    refundedAt: raw?.refundedAt || raw?.refunded_at || undefined,
+  };
+}
+
+export async function refundPayPalBooking(
+  bookingId: string,
+  reason: string,
+  adminEmail?: string
+): Promise<{
+  success: boolean;
+  refund?: { refundId: string; status: string; amountEur: number; currency: string; refundedAt: string };
+  error?: string;
+}> {
+  const res = await fetchJsonSafely<any>('/api/admin/payments/paypal/refund', {
+    method: 'POST',
+    headers: {
+      ...buildAdminHeaders(adminEmail),
+      'Content-Type': 'application/json',
+    },
+    credentials: 'include',
+    body: JSON.stringify({ bookingId, reason }),
+  });
+
+  if (res.ok && res.data?.success) {
+    return {
+      success: true,
+      refund: res.data.refund,
+    };
+  }
+
+  return {
+    success: false,
+    error: res.data?.error || 'Unable to process PayPal refund.',
   };
 }
 

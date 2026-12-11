@@ -20,6 +20,7 @@ import AttractionCard from './AttractionCard';
 import { Breadcrumb, BreadcrumbItem } from './Breadcrumb';
 import { Helmet } from 'react-helmet-async';
 import { VisualListCustomerView } from '../admin/components/WysiwygEditor';
+import { PayPalCheckoutButton, type PayPalCaptureResult } from './PayPalCheckoutButton';
 
 const getDefaultPackageVisualListNotes = (pkg?: any, attraction?: any): string => {
   const attractionTitle = attraction?.name || "Amsterdam Canal Cruise";
@@ -766,6 +767,8 @@ export default function AttractionDetailModal({
   const [bookingSuccess, setBookingSuccess] = useState<any>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [highlightPackages, setHighlightPackages] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<'paypal' | 'direct'>('paypal');
+  const [paypalAvailable, setPaypalAvailable] = useState<boolean>(false);
 
   const [allBookings, setAllBookings] = useState<any[]>([]);
 
@@ -1280,47 +1283,46 @@ export default function AttractionDetailModal({
     }
   };
 
-  const handleCreateBooking = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const validateCheckoutForm = (): boolean => {
     setCheckoutError(null);
-    
+
     if (!bookingDate) {
       setCheckoutError(t('valSelectDate', 'Please select a preferred travel date from the calendar (Mandatory).'));
       const target = document.getElementById('visit-date-section');
       if (target) {
         target.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
-      return;
+      return false;
     }
 
     if (!travelerFirstName.trim()) {
       setCheckoutError(t('valFirstNameRequired', 'First Name is required.'));
-      return;
+      return false;
     }
 
     if (!travelerLastName.trim()) {
       setCheckoutError(t('valLastNameRequired', 'Last Name is required.'));
-      return;
+      return false;
     }
 
     if (!guestEmail.trim() || !guestEmail.includes('@')) {
       setCheckoutError(t('valEmailRequired', 'A valid email address is required.'));
-      return;
+      return false;
     }
 
     if (!travelerCountry) {
       setCheckoutError(t('valCountryRequired', 'Please select your country.'));
-      return;
+      return false;
     }
 
     if (!travelerCountryCode) {
       setCheckoutError(t('valCountryCodeRequired', 'Please select your country code.'));
-      return;
+      return false;
     }
 
     if (!travelerPhoneNumber.trim()) {
       setCheckoutError(t('valPhoneRequired', 'Please enter your phone number.'));
-      return;
+      return false;
     }
 
     // Validate additional passengers details
@@ -1328,15 +1330,15 @@ export default function AttractionDetailModal({
       const p = additionalPassengers[i];
       if (!p.firstName.trim()) {
         setCheckoutError(t('valTravelerFirstNameRequired', 'First Name is required for Traveler #{num}.', { num: i + 2 }));
-        return;
+        return false;
       }
       if (!p.lastName.trim()) {
         setCheckoutError(t('valTravelerLastNameRequired', 'Last Name is required for Traveler #{num}.', { num: i + 2 }));
-        return;
+        return false;
       }
       if (p.type === 'Child' && !p.dateOfBirth?.trim()) {
         setCheckoutError(t('valChildDobRequired', 'Date of Birth is required for Child Traveler #{num}.', { num: i + 2 }));
-        return;
+        return false;
       }
     }
 
@@ -1354,14 +1356,25 @@ export default function AttractionDetailModal({
           } else {
             setCheckoutError(t('valCapacityInsufficient', 'Only {remaining} ticket(s) left for {slot}. You requested {requested}.', { remaining, slot: selectedTimeSlot, requested: totalRequested }));
           }
-          return;
+          return false;
         }
       }
     }
 
+    return true;
+  };
+
+  const finalizeBookingRecord = async (paymentMeta?: {
+    paymentMethod?: string;
+    paymentProvider?: string;
+    paymentStatus?: string;
+    paypalOrderId?: string;
+    paypalCaptureId?: string;
+    payerEmail?: string;
+    settledAmountEur?: number;
+  }) => {
     setIsSubmitting(true);
     try {
-      // Create guest info object with full customer contact details
       const fullPhone = travelerCountryCode && travelerPhoneNumber
         ? `${travelerCountryCode} ${travelerPhoneNumber}`.trim()
         : (travelerPhoneNumber || '');
@@ -1373,6 +1386,8 @@ export default function AttractionDetailModal({
         passengers: additionalPassengers
       };
       const finalTimeSlot = selectedTimeSlot || '11:00 AM';
+      const settledEur = paymentMeta?.settledAmountEur !== undefined ? paymentMeta.settledAmountEur : totalPriceFloat;
+
       // Actual final payment settlement is always preserved in EUR without mutating base/vendor amounts
       const response = await addBooking(
         attraction.id,
@@ -1386,11 +1401,12 @@ export default function AttractionDetailModal({
         childCount,
         childPricePerItem,
         additionalPassengers,
-        totalPriceFloat,
+        settledEur,
         finalTimeSlot,
         'EUR',
-        totalPriceFloat,
-        '€'
+        settledEur,
+        '€',
+        paymentMeta
       );
       setBookingSuccess(response);
     } catch (err: any) {
@@ -1398,6 +1414,29 @@ export default function AttractionDetailModal({
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleCreateBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validateCheckoutForm()) return;
+    await finalizeBookingRecord({
+      paymentMethod: 'direct',
+      paymentProvider: 'tiqsey',
+      paymentStatus: 'confirmed',
+    });
+  };
+
+  const handlePayPalPaymentSuccess = async (capture: PayPalCaptureResult) => {
+    setCheckoutError(null);
+    await finalizeBookingRecord({
+      paymentMethod: 'paypal',
+      paymentProvider: 'paypal',
+      paymentStatus: 'paid',
+      paypalOrderId: capture.orderId,
+      paypalCaptureId: capture.captureId,
+      payerEmail: capture.payerEmail,
+      settledAmountEur: capture.amountEur,
+    });
   };
 
   const [reviewsList, setReviewsList] = useState<Array<{ name: string; rating: number; date: string; comment: string }>>([]);
@@ -2572,7 +2611,51 @@ export default function AttractionDetailModal({
                           </div>
                         </div>
                       ) : (
-                        <form onSubmit={handleCreateBooking} className="space-y-4">
+                        <div className="space-y-4">
+                          {/* Payment Method Selector */}
+                          <div className="space-y-2">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                              Payment Method
+                            </span>
+                            <div className="grid grid-cols-2 gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCheckoutError(null);
+                                  setPaymentMethod('paypal');
+                                }}
+                                className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                                  paymentMethod === 'paypal'
+                                    ? 'border-[#0070ba] bg-[#0070ba]/10 text-[#003087] dark:text-[#75b8ff] shadow-xs'
+                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
+                                }`}
+                              >
+                                <span className="font-black tracking-tight">
+                                  <span className="text-[#003087] dark:text-[#6db3ff]">Pay</span>
+                                  <span className="text-[#009cde] dark:text-[#4cc9ff]">Pal</span>
+                                </span>
+                                {paypalAvailable && (
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCheckoutError(null);
+                                  setPaymentMethod('direct');
+                                }}
+                                className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                                  paymentMethod === 'direct'
+                                    ? 'border-[#e3000f] bg-[#e3000f]/10 text-[#e3000f] dark:text-rose-400 shadow-xs'
+                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
+                                }`}
+                              >
+                                <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                                <span>Instant Booking</span>
+                              </button>
+                            </div>
+                          </div>
+
                           {checkoutError && (
                             <div className="p-3 bg-rose-500/10 text-rose-500 text-xs font-semibold rounded-xl flex items-center gap-2 select-none">
                               <AlertCircle className="w-4.5 h-4.5 shrink-0" />
@@ -2580,24 +2663,54 @@ export default function AttractionDetailModal({
                             </div>
                           )}
 
-                          <button
-                            type="submit"
-                            disabled={isSubmitting}
-                            className="w-full bg-[#e3000f] hover:bg-[#c7000d] disabled:bg-slate-400 text-white text-[15px] font-bold rounded-[8px] py-3.5 border border-[#e3000f] transition-all flex items-center justify-center gap-2 active:scale-98 cursor-pointer disabled:cursor-not-allowed shadow-md"
-                          >
-                            {isSubmitting ? (
-                              <>
-                                <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin shrink-0" />
-                                <span>Completing Booking...</span>
-                              </>
-                            ) : (
-                              <>
-                                <ShieldCheck className="w-4.5 h-4.5 text-white/90" />
-                                <span>Complete Secure Booking</span>
-                              </>
-                            )}
-                          </button>
-                        </form>
+                          {paymentMethod === 'paypal' ? (
+                            <div className="space-y-3">
+                              <PayPalCheckoutButton
+                                amountEur={totalPriceFloat}
+                                attractionId={attraction.id}
+                                attractionName={`${attraction.name} - ${selectedPackage.name}`}
+                                bookingDate={bookingDate}
+                                ticketsCount={guestCount + childCount}
+                                disabled={isSubmitting}
+                                onValidateBeforeOrder={validateCheckoutForm}
+                                onPaymentSuccess={handlePayPalPaymentSuccess}
+                                onPaymentError={(msg) => setCheckoutError(msg)}
+                                onConfigLoaded={(cfg) => {
+                                  setPaypalAvailable(Boolean(cfg.enabled && cfg.clientId));
+                                }}
+                              />
+                              {!paypalAvailable && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPaymentMethod('direct')}
+                                  className="w-full py-2.5 px-4 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                >
+                                  Continue with Instant Booking Instead
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <form onSubmit={handleCreateBooking} className="space-y-4">
+                              <button
+                                type="submit"
+                                disabled={isSubmitting}
+                                className="w-full bg-[#e3000f] hover:bg-[#c7000d] disabled:bg-slate-400 text-white text-[15px] font-bold rounded-[8px] py-3.5 border border-[#e3000f] transition-all flex items-center justify-center gap-2 active:scale-98 cursor-pointer disabled:cursor-not-allowed shadow-md"
+                              >
+                                {isSubmitting ? (
+                                  <>
+                                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin shrink-0" />
+                                    <span>Completing Booking...</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <ShieldCheck className="w-4.5 h-4.5 text-white/90" />
+                                    <span>Complete Secure Booking</span>
+                                  </>
+                                )}
+                              </button>
+                            </form>
+                          )}
+                        </div>
                       )}
 
                       {/* Visual trust markers typical of checkout forms */}
@@ -3344,6 +3457,18 @@ export default function AttractionDetailModal({
                     {t('activeAdmissionQR', 'Active admission QR')}
                   </span>
                 </div>
+                {bookingSuccess.paymentMethod === 'paypal' && (
+                  <div className="col-span-2 pt-3 mt-1 border-t border-dashed border-gray-200 dark:border-slate-800/60 flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0070ba]/10 text-[#003087] dark:text-[#75b8ff] text-[10px] font-extrabold uppercase tracking-wider">
+                      Paid via PayPal
+                    </span>
+                    {bookingSuccess.paypalCaptureId && (
+                      <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                        Capture ID: <strong className="text-slate-700 dark:text-slate-200">{bookingSuccess.paypalCaptureId}</strong>
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Digital entry ticket barcode / QR illustration */}

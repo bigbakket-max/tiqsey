@@ -10,6 +10,7 @@ import {
   initApiIntegrationsModule,
   type ApiIntegrationsRuntimeService,
 } from './server/apiIntegrations';
+import { createPayPalService } from './server/paypalService';
 
 dotenv.config();
 
@@ -18,6 +19,7 @@ const db = new Database('bookings.db');
 
 // Runtime API Integrations vault service (initialized inside startServer)
 let apiIntegrationsRuntime: ApiIntegrationsRuntimeService | null = null;
+const paypalService = createPayPalService(() => apiIntegrationsRuntime);
 
 // Supabase Optional Integration
 let supabaseClient: any = null;
@@ -616,6 +618,14 @@ function mapRowToBooking(row: any) {
     paymentCurrency: row.payment_currency || "",
     paymentPrice: row.payment_price !== null && row.payment_price !== undefined ? row.payment_price : undefined,
     paymentSymbol: row.payment_symbol || "",
+    paymentMethod: row.payment_method || "",
+    paymentProvider: row.payment_provider || "",
+    paymentStatus: row.payment_status || "",
+    paypalOrderId: row.paypal_order_id || "",
+    paypalCaptureId: row.paypal_capture_id || "",
+    payerEmail: row.payer_email || "",
+    refundId: row.refund_id || "",
+    refundedAt: row.refunded_at || "",
     notes: row.notes || "",
     vendorName: row.vendor_name || "",
     vendorPayable: row.vendor_payable !== null && row.vendor_payable !== undefined ? row.vendor_payable : undefined,
@@ -699,6 +709,14 @@ async function saveToSupabase(booking: any) {
 
   const fullPayload = {
     ...standardPayload,
+    payment_method: booking.paymentMethod || "",
+    payment_provider: booking.paymentProvider || "",
+    payment_status: booking.paymentStatus || "",
+    paypal_order_id: booking.paypalOrderId || "",
+    paypal_capture_id: booking.paypalCaptureId || "",
+    payer_email: booking.payerEmail || "",
+    refund_id: booking.refundId || "",
+    refunded_at: booking.refundedAt || "",
     notes: booking.notes !== undefined ? String(booking.notes) : "",
     vendor_name: booking.vendorName !== undefined ? String(booking.vendorName) : "",
     vendor_payable: booking.vendorPayable !== undefined && booking.vendorPayable !== null && booking.vendorPayable !== "" && !isNaN(Number(booking.vendorPayable))
@@ -722,7 +740,7 @@ async function saveToSupabase(booking: any) {
     let actualResult = await upsertWithTimeout(workingPayload);
 
     // Dynamically adapt to any missing optional columns or timestamp type formatting in Supabase
-    for (let attempt = 0; attempt < 10 && actualResult.error; attempt++) {
+    for (let attempt = 0; attempt < 20 && actualResult.error; attempt++) {
       const msg = String(actualResult.error.message || '');
       const missingColMatch =
         msg.match(/Could not find the '([^']+)' column/i) ||
@@ -868,12 +886,20 @@ try {
     }
   }
 
-  // Check and add notes & vendor columns if missing
+  // Check and add notes, vendor, and PayPal payment columns if missing
   const optionalBookingCols: Array<{ name: string; sqlType: string }> = [
     { name: 'notes', sqlType: 'TEXT' },
     { name: 'vendor_name', sqlType: 'TEXT' },
     { name: 'vendor_payable', sqlType: 'REAL' },
     { name: 'vendor_currency', sqlType: 'TEXT' },
+    { name: 'payment_method', sqlType: 'TEXT' },
+    { name: 'payment_provider', sqlType: 'TEXT' },
+    { name: 'payment_status', sqlType: 'TEXT' },
+    { name: 'paypal_order_id', sqlType: 'TEXT' },
+    { name: 'paypal_capture_id', sqlType: 'TEXT' },
+    { name: 'payer_email', sqlType: 'TEXT' },
+    { name: 'refund_id', sqlType: 'TEXT' },
+    { name: 'refunded_at', sqlType: 'TEXT' },
   ];
   for (const col of optionalBookingCols) {
     if (tableInfo.length > 0 && !tableInfo.some(existing => existing.name === col.name)) {
@@ -913,6 +939,14 @@ db.exec(`
     payment_currency TEXT,
     payment_price REAL,
     payment_symbol TEXT,
+    payment_method TEXT,
+    payment_provider TEXT,
+    payment_status TEXT,
+    paypal_order_id TEXT,
+    paypal_capture_id TEXT,
+    payer_email TEXT,
+    refund_id TEXT,
+    refunded_at TEXT,
     notes TEXT,
     vendor_name TEXT,
     vendor_payable REAL,
@@ -5310,6 +5344,14 @@ async function startServer() {
                   vendorName: b.vendorName || localMatch.vendorName || "",
                   vendorPayable: b.vendorPayable !== undefined ? b.vendorPayable : localMatch.vendorPayable,
                   vendorCurrency: b.vendorCurrency || localMatch.vendorCurrency || "",
+                  paymentMethod: b.paymentMethod || localMatch.paymentMethod || "",
+                  paymentProvider: b.paymentProvider || localMatch.paymentProvider || "",
+                  paymentStatus: b.paymentStatus || localMatch.paymentStatus || "",
+                  paypalOrderId: b.paypalOrderId || localMatch.paypalOrderId || "",
+                  paypalCaptureId: b.paypalCaptureId || localMatch.paypalCaptureId || "",
+                  payerEmail: b.payerEmail || localMatch.payerEmail || "",
+                  refundId: b.refundId || localMatch.refundId || "",
+                  refundedAt: b.refundedAt || localMatch.refundedAt || "",
                 }
               : b;
             mergedMap.set(b.id, mergedBooking);
@@ -5325,8 +5367,10 @@ async function startServer() {
                     status, child_count, guest_name, guest_email, guest_phone, 
                     passengers_json, created_at, rating, timeslot,
                     payment_currency, payment_price, payment_symbol,
+                    payment_method, payment_provider, payment_status,
+                    paypal_order_id, paypal_capture_id, payer_email, refund_id, refunded_at,
                     notes, vendor_name, vendor_payable, vendor_currency
-                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 `);
                 stmt.run(
                   mergedBooking.id, mergedBooking.order_number, mergedBooking.pnr_number, mergedBooking.attractionId, mergedBooking.attractionName,
@@ -5337,6 +5381,14 @@ async function startServer() {
                   mergedBooking.paymentCurrency || "",
                   mergedBooking.paymentPrice !== undefined ? mergedBooking.paymentPrice : null,
                   mergedBooking.paymentSymbol || "",
+                  mergedBooking.paymentMethod || "",
+                  mergedBooking.paymentProvider || "",
+                  mergedBooking.paymentStatus || "",
+                  mergedBooking.paypalOrderId || "",
+                  mergedBooking.paypalCaptureId || "",
+                  mergedBooking.payerEmail || "",
+                  mergedBooking.refundId || "",
+                  mergedBooking.refundedAt || "",
                   mergedBooking.notes || "",
                   mergedBooking.vendorName || "",
                   mergedBooking.vendorPayable !== undefined ? mergedBooking.vendorPayable : null,
@@ -5395,13 +5447,38 @@ async function startServer() {
       const created_at = booking.createdAt || "";
       const rating = booking.rating !== undefined ? booking.rating : null;
       const timeslot = booking.timeslot || "";
-      const payment_currency = booking.paymentCurrency || "";
-      const payment_price = booking.paymentPrice !== undefined ? booking.paymentPrice : null;
-      const payment_symbol = booking.paymentSymbol || "";
+      const payment_currency = booking.paymentCurrency || "EUR";
+      const payment_price = booking.paymentPrice !== undefined ? booking.paymentPrice : total_price;
+      const payment_symbol = booking.paymentSymbol || "€";
+      const payment_method = String(booking.paymentMethod || (booking.paypalOrderId ? "paypal" : "direct")).trim();
+      const payment_provider = String(booking.paymentProvider || (payment_method === "paypal" ? "paypal" : "tiqsey")).trim();
+      const paypal_order_id = String(booking.paypalOrderId || "").trim();
+      const paypal_capture_id = String(booking.paypalCaptureId || "").trim();
+      const verifiedCapture = paypal_capture_id ? paypalService.getVerifiedCapture(paypal_capture_id) : null;
+      const payment_status = String(
+        booking.paymentStatus || (verifiedCapture ? "paid" : (payment_method === "paypal" && paypal_capture_id ? "paid" : "confirmed"))
+      ).trim();
+      const payer_email = String(booking.payerEmail || verifiedCapture?.payerEmail || "").trim();
+      const refund_id = String(booking.refundId || "").trim();
+      const refunded_at = String(booking.refundedAt || "").trim();
       const notes = booking.notes !== undefined ? String(booking.notes) : "";
       const vendor_name = booking.vendorName !== undefined ? String(booking.vendorName) : "";
       const vendor_payable = booking.vendorPayable !== undefined && booking.vendorPayable !== null && booking.vendorPayable !== "" ? Number(booking.vendorPayable) : null;
       const vendor_currency = booking.vendorCurrency !== undefined ? String(booking.vendorCurrency) : "";
+
+      // Prevent reusing an already-claimed PayPal order or capture across distinct bookings
+      if (paypal_order_id) {
+        const dupOrder = db.prepare('SELECT id FROM bookings WHERE paypal_order_id = ? AND id != ?').get(paypal_order_id, id) as { id: string } | undefined;
+        if (dupOrder) {
+          return res.status(409).json({ error: "This PayPal order is already linked to an existing booking." });
+        }
+      }
+      if (paypal_capture_id) {
+        const dupCapture = db.prepare('SELECT id FROM bookings WHERE paypal_capture_id = ? AND id != ?').get(paypal_capture_id, id) as { id: string } | undefined;
+        if (dupCapture) {
+          return res.status(409).json({ error: "This PayPal capture is already linked to an existing booking." });
+        }
+      }
 
       // Check if there is an existing row for this order_number or id
       const existing = (rawOrderNum
@@ -5432,6 +5509,14 @@ async function startServer() {
             payment_currency = ?,
             payment_price = ?,
             payment_symbol = ?,
+            payment_method = ?,
+            payment_provider = ?,
+            payment_status = ?,
+            paypal_order_id = ?,
+            paypal_capture_id = ?,
+            payer_email = ?,
+            refund_id = ?,
+            refunded_at = ?,
             notes = ?,
             vendor_name = ?,
             vendor_payable = ?,
@@ -5460,6 +5545,14 @@ async function startServer() {
           payment_currency,
           payment_price,
           payment_symbol,
+          payment_method,
+          payment_provider,
+          payment_status,
+          paypal_order_id,
+          paypal_capture_id,
+          payer_email,
+          refund_id,
+          refunded_at,
           notes,
           vendor_name,
           vendor_payable,
@@ -5474,8 +5567,10 @@ async function startServer() {
             status, child_count, guest_name, guest_email, guest_phone, 
             passengers_json, created_at, rating, timeslot,
             payment_currency, payment_price, payment_symbol,
+            payment_method, payment_provider, payment_status,
+            paypal_order_id, paypal_capture_id, payer_email, refund_id, refunded_at,
             notes, vendor_name, vendor_payable, vendor_currency
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
         stmt.run(
           id,
@@ -5500,6 +5595,14 @@ async function startServer() {
           payment_currency,
           payment_price,
           payment_symbol,
+          payment_method,
+          payment_provider,
+          payment_status,
+          paypal_order_id,
+          paypal_capture_id,
+          payer_email,
+          refund_id,
+          refunded_at,
           notes,
           vendor_name,
           vendor_payable,
@@ -5531,6 +5634,14 @@ async function startServer() {
         paymentCurrency: payment_currency,
         paymentPrice: payment_price,
         paymentSymbol: payment_symbol,
+        paymentMethod: payment_method,
+        paymentProvider: payment_provider,
+        paymentStatus: payment_status,
+        paypalOrderId: paypal_order_id,
+        paypalCaptureId: paypal_capture_id,
+        payerEmail: payer_email,
+        refundId: refund_id,
+        refundedAt: refunded_at,
         notes,
         vendorName: vendor_name,
         vendorPayable: vendor_payable,
@@ -5654,6 +5765,14 @@ async function startServer() {
         paymentCurrency: existing.payment_currency,
         paymentPrice: existing.payment_price,
         paymentSymbol: existing.payment_symbol,
+        paymentMethod: existing.payment_method || "",
+        paymentProvider: existing.payment_provider || "",
+        paymentStatus: existing.payment_status || "",
+        paypalOrderId: existing.paypal_order_id || "",
+        paypalCaptureId: existing.paypal_capture_id || "",
+        payerEmail: existing.payer_email || "",
+        refundId: existing.refund_id || "",
+        refundedAt: existing.refunded_at || "",
         notes: newNotes,
         vendorName: newVendorName,
         vendorPayable: newVendorPayable,
@@ -5703,6 +5822,195 @@ async function startServer() {
     } catch (err: any) {
       console.error("[Database Error] Failed to delete booking:", err);
       res.status(500).json({ error: "Failed to delete booking", details: err.message });
+    }
+  });
+
+  // =========================================================================
+  // PayPal Orders v2 & Refunds API (Server-side secret isolation + EUR settlement)
+  // =========================================================================
+
+  // Public-safe PayPal checkout configuration (NEVER exposes Client Secret)
+  app.get("/api/payments/paypal/config", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store, max-age=0");
+    const cfg = paypalService.getPublicConfig();
+    res.json({
+      success: true,
+      ...cfg,
+    });
+  });
+
+  // Create a PayPal Orders v2 checkout order in EUR
+  app.post("/api/payments/paypal/create-order", async (req, res) => {
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin" });
+    }
+    try {
+      const body = req.body || {};
+      const amountEur = Number(body.amountEur);
+      const attractionId = String(body.attractionId || "").trim();
+      const attractionName = String(body.attractionName || "").trim();
+      const bookingDate = String(body.bookingDate || "").trim();
+      const ticketsCount = Number(body.ticketsCount || 1);
+
+      if (!Number.isFinite(amountEur) || amountEur < 0.5 || amountEur > 50_000) {
+        return res.status(400).json({ error: "Invalid booking payment amount." });
+      }
+      if (!attractionId || !attractionName) {
+        return res.status(400).json({ error: "Missing attraction details for PayPal order." });
+      }
+      if (!Number.isInteger(ticketsCount) || ticketsCount < 1 || ticketsCount > 50) {
+        return res.status(400).json({ error: "Invalid ticket quantity." });
+      }
+
+      const order = await paypalService.createOrder({
+        amountEur,
+        attractionId,
+        attractionName,
+        bookingDate,
+        ticketsCount,
+        referenceId: typeof body.referenceId === "string" ? body.referenceId : undefined,
+      });
+
+      return res.json({
+        success: true,
+        orderId: order.orderId,
+        status: order.status,
+        amountEur: order.amountEur,
+        currency: "EUR",
+        mode: order.mode,
+      });
+    } catch (err: any) {
+      console.error("[PayPal Create Order Error]:", err?.message || err);
+      const message = err?.message || "Unable to initialize PayPal checkout.";
+      const statusCode = /not configured|disabled/i.test(message) ? 503 : 400;
+      return res.status(statusCode).json({ error: message });
+    }
+  });
+
+  // Capture a buyer-approved PayPal order and verify COMPLETED EUR settlement
+  app.post("/api/payments/paypal/capture-order", async (req, res) => {
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin" });
+    }
+    try {
+      const orderId = String(req.body?.orderId || "").trim();
+      if (!orderId) {
+        return res.status(400).json({ error: "PayPal orderId is required." });
+      }
+
+      // Replay protection: reject if this PayPal order was already attached to a booking
+      const existingBooking = db
+        .prepare("SELECT id FROM bookings WHERE paypal_order_id = ?")
+        .get(orderId) as { id: string } | undefined;
+      if (existingBooking) {
+        return res.status(409).json({
+          error: "This PayPal order has already been captured and confirmed.",
+        });
+      }
+
+      const capture = await paypalService.captureOrder(orderId);
+      return res.json({
+        success: true,
+        orderId: capture.orderId,
+        captureId: capture.captureId,
+        status: capture.status,
+        amountEur: capture.amountEur,
+        currency: capture.currency,
+        payerEmail: capture.payerEmail,
+        payerName: capture.payerName,
+        capturedAt: capture.capturedAt,
+      });
+    } catch (err: any) {
+      console.error("[PayPal Capture Order Error]:", err?.message || err);
+      const message = err?.message || "PayPal payment capture failed.";
+      const statusCode = /not configured|disabled/i.test(message) ? 503 : 400;
+      return res.status(statusCode).json({ error: message });
+    }
+  });
+
+  // Admin-only PayPal Capture Refund endpoint
+  app.post("/api/admin/payments/paypal/refund", async (req, res) => {
+    if (!checkAdminAuth(req)) {
+      return res.status(401).json({ error: "Unauthorized: Administrator sign-in required." });
+    }
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin" });
+    }
+    try {
+      const bookingId = String(req.body?.bookingId || "").trim();
+      const reason = String(req.body?.reason || "Refund issued by Tiqsey Admin").trim().slice(0, 250);
+      const customAmountEur =
+        req.body?.amountEur !== undefined && req.body?.amountEur !== null && req.body?.amountEur !== ""
+          ? Number(req.body.amountEur)
+          : undefined;
+
+      if (!bookingId) {
+        return res.status(400).json({ error: "bookingId is required." });
+      }
+
+      const existing = db
+        .prepare("SELECT * FROM bookings WHERE id = ? OR order_number = ?")
+        .get(bookingId, bookingId) as any;
+      if (!existing) {
+        return res.status(404).json({ error: "Booking not found." });
+      }
+
+      const captureId = String(existing.paypal_capture_id || "").trim();
+      if (!captureId) {
+        return res.status(400).json({
+          error: "This booking does not have a captured PayPal transaction ID to refund.",
+        });
+      }
+
+      if (String(existing.payment_status || "").toLowerCase() === "refunded" || existing.refund_id) {
+        return res.status(409).json({
+          error: `This PayPal transaction has already been refunded (Refund ID: ${existing.refund_id || "recorded"}).`,
+        });
+      }
+
+      const paidAmountEur = Number(existing.payment_price ?? existing.total_price ?? 0);
+      if (customAmountEur !== undefined) {
+        if (!Number.isFinite(customAmountEur) || customAmountEur <= 0 || (paidAmountEur > 0 && customAmountEur > paidAmountEur + 0.01)) {
+          return res.status(400).json({ error: "Refund amount must be greater than €0 and not exceed the captured total." });
+        }
+      }
+
+      const refundResult = await paypalService.refundCapture({
+        captureId,
+        amountEur: customAmountEur,
+        reason,
+        bookingRef: existing.pnr_number || existing.order_number || existing.id,
+      });
+
+      const refundNoteSuffix = `[PayPal Refund ${refundResult.refundId} — €${(refundResult.amountEur || paidAmountEur).toFixed(2)} on ${refundResult.refundedAt}${reason ? `: ${reason}` : ""}]`;
+      const updatedNotes = existing.notes ? `${existing.notes}\n${refundNoteSuffix}` : refundNoteSuffix;
+
+      db.prepare(`
+        UPDATE bookings SET
+          status = ?,
+          payment_status = ?,
+          refund_id = ?,
+          refunded_at = ?,
+          notes = ?
+        WHERE id = ?
+      `).run("cancelled", "refunded", refundResult.refundId, refundResult.refundedAt, updatedNotes, existing.id);
+
+      const updatedRow = db.prepare("SELECT * FROM bookings WHERE id = ?").get(existing.id) as any;
+      const mappedBooking = mapRowToBooking(updatedRow);
+      const supabaseSynced = await saveToSupabase({
+        ...mappedBooking,
+        passengers_json: updatedRow.passengers_json,
+      });
+
+      return res.json({
+        success: true,
+        refund: refundResult,
+        booking: mappedBooking,
+        supabaseSynced,
+      });
+    } catch (err: any) {
+      console.error("[PayPal Refund Error]:", err?.message || err);
+      return res.status(400).json({ error: err?.message || "Failed to process PayPal refund." });
     }
   });
 
