@@ -70,12 +70,13 @@ function RequireAdmin({ children }: { children: React.ReactNode }) {
     return <AdminFullScreenFallback label="Restoring admin session..." />;
   }
 
+  const allowedRoles = new Set(['admin', 'super_admin', 'operations', 'content_editor', 'support']);
   const isAdmin =
     user &&
     (user.email.toLowerCase() === 'admin@tiqsey.com' ||
       user.email.toLowerCase() === 'superadmin@tiqsey.com' ||
       user.email.toLowerCase() === 'bigbakket@gmail.com' ||
-      user.role === 'admin');
+      allowedRoles.has(String(user.role || '').toLowerCase()));
 
   if (!isAdmin) {
     return (
@@ -149,7 +150,12 @@ export default function AdminApp({ basename }: AdminAppProps = {}) {
                   <Route path="support" element={<LazyPage><Support /></LazyPage>} />
                   <Route path="integrations" element={<LazyPage><ApiIntegrations /></LazyPage>} />
                   <Route path="api-keys" element={<LazyPage><ApiIntegrations /></LazyPage>} />
-                  <Route path="settings" element={<LazyPage><AdminSettings /></LazyPage>} />
+                  <Route path="settings" element={<LazyPage><AdminSettings section="general" /></LazyPage>} />
+                  <Route path="settings/general" element={<LazyPage><AdminSettings section="general" /></LazyPage>} />
+                  <Route path="settings/users" element={<LazyPage><AdminSettings section="users" /></LazyPage>} />
+                  <Route path="settings/security" element={<LazyPage><AdminSettings section="security" /></LazyPage>} />
+                  <Route path="settings/notifications" element={<LazyPage><AdminSettings section="notifications" /></LazyPage>} />
+                  <Route path="settings/integrations" element={<LazyPage><ApiIntegrations /></LazyPage>} />
                   <Route path="custom-domain" element={<Navigate to="/" replace />} />
                   <Route path="website/domain" element={<Navigate to="/" replace />} />
                   <Route path="gemini-logo" element={<LazyPage><GeminiLogoShowcase /></LazyPage>} />

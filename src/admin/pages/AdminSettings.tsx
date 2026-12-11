@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  Settings,
   Save,
   RotateCcw,
   Download,
@@ -8,25 +8,178 @@ import {
   Receipt,
   Bell,
   ShieldCheck,
+  UserCog,
+  UserPlus,
+  Trash2,
+  Lock,
+  KeyRound,
+  Check,
+  Minus,
+  Mail,
+  Sliders,
+  ArrowUpRight,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
 import { SkeletonBox } from '../components/AdminMotion';
 import {
   PlatformSettingsConfig,
+  AdminRoleKey,
+  AdminDirectoryEntry,
+  SecurityPolicyConfig,
+  NotificationPreferencesConfig,
   DEFAULT_PLATFORM_SETTINGS,
   loadAdminConfig,
   saveAdminConfig,
 } from '../../utils/adminConfigClient';
 
-export default function AdminSettings() {
+export type AdminSettingsSection = 'general' | 'users' | 'security' | 'notifications';
+
+interface AdminSettingsProps {
+  section?: AdminSettingsSection;
+}
+
+const PROTECTED_SUPER_ADMIN_EMAILS = new Set([
+  'admin@tiqsey.com',
+  'superadmin@tiqsey.com',
+  'bigbakket@gmail.com',
+]);
+
+const ROLE_LABELS: Record<AdminRoleKey, string> = {
+  super_admin: 'Super Admin',
+  operations: 'Operations',
+  content_editor: 'Content Editor',
+  support: 'Support',
+};
+
+const ROLE_DESCRIPTIONS: Record<AdminRoleKey, string> = {
+  super_admin: 'Full platform access including security, billing, and API credentials',
+  operations: 'Manage bookings, activities, customers, payments, and reports',
+  content_editor: 'Manage marketing banners, coupons, blog posts, media, and appearance',
+  support: 'Handle customer support tickets and view bookings & customer records',
+};
+
+const PERMISSION_MATRIX: Array<{
+  capability: string;
+  super_admin: boolean;
+  operations: boolean;
+  content_editor: boolean;
+  support: boolean;
+}> = [
+  { capability: 'Dashboard & Reports', super_admin: true, operations: true, content_editor: true, support: true },
+  { capability: 'Bookings & Customers', super_admin: true, operations: true, content_editor: false, support: true },
+  { capability: 'Activities & Inventory', super_admin: true, operations: true, content_editor: true, support: false },
+  { capability: 'Marketing, Blog & Media', super_admin: true, operations: false, content_editor: true, support: false },
+  { capability: 'Appearance & Theme', super_admin: true, operations: false, content_editor: true, support: false },
+  { capability: 'Payments & Refunds', super_admin: true, operations: true, content_editor: false, support: false },
+  { capability: 'Support Tickets', super_admin: true, operations: true, content_editor: false, support: true },
+  { capability: 'Settings, Security & API Keys', super_admin: true, operations: false, content_editor: false, support: false },
+];
+
+const SECTION_META: Record<
+  AdminSettingsSection,
+  { title: string; subtitle: string; icon: React.ComponentType<{ className?: string }> }
+> = {
+  general: {
+    title: 'General Settings',
+    subtitle: 'Configure regional localization defaults, order reference prefixes, and checkout fee rules.',
+    icon: Sliders,
+  },
+  users: {
+    title: 'Admin Users & Roles',
+    subtitle: 'Manage authorized administrator accounts, role assignments, and capability permissions.',
+    icon: UserCog,
+  },
+  security: {
+    title: 'Security',
+    subtitle: 'Enforce session timeouts, HTTPS transport rules, audit logging, and allowed admin domains.',
+    icon: ShieldCheck,
+  },
+  notifications: {
+    title: 'Notifications',
+    subtitle: 'Configure operational alert recipients and automated email triggers across bookings and payments.',
+    icon: Bell,
+  },
+};
+
+function mergePlatformSettings(raw?: Partial<PlatformSettingsConfig> | null): PlatformSettingsConfig {
+  const defaultDirectory = DEFAULT_PLATFORM_SETTINGS.adminDirectory || [];
+  const defaultSecurity: SecurityPolicyConfig = DEFAULT_PLATFORM_SETTINGS.securityPolicy || {
+    sessionTimeoutMinutes: 120,
+    requireReauthForDestructive: true,
+    enforceStrictHttps: true,
+    enableAuditLog: true,
+    allowedAdminDomains: 'tiqsey.com, gmail.com',
+  };
+  const defaultNotifPrefs: NotificationPreferencesConfig = DEFAULT_PLATFORM_SETTINGS.notificationPreferences || {
+    recipientEmail: 'admin@tiqsey.com',
+    ccSupportTeam: true,
+    alertOnLowInventory: true,
+    alertOnFailedPayments: true,
+    alertOnSupportTickets: true,
+  };
+
+  const incomingDir = Array.isArray(raw?.adminDirectory) && raw.adminDirectory.length > 0
+    ? raw.adminDirectory
+    : defaultDirectory;
+
+  return {
+    ...DEFAULT_PLATFORM_SETTINGS,
+    ...(raw || {}),
+    adminDirectory: incomingDir,
+    securityPolicy: {
+      ...defaultSecurity,
+      ...(raw?.securityPolicy || {}),
+    },
+    notificationPreferences: {
+      ...defaultNotifPrefs,
+      ...(raw?.notificationPreferences || {}),
+    },
+  };
+}
+
+function ToggleSwitch({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onChange}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 ${
+        checked ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-700'
+      }`}
+    >
+      <span
+        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+          checked ? 'translate-x-6' : 'translate-x-1'
+        }`}
+      />
+    </button>
+  );
+}
+
+export default function AdminSettings({ section = 'general' }: AdminSettingsProps) {
   const { user } = useAuth();
   const { notify } = useAdminToast();
 
-  const [config, setConfig] = useState<PlatformSettingsConfig>(DEFAULT_PLATFORM_SETTINGS);
+  const [config, setConfig] = useState<PlatformSettingsConfig>(() => mergePlatformSettings(null));
   const [savedSnapshot, setSavedSnapshot] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  // Local form state for adding an admin user in Users & Roles
+  const [newAdminName, setNewAdminName] = useState('');
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [newAdminRole, setNewAdminRole] = useState<AdminRoleKey>('operations');
 
   useEffect(() => {
     let active = true;
@@ -38,7 +191,7 @@ export default function AdminSettings() {
         DEFAULT_PLATFORM_SETTINGS
       );
       if (active) {
-        const merged = { ...DEFAULT_PLATFORM_SETTINGS, ...(res.data || {}) };
+        const merged = mergePlatformSettings(res.data);
         setConfig(merged);
         setSavedSnapshot(JSON.stringify(merged));
         setLoading(false);
@@ -50,13 +203,56 @@ export default function AdminSettings() {
   }, [user?.email]);
 
   const isDirty = savedSnapshot !== '' && JSON.stringify(config) !== savedSnapshot;
+  const adminDirectory = config.adminDirectory || [];
+  const securityPolicy = config.securityPolicy || DEFAULT_PLATFORM_SETTINGS.securityPolicy!;
+  const notificationPreferences =
+    config.notificationPreferences || DEFAULT_PLATFORM_SETTINGS.notificationPreferences!;
+
+  const sectionInfo = SECTION_META[section];
+  const SectionIcon = sectionInfo.icon;
+
+  const parsedDomains = useMemo(
+    () =>
+      securityPolicy.allowedAdminDomains
+        .split(',')
+        .map((d) => d.trim().toLowerCase())
+        .filter(Boolean),
+    [securityPolicy.allowedAdminDomains]
+  );
+
+  const enabledAlertsCount = useMemo(() => {
+    const flags = [
+      config.emailNewBookingAlerts,
+      config.emailCancellationAlerts,
+      config.emailDailyDigest,
+      notificationPreferences.alertOnLowInventory,
+      notificationPreferences.alertOnFailedPayments,
+      notificationPreferences.alertOnSupportTickets,
+    ];
+    return flags.filter(Boolean).length;
+  }, [config, notificationPreferences]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (config.taxPercent < 0 || config.taxPercent > 50 || config.serviceFeePercent < 0 || config.serviceFeePercent > 50) {
+    if (
+      config.taxPercent < 0 ||
+      config.taxPercent > 50 ||
+      config.serviceFeePercent < 0 ||
+      config.serviceFeePercent > 50
+    ) {
       notify('warning', 'Tax and service fee percentages must be between 0% and 50%.');
       return;
     }
+
+    if (
+      section === 'notifications' &&
+      notificationPreferences.recipientEmail.trim() &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notificationPreferences.recipientEmail.trim())
+    ) {
+      notify('warning', 'Please enter a valid primary alert recipient email address.');
+      return;
+    }
+
     setSaving(true);
     const res = await saveAdminConfig('platform_settings', config, user?.email);
     setSaving(false);
@@ -65,12 +261,42 @@ export default function AdminSettings() {
       return;
     }
     setSavedSnapshot(JSON.stringify(config));
-    notify('success', 'Platform settings updated successfully.');
+    notify('success', `${sectionInfo.title} saved successfully.`);
   };
 
-  const handleReset = () => {
-    setConfig(DEFAULT_PLATFORM_SETTINGS);
-    notify('info', 'Restored default platform settings. Click Save Changes to persist.');
+  const handleResetSection = () => {
+    const defaults = mergePlatformSettings(null);
+    if (section === 'general') {
+      setConfig((prev) => ({
+        ...prev,
+        defaultCurrency: defaults.defaultCurrency,
+        defaultLanguage: defaults.defaultLanguage,
+        timezone: defaults.timezone,
+        bookingPrefix: defaults.bookingPrefix,
+        taxPercent: defaults.taxPercent,
+        serviceFeePercent: defaults.serviceFeePercent,
+        autoConfirmBookings: defaults.autoConfirmBookings,
+      }));
+    } else if (section === 'users') {
+      setConfig((prev) => ({
+        ...prev,
+        adminDirectory: defaults.adminDirectory,
+      }));
+    } else if (section === 'security') {
+      setConfig((prev) => ({
+        ...prev,
+        securityPolicy: defaults.securityPolicy,
+      }));
+    } else if (section === 'notifications') {
+      setConfig((prev) => ({
+        ...prev,
+        emailNewBookingAlerts: defaults.emailNewBookingAlerts,
+        emailCancellationAlerts: defaults.emailCancellationAlerts,
+        emailDailyDigest: defaults.emailDailyDigest,
+        notificationPreferences: defaults.notificationPreferences,
+      }));
+    }
+    notify('info', `Restored default ${sectionInfo.title.toLowerCase()}. Click Save Changes to persist.`);
   };
 
   const handleExportBackup = () => {
@@ -91,6 +317,93 @@ export default function AdminSettings() {
     notify('success', 'Downloaded platform configuration backup JSON.');
   };
 
+  const handleAddAdminUser = () => {
+    const email = newAdminEmail.trim().toLowerCase();
+    const name = newAdminName.trim() || email.split('@')[0] || 'Admin Member';
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      notify('warning', 'Enter a valid email address for the administrator.');
+      return;
+    }
+    if (adminDirectory.some((entry) => entry.email.toLowerCase() === email)) {
+      notify('warning', 'That administrator email is already in the directory.');
+      return;
+    }
+
+    const newEntry: AdminDirectoryEntry = {
+      id: `adm-${Date.now()}`,
+      name,
+      email,
+      role: newAdminRole,
+      status: 'invited',
+      lastActive: 'Pending first login',
+    };
+
+    setConfig((prev) => ({
+      ...prev,
+      adminDirectory: [...(prev.adminDirectory || []), newEntry],
+    }));
+    setNewAdminName('');
+    setNewAdminEmail('');
+    setNewAdminRole('operations');
+    notify('info', `Added ${email} to the directory. Click Save Changes to persist.`);
+  };
+
+  const handleUpdateAdminEntry = (id: string, patch: Partial<AdminDirectoryEntry>) => {
+    setConfig((prev) => ({
+      ...prev,
+      adminDirectory: (prev.adminDirectory || []).map((entry) =>
+        entry.id === id ? { ...entry, ...patch } : entry
+      ),
+    }));
+  };
+
+  const handleRemoveAdminEntry = (entry: AdminDirectoryEntry) => {
+    const lowerEmail = entry.email.toLowerCase();
+    if (
+      PROTECTED_SUPER_ADMIN_EMAILS.has(lowerEmail) ||
+      lowerEmail === (user?.email || '').toLowerCase()
+    ) {
+      notify('warning', 'Primary super administrator accounts cannot be removed.');
+      return;
+    }
+    setConfig((prev) => ({
+      ...prev,
+      adminDirectory: (prev.adminDirectory || []).filter((item) => item.id !== entry.id),
+    }));
+    notify('info', `Removed ${entry.email}. Click Save Changes to confirm.`);
+  };
+
+  const updateSecurityPolicy = (patch: Partial<SecurityPolicyConfig>) => {
+    setConfig((prev) => ({
+      ...prev,
+      securityPolicy: {
+        ...(prev.securityPolicy || DEFAULT_PLATFORM_SETTINGS.securityPolicy!),
+        ...patch,
+      },
+    }));
+  };
+
+  const updateNotificationPrefs = (patch: Partial<NotificationPreferencesConfig>) => {
+    setConfig((prev) => ({
+      ...prev,
+      notificationPreferences: {
+        ...(prev.notificationPreferences || DEFAULT_PLATFORM_SETTINGS.notificationPreferences!),
+        ...patch,
+      },
+    }));
+  };
+
+  const currencySymbol =
+    config.defaultCurrency === 'USD'
+      ? '$'
+      : config.defaultCurrency === 'GBP'
+      ? '£'
+      : config.defaultCurrency === 'AED'
+      ? 'AED '
+      : config.defaultCurrency === 'INR'
+      ? '₹'
+      : '€';
+
   if (loading) {
     return (
       <div className="space-y-6">
@@ -105,25 +418,36 @@ export default function AdminSettings() {
 
   return (
     <form onSubmit={handleSave} className="space-y-6">
+      {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Settings</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Configure localization, booking workflows, fee percentages, and administrator notifications.
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-sky-500/10 border border-blue-200/70 dark:border-sky-500/20 flex items-center justify-center text-blue-600 dark:text-sky-400 shrink-0">
+              <SectionIcon className="w-4 h-4" />
+            </div>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+              {sectionInfo.title}
+            </h1>
+          </div>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            {sectionInfo.subtitle}
           </p>
         </div>
+
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {section === 'general' && (
+            <button
+              type="button"
+              onClick={handleExportBackup}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export JSON
+            </button>
+          )}
           <button
             type="button"
-            onClick={handleExportBackup}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export JSON
-          </button>
-          <button
-            type="button"
-            onClick={handleReset}
+            onClick={handleResetSection}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -140,219 +464,741 @@ export default function AdminSettings() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          {/* Localization & Currency */}
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-              <Globe className="w-4 h-4 text-blue-600 dark:text-sky-400" />
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Regional & Localization Defaults</h2>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Default Currency</label>
-                <select
-                  value={config.defaultCurrency}
-                  onChange={(e) =>
-                    setConfig({ ...config, defaultCurrency: e.target.value as PlatformSettingsConfig['defaultCurrency'] })
-                  }
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white font-mono"
-                >
-                  <option value="EUR">EUR (€)</option>
-                  <option value="USD">USD ($)</option>
-                  <option value="GBP">GBP (£)</option>
-                  <option value="AED">AED (د.إ)</option>
-                  <option value="INR">INR (₹)</option>
-                </select>
+      {/* Section 1: General Settings */}
+      {section === 'general' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-6">
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <Globe className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Regional & Localization Defaults
+                </h2>
               </div>
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Storefront Language</label>
-                <select
-                  value={config.defaultLanguage}
-                  onChange={(e) =>
-                    setConfig({ ...config, defaultLanguage: e.target.value as PlatformSettingsConfig['defaultLanguage'] })
-                  }
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white"
-                >
-                  <option value="en">English (EN)</option>
-                  <option value="es">Español (ES)</option>
-                  <option value="fr">Français (FR)</option>
-                  <option value="de">Deutsch (DE)</option>
-                  <option value="it">Italiano (IT)</option>
-                </select>
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Operations Timezone</label>
-                <select
-                  value={config.timezone}
-                  onChange={(e) => setConfig({ ...config, timezone: e.target.value })}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white"
-                >
-                  <option value="Europe/Amsterdam">Europe/Amsterdam (CET)</option>
-                  <option value="Europe/London">Europe/London (GMT)</option>
-                  <option value="America/New_York">America/New_York (EST)</option>
-                  <option value="Asia/Dubai">Asia/Dubai (GST)</option>
-                  <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
-                </select>
-              </div>
-            </div>
-          </section>
 
-          {/* Booking & Fee Rules */}
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-              <Receipt className="w-4 h-4 text-blue-600 dark:text-sky-400" />
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Booking References & Checkout Fees</h2>
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Default Currency
+                  </label>
+                  <select
+                    value={config.defaultCurrency}
+                    onChange={(e) =>
+                      setConfig({
+                        ...config,
+                        defaultCurrency: e.target.value as PlatformSettingsConfig['defaultCurrency'],
+                      })
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white font-mono"
+                  >
+                    <option value="EUR">EUR (€)</option>
+                    <option value="USD">USD ($)</option>
+                    <option value="GBP">GBP (£)</option>
+                    <option value="AED">AED (د.إ)</option>
+                    <option value="INR">INR (₹)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Storefront Language
+                  </label>
+                  <select
+                    value={config.defaultLanguage}
+                    onChange={(e) =>
+                      setConfig({
+                        ...config,
+                        defaultLanguage: e.target.value as PlatformSettingsConfig['defaultLanguage'],
+                      })
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white"
+                  >
+                    <option value="en">English (EN)</option>
+                    <option value="es">Español (ES)</option>
+                    <option value="fr">Français (FR)</option>
+                    <option value="de">Deutsch (DE)</option>
+                    <option value="it">Italiano (IT)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Operations Timezone
+                  </label>
+                  <select
+                    value={config.timezone}
+                    onChange={(e) => setConfig({ ...config, timezone: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white"
+                  >
+                    <option value="Europe/Amsterdam">Europe/Amsterdam (CET)</option>
+                    <option value="Europe/London">Europe/London (GMT)</option>
+                    <option value="America/New_York">America/New_York (EST)</option>
+                    <option value="Asia/Dubai">Asia/Dubai (GST)</option>
+                    <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                  </select>
+                </div>
+              </div>
+            </section>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Order Reference Prefix</label>
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <Receipt className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Booking References & Checkout Fees
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Order Reference Prefix
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={10}
+                    value={config.bookingPrefix}
+                    onChange={(e) => setConfig({ ...config, bookingPrefix: e.target.value.toUpperCase() })}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 font-mono font-bold text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Default VAT / Tax (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={50}
+                    step="0.5"
+                    value={config.taxPercent}
+                    onChange={(e) => setConfig({ ...config, taxPercent: Number(e.target.value) })}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 font-mono text-slate-900 dark:text-white tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Service Fee (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={50}
+                    step="0.5"
+                    value={config.serviceFeePercent}
+                    onChange={(e) => setConfig({ ...config, serviceFeePercent: Number(e.target.value) })}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 font-mono text-slate-900 dark:text-white tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
+                <div>
+                  <p className="font-semibold text-slate-900 dark:text-white">Auto-Confirm Instant Tickets</p>
+                  <p className="text-slate-500 dark:text-slate-400">
+                    Automatically mark eligible bookings as confirmed upon successful checkout.
+                  </p>
+                </div>
+                <ToggleSwitch
+                  checked={config.autoConfirmBookings}
+                  onChange={() => setConfig({ ...config, autoConfirmBookings: !config.autoConfirmBookings })}
+                  label="Auto-Confirm Instant Tickets"
+                />
+              </div>
+            </section>
+          </div>
+
+          <div className="space-y-6">
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <Receipt className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">Live Checkout Preview</h2>
+              </div>
+              <div className="space-y-2.5 text-xs">
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500 dark:text-slate-400">Sample Booking Ref</span>
+                  <span className="font-mono font-bold text-slate-900 dark:text-white">
+                    {(config.bookingPrefix || 'TIQ-').trim()}2026-0482
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-1">
+                  <span className="text-slate-500 dark:text-slate-400">Sample Base Ticket</span>
+                  <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                    {currencySymbol}100.00
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-1">
+                  <span className="text-slate-500 dark:text-slate-400">
+                    VAT / Tax ({config.taxPercent}%)
+                  </span>
+                  <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                    {currencySymbol}{config.taxPercent.toFixed(2)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-1">
+                  <span className="text-slate-500 dark:text-slate-400">
+                    Service Fee ({config.serviceFeePercent}%)
+                  </span>
+                  <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                    {currencySymbol}{config.serviceFeePercent.toFixed(2)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between pt-2.5 border-t border-slate-200 dark:border-slate-800 font-bold text-slate-900 dark:text-white">
+                  <span>Estimated Total</span>
+                  <span className="font-mono tabular-nums">
+                    {currencySymbol}{(100 + config.taxPercent + config.serviceFeePercent).toFixed(2)}
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-3">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Related Settings</h2>
+              <div className="space-y-1.5 text-xs">
+                {[
+                  { label: 'Admin Users & Roles', path: '/settings/users', icon: UserCog },
+                  { label: 'Security Policy', path: '/settings/security', icon: ShieldCheck },
+                  { label: 'Notification Alerts', path: '/settings/notifications', icon: Bell },
+                  { label: 'API Keys & Integrations', path: '/integrations', icon: KeyRound },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.path}
+                      to={item.path}
+                      className="flex items-center justify-between px-3 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-200 font-medium transition-colors"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Icon className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
+                        {item.label}
+                      </span>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-slate-400" />
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* Section 2: Admin Users & Roles */}
+      {section === 'users' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-6">
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-2">
+                  <UserCog className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Authorized Admin Directory
+                  </h2>
+                </div>
+                <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                  {adminDirectory.length} accounts
+                </span>
+              </div>
+
+              {/* Add new administrator row */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 text-xs">
                 <input
                   type="text"
-                  maxLength={10}
-                  value={config.bookingPrefix}
-                  onChange={(e) => setConfig({ ...config, bookingPrefix: e.target.value.toUpperCase() })}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 font-mono font-bold text-slate-900 dark:text-white"
+                  placeholder="Full name"
+                  value={newAdminName}
+                  onChange={(e) => setNewAdminName(e.target.value)}
+                  className="sm:col-span-3 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400"
                 />
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Default VAT / Tax (%)</label>
                 <input
-                  type="number"
-                  min={0}
-                  max={50}
-                  step="0.5"
-                  value={config.taxPercent}
-                  onChange={(e) => setConfig({ ...config, taxPercent: Number(e.target.value) })}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 font-mono text-slate-900 dark:text-white"
+                  type="email"
+                  placeholder="admin@tiqsey.com"
+                  value={newAdminEmail}
+                  onChange={(e) => setNewAdminEmail(e.target.value)}
+                  className="sm:col-span-4 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400"
                 />
+                <select
+                  value={newAdminRole}
+                  onChange={(e) => setNewAdminRole(e.target.value as AdminRoleKey)}
+                  className="sm:col-span-3 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                >
+                  {(Object.keys(ROLE_LABELS) as AdminRoleKey[]).map((roleKey) => (
+                    <option key={roleKey} value={roleKey}>
+                      {ROLE_LABELS[roleKey]}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleAddAdminUser}
+                  className="sm:col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 dark:bg-sky-500 hover:bg-slate-800 dark:hover:bg-sky-400 text-white font-semibold cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  Add
+                </button>
               </div>
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Service Fee (%)</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={50}
-                  step="0.5"
-                  value={config.serviceFeePercent}
-                  onChange={(e) => setConfig({ ...config, serviceFeePercent: Number(e.target.value) })}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 font-mono text-slate-900 dark:text-white"
-                />
-              </div>
-            </div>
 
-            <div className="flex items-center justify-between gap-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
-              <div>
-                <p className="font-semibold text-slate-900 dark:text-white">Auto-Confirm Instant Tickets</p>
-                <p className="text-slate-500 dark:text-slate-400">
-                  Automatically mark eligible bookings as confirmed upon successful checkout.
+              {/* Directory Table */}
+              <div className="overflow-x-auto -mx-6 px-6">
+                <table className="w-full text-left border-collapse text-xs min-w-[540px]">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                      <th className="py-2.5 pr-3 font-semibold">Administrator</th>
+                      <th className="py-2.5 px-3 font-semibold">Role</th>
+                      <th className="py-2.5 px-3 font-semibold">Status</th>
+                      <th className="py-2.5 pl-3 text-right font-semibold">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {adminDirectory.map((entry) => {
+                      const isProtected =
+                        PROTECTED_SUPER_ADMIN_EMAILS.has(entry.email.toLowerCase()) ||
+                        entry.email.toLowerCase() === (user?.email || '').toLowerCase();
+                      return (
+                        <tr key={entry.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                          <td className="py-3 pr-3">
+                            <p className="font-semibold text-slate-900 dark:text-white">{entry.name}</p>
+                            <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                              {entry.email}
+                            </p>
+                          </td>
+                          <td className="py-3 px-3">
+                            <select
+                              value={entry.role}
+                              disabled={isProtected}
+                              onChange={(e) =>
+                                handleUpdateAdminEntry(entry.id, { role: e.target.value as AdminRoleKey })
+                              }
+                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 disabled:opacity-60"
+                            >
+                              {(Object.keys(ROLE_LABELS) as AdminRoleKey[]).map((roleKey) => (
+                                <option key={roleKey} value={roleKey}>
+                                  {ROLE_LABELS[roleKey]}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="py-3 px-3">
+                            <select
+                              value={entry.status}
+                              disabled={isProtected}
+                              onChange={(e) =>
+                                handleUpdateAdminEntry(entry.id, {
+                                  status: e.target.value as AdminDirectoryEntry['status'],
+                                })
+                              }
+                              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold disabled:opacity-70 ${
+                                entry.status === 'active'
+                                  ? 'border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                  : entry.status === 'invited'
+                                  ? 'border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                  : 'border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                              }`}
+                            >
+                              <option value="active">Active</option>
+                              <option value="invited">Invited</option>
+                              <option value="suspended">Suspended</option>
+                            </select>
+                          </td>
+                          <td className="py-3 pl-3 text-right">
+                            {isProtected ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                                <Lock className="w-3 h-3" />
+                                Protected
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveAdminEntry(entry)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer"
+                                title="Remove administrator"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            {/* Role Capabilities Matrix */}
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Role Permission Matrix
+                </h2>
+              </div>
+
+              <div className="overflow-x-auto -mx-6 px-6">
+                <table className="w-full text-left border-collapse text-xs min-w-[520px]">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                      <th className="py-2 pr-3 font-semibold">Module / Area</th>
+                      <th className="py-2 px-2 text-center font-semibold">Super Admin</th>
+                      <th className="py-2 px-2 text-center font-semibold">Operations</th>
+                      <th className="py-2 px-2 text-center font-semibold">Content Editor</th>
+                      <th className="py-2 px-2 text-center font-semibold">Support</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {PERMISSION_MATRIX.map((row) => (
+                      <tr key={row.capability}>
+                        <td className="py-2.5 pr-3 font-medium text-slate-800 dark:text-slate-200">
+                          {row.capability}
+                        </td>
+                        {(['super_admin', 'operations', 'content_editor', 'support'] as const).map(
+                          (roleKey) => (
+                            <td key={roleKey} className="py-2.5 px-2 text-center">
+                              {row[roleKey] ? (
+                                <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mx-auto" />
+                              ) : (
+                                <Minus className="w-4 h-4 text-slate-300 dark:text-slate-700 mx-auto" />
+                              )}
+                            </td>
+                          )
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+
+          <div className="space-y-6">
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">Active Admin Session</h2>
+              </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 text-xs">
+                <p className="text-[11px] text-slate-400">Signed in as</p>
+                <p className="font-bold text-slate-900 dark:text-white mt-0.5">
+                  {user?.name || 'System Admin'}
                 </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={config.autoConfirmBookings}
-                onClick={() => setConfig({ ...config, autoConfirmBookings: !config.autoConfirmBookings })}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                  config.autoConfirmBookings ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-700'
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    config.autoConfirmBookings ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-                />
-              </button>
-            </div>
-          </section>
-
-          {/* Notifications */}
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-              <Bell className="w-4 h-4 text-blue-600 dark:text-sky-400" />
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Email Alert Preferences</h2>
-            </div>
-
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-              {(
-                [
-                  {
-                    key: 'emailNewBookingAlerts',
-                    title: 'New Booking Alerts',
-                    desc: 'Send instant email alerts when a customer completes an order.',
-                  },
-                  {
-                    key: 'emailCancellationAlerts',
-                    title: 'Cancellation & Refund Notices',
-                    desc: 'Notify operations immediately when an order is cancelled or refunded.',
-                  },
-                  {
-                    key: 'emailDailyDigest',
-                    title: 'Daily Performance Summary',
-                    desc: 'Deliver an automated end-of-day revenue and ticket volume recap.',
-                  },
-                ] as const
-              ).map((item) => (
-                <div key={item.key} className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-4">
-                  <div>
-                    <p className="font-semibold text-slate-900 dark:text-white">{item.title}</p>
-                    <p className="text-slate-500 dark:text-slate-400">{item.desc}</p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={config[item.key]}
-                    onClick={() => setConfig({ ...config, [item.key]: !config[item.key] })}
-                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                      config[item.key] ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-700'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                        config[item.key] ? 'translate-x-6' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
-
-        {/* Right Column: Administrator Security Summary */}
-        <div className="space-y-6">
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Administrator Access</h2>
-            </div>
-
-            <div className="text-xs space-y-3">
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800">
-                <p className="text-[11px] text-slate-400">Active Session</p>
-                <p className="font-bold text-slate-900 dark:text-white mt-0.5">{user?.name || 'System Admin'}</p>
                 <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                   {user?.email || 'admin@tiqsey.com'}
                 </p>
               </div>
-
-              <div className="space-y-1.5 text-slate-600 dark:text-slate-400">
-                <p className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                  <Settings className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
-                  Authorized Admin Accounts
-                </p>
-                <ul className="space-y-1 font-mono text-[11px] pl-1">
-                  <li>· admin@tiqsey.com</li>
-                  <li>· superadmin@tiqsey.com</li>
-                  <li>· bigbakket@gmail.com</li>
-                </ul>
+              <div className="space-y-2.5 text-xs">
+                {(Object.keys(ROLE_LABELS) as AdminRoleKey[]).map((roleKey) => (
+                  <div key={roleKey} className="border-l-2 border-slate-200 dark:border-slate-700 pl-3">
+                    <p className="font-semibold text-slate-800 dark:text-slate-200">{ROLE_LABELS[roleKey]}</p>
+                    <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
+                      {ROLE_DESCRIPTIONS[roleKey]}
+                    </p>
+                  </div>
+                ))}
               </div>
-            </div>
-          </section>
+            </section>
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* Section 3: Security */}
+      {section === 'security' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-6">
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <Lock className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Session & Transport Safeguards
+                </h2>
+              </div>
+
+              <div className="text-xs space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      Idle Session Timeout
+                    </label>
+                    <select
+                      value={securityPolicy.sessionTimeoutMinutes}
+                      onChange={(e) =>
+                        updateSecurityPolicy({ sessionTimeoutMinutes: Number(e.target.value) })
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white"
+                    >
+                      <option value={30}>30 minutes</option>
+                      <option value={60}>60 minutes</option>
+                      <option value={120}>2 hours (Recommended)</option>
+                      <option value={480}>8 hours</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      Allowed Admin Email Domains
+                    </label>
+                    <input
+                      type="text"
+                      value={securityPolicy.allowedAdminDomains}
+                      onChange={(e) => updateSecurityPolicy({ allowedAdminDomains: e.target.value })}
+                      placeholder="tiqsey.com, gmail.com"
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 font-mono text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 pt-2">
+                  <div className="py-3 flex items-center justify-between gap-4">
+                    <div>
+                      <p className="font-semibold text-slate-900 dark:text-white">
+                        Confirm Destructive Actions
+                      </p>
+                      <p className="text-slate-500 dark:text-slate-400">
+                        Require explicit confirmation before deleting activities, revoking API keys, or resetting configs.
+                      </p>
+                    </div>
+                    <ToggleSwitch
+                      checked={securityPolicy.requireReauthForDestructive}
+                      onChange={() =>
+                        updateSecurityPolicy({
+                          requireReauthForDestructive: !securityPolicy.requireReauthForDestructive,
+                        })
+                      }
+                      label="Confirm Destructive Actions"
+                    />
+                  </div>
+                  <div className="py-3 flex items-center justify-between gap-4">
+                    <div>
+                      <p className="font-semibold text-slate-900 dark:text-white">
+                        Enforce Strict HTTPS
+                      </p>
+                      <p className="text-slate-500 dark:text-slate-400">
+                        Restrict admin API sessions and cookies to encrypted TLS connections on production domains.
+                      </p>
+                    </div>
+                    <ToggleSwitch
+                      checked={securityPolicy.enforceStrictHttps}
+                      onChange={() =>
+                        updateSecurityPolicy({ enforceStrictHttps: !securityPolicy.enforceStrictHttps })
+                      }
+                      label="Enforce Strict HTTPS"
+                    />
+                  </div>
+                  <div className="py-3 last:pb-0 flex items-center justify-between gap-4">
+                    <div>
+                      <p className="font-semibold text-slate-900 dark:text-white">
+                        Administrator Audit Logging
+                      </p>
+                      <p className="text-slate-500 dark:text-slate-400">
+                        Record configuration edits, role updates, and integration key changes for operational review.
+                      </p>
+                    </div>
+                    <ToggleSwitch
+                      checked={securityPolicy.enableAuditLog}
+                      onChange={() =>
+                        updateSecurityPolicy({ enableAuditLog: !securityPolicy.enableAuditLog })
+                      }
+                      label="Administrator Audit Logging"
+                    />
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <div className="space-y-6">
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">Security Posture</h2>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500 dark:text-slate-400">Connection Protocol</span>
+                  <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                    {typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'HTTPS / TLS' : 'Local Dev'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500 dark:text-slate-400">Session Timeout</span>
+                  <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
+                    {securityPolicy.sessionTimeoutMinutes} min
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500 dark:text-slate-400">Audit Trail</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {securityPolicy.enableAuditLog ? 'Enabled' : 'Disabled'}
+                  </span>
+                </div>
+                <div className="pt-1">
+                  <p className="text-slate-500 dark:text-slate-400 mb-1.5">Verified Admin Domains</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {parsedDomains.length > 0 ? (
+                      parsedDomains.map((domain) => (
+                        <span
+                          key={domain}
+                          className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-mono text-[11px] text-slate-700 dark:text-slate-300"
+                        >
+                          @{domain}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-slate-400 italic">No domain restriction configured</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* Section 4: Notifications */}
+      {section === 'notifications' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-6">
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <Mail className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Alert Routing & Recipients
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs items-end">
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Primary Alert Recipient Email
+                  </label>
+                  <input
+                    type="email"
+                    value={notificationPreferences.recipientEmail}
+                    onChange={(e) => updateNotificationPrefs({ recipientEmail: e.target.value })}
+                    placeholder="admin@tiqsey.com"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 font-mono text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-4 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+                  <div>
+                    <p className="font-semibold text-slate-900 dark:text-white">CC Support Inbox</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Copy support@tiqsey.com on booking & refund notices
+                    </p>
+                  </div>
+                  <ToggleSwitch
+                    checked={notificationPreferences.ccSupportTeam}
+                    onChange={() =>
+                      updateNotificationPrefs({ ccSupportTeam: !notificationPreferences.ccSupportTeam })
+                    }
+                    label="CC Support Inbox"
+                  />
+                </div>
+              </div>
+            </section>
+
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <Bell className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Operational Email Triggers
+                </h2>
+              </div>
+
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                {[
+                  {
+                    id: 'emailNewBookingAlerts',
+                    title: 'New Booking Alerts',
+                    desc: 'Send instant email alerts when a customer completes an order.',
+                    checked: config.emailNewBookingAlerts,
+                    toggle: () => setConfig({ ...config, emailNewBookingAlerts: !config.emailNewBookingAlerts }),
+                  },
+                  {
+                    id: 'emailCancellationAlerts',
+                    title: 'Cancellation & Refund Notices',
+                    desc: 'Notify operations immediately when an order is cancelled or refunded.',
+                    checked: config.emailCancellationAlerts,
+                    toggle: () =>
+                      setConfig({ ...config, emailCancellationAlerts: !config.emailCancellationAlerts }),
+                  },
+                  {
+                    id: 'emailDailyDigest',
+                    title: 'Daily Performance Summary',
+                    desc: 'Deliver an automated end-of-day revenue and ticket volume recap.',
+                    checked: config.emailDailyDigest,
+                    toggle: () => setConfig({ ...config, emailDailyDigest: !config.emailDailyDigest }),
+                  },
+                  {
+                    id: 'alertOnLowInventory',
+                    title: 'Low Activity Availability Alerts',
+                    desc: 'Warn operations when featured attraction time slots drop below threshold.',
+                    checked: notificationPreferences.alertOnLowInventory,
+                    toggle: () =>
+                      updateNotificationPrefs({
+                        alertOnLowInventory: !notificationPreferences.alertOnLowInventory,
+                      }),
+                  },
+                  {
+                    id: 'alertOnFailedPayments',
+                    title: 'Failed Payment & Dispute Alerts',
+                    desc: 'Send high-priority alerts on declined transactions or gateway webhooks.',
+                    checked: notificationPreferences.alertOnFailedPayments,
+                    toggle: () =>
+                      updateNotificationPrefs({
+                        alertOnFailedPayments: !notificationPreferences.alertOnFailedPayments,
+                      }),
+                  },
+                  {
+                    id: 'alertOnSupportTickets',
+                    title: 'New Support Ticket Notifications',
+                    desc: 'Alert the support queue whenever a customer submits a new help request.',
+                    checked: notificationPreferences.alertOnSupportTickets,
+                    toggle: () =>
+                      updateNotificationPrefs({
+                        alertOnSupportTickets: !notificationPreferences.alertOnSupportTickets,
+                      }),
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.id}
+                    className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-4"
+                  >
+                    <div>
+                      <p className="font-semibold text-slate-900 dark:text-white">{item.title}</p>
+                      <p className="text-slate-500 dark:text-slate-400">{item.desc}</p>
+                    </div>
+                    <ToggleSwitch checked={item.checked} onChange={item.toggle} label={item.title} />
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          <div className="space-y-6">
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <Bell className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">Delivery Summary</h2>
+              </div>
+              <div className="space-y-3 text-xs">
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500 dark:text-slate-400">Active Triggers</span>
+                  <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
+                    {enabledAlertsCount} / 6
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500 dark:text-slate-400">Primary Inbox</span>
+                  <span className="font-mono text-slate-700 dark:text-slate-200 truncate max-w-[160px]">
+                    {notificationPreferences.recipientEmail || 'Unset'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-1.5">
+                  <span className="text-slate-500 dark:text-slate-400">Support CC</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {notificationPreferences.ccSupportTeam ? 'Enabled' : 'Disabled'}
+                  </span>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
     </form>
   );
 }

@@ -1,0 +1,439 @@
+import type { LucideIcon } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Calendar,
+  Ticket,
+  Users,
+  Megaphone,
+  Sparkles,
+  BellRing,
+  Tag,
+  FileText,
+  BookOpen,
+  HardDrive,
+  Palette,
+  Globe,
+  Image as ImageIcon,
+  SlidersHorizontal,
+  ListTree,
+  CreditCard,
+  BarChart3,
+  FileBarChart2,
+  LineChart,
+  Headphones,
+  Settings,
+  Sliders,
+  UserCog,
+  ShieldCheck,
+  Bell,
+  KeyRound,
+} from 'lucide-react';
+
+export type AdminPermissionRole = 'admin' | 'super_admin' | 'operations' | 'content_editor' | 'support';
+
+export interface AdminNavChildItem {
+  id: string;
+  label: string;
+  path: string;
+  icon: LucideIcon;
+  /** Exact paths that mark this subtab active (no sub-path matching). */
+  exactPaths?: string[];
+  /** Path prefixes that mark this subtab active (matches exact path or `prefix/...`). */
+  prefixPaths?: string[];
+  /** Roles allowed to view this subtab. Omit to allow all authenticated admins. */
+  allowedRoles?: AdminPermissionRole[];
+  /** Optional subtle icon tint for quick visual scanning. */
+  iconAccentClass?: string;
+}
+
+export interface AdminNavItem {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  /** Direct destination for standalone primary tabs (omitted for expandable parents). */
+  path?: string;
+  exactPaths?: string[];
+  prefixPaths?: string[];
+  allowedRoles?: AdminPermissionRole[];
+  children?: AdminNavChildItem[];
+}
+
+export interface AdminBreadcrumbItem {
+  name: string;
+  path: string;
+  icon?: LucideIcon;
+}
+
+/**
+ * Single source of truth for the 11-section Tiqsey Admin navigation hierarchy.
+ * All existing routes and aliases are preserved with zero duplicate entries.
+ */
+export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
+  {
+    id: 'dashboard',
+    label: 'Dashboard',
+    path: '/',
+    icon: LayoutDashboard,
+    exactPaths: ['/', '/dashboard', ''],
+  },
+  {
+    id: 'bookings',
+    label: 'Bookings',
+    path: '/bookings',
+    icon: Calendar,
+    prefixPaths: ['/bookings', '/orders'],
+    allowedRoles: ['super_admin', 'admin', 'operations', 'support'],
+  },
+  {
+    id: 'activities',
+    label: 'Activities',
+    path: '/inventory',
+    icon: Ticket,
+    prefixPaths: ['/inventory', '/activities', '/products'],
+    allowedRoles: ['super_admin', 'admin', 'operations', 'content_editor'],
+  },
+  {
+    id: 'customers',
+    label: 'Customers',
+    path: '/customers',
+    icon: Users,
+    prefixPaths: ['/customers'],
+    allowedRoles: ['super_admin', 'admin', 'operations', 'support'],
+  },
+  {
+    id: 'marketing',
+    label: 'Marketing',
+    icon: Megaphone,
+    allowedRoles: ['super_admin', 'admin', 'content_editor'],
+    children: [
+      {
+        id: 'promotional-banners',
+        label: 'Promotional Banners',
+        path: '/promotional-banners',
+        icon: Sparkles,
+        prefixPaths: ['/promotional-banners'],
+        iconAccentClass: 'text-amber-400',
+      },
+      {
+        id: 'announcement-bar',
+        label: 'Announcement Bar',
+        path: '/marketing/announcement-bar',
+        icon: BellRing,
+        prefixPaths: ['/marketing/announcement-bar', '/announcement-bar'],
+        iconAccentClass: 'text-amber-400',
+      },
+      {
+        id: 'coupons-promotions',
+        label: 'Coupons & Promotions',
+        path: '/marketing/coupons',
+        icon: Tag,
+        prefixPaths: ['/marketing/coupons'],
+        iconAccentClass: 'text-sky-400',
+      },
+    ],
+  },
+  {
+    id: 'content',
+    label: 'Content',
+    icon: FileText,
+    allowedRoles: ['super_admin', 'admin', 'content_editor'],
+    children: [
+      {
+        id: 'blog',
+        label: 'Blog',
+        path: '/blog',
+        icon: BookOpen,
+        prefixPaths: ['/blog'],
+      },
+      {
+        id: 'media-storage',
+        label: 'Media Storage',
+        path: '/storage',
+        icon: HardDrive,
+        prefixPaths: ['/storage'],
+        iconAccentClass: 'text-emerald-400',
+      },
+    ],
+  },
+  {
+    id: 'appearance',
+    label: 'Appearance',
+    icon: Palette,
+    allowedRoles: ['super_admin', 'admin', 'content_editor'],
+    children: [
+      {
+        id: 'website-settings',
+        label: 'Website Settings',
+        path: '/appearance/website',
+        icon: Globe,
+        prefixPaths: ['/appearance/website'],
+      },
+      {
+        id: 'logo-favicon',
+        label: 'Logo & Favicon',
+        path: '/favicon',
+        icon: ImageIcon,
+        prefixPaths: ['/favicon', '/gemini-logo'],
+        iconAccentClass: 'text-sky-400',
+      },
+      {
+        id: 'theme-settings',
+        label: 'Theme Settings',
+        path: '/appearance/theme',
+        icon: SlidersHorizontal,
+        prefixPaths: ['/appearance/theme'],
+      },
+      {
+        id: 'navigation-menus',
+        label: 'Navigation Menus',
+        path: '/appearance/menus',
+        icon: ListTree,
+        prefixPaths: ['/appearance/menus'],
+      },
+    ],
+  },
+  {
+    id: 'payments',
+    label: 'Payments',
+    path: '/payments',
+    icon: CreditCard,
+    prefixPaths: ['/payments'],
+    allowedRoles: ['super_admin', 'admin', 'operations'],
+  },
+  {
+    id: 'reports',
+    label: 'Reports',
+    icon: BarChart3,
+    children: [
+      {
+        id: 'business-reports',
+        label: 'Business Reports',
+        path: '/reports',
+        icon: FileBarChart2,
+        prefixPaths: ['/reports'],
+      },
+      {
+        id: 'agents-analytics',
+        label: 'Agents & Analytics',
+        path: '/analytics',
+        icon: LineChart,
+        prefixPaths: ['/analytics'],
+        iconAccentClass: 'text-sky-400',
+      },
+    ],
+  },
+  {
+    id: 'support',
+    label: 'Support',
+    path: '/support',
+    icon: Headphones,
+    prefixPaths: ['/support'],
+    allowedRoles: ['super_admin', 'admin', 'operations', 'support'],
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    icon: Settings,
+    allowedRoles: ['super_admin', 'admin'],
+    children: [
+      {
+        id: 'general-settings',
+        label: 'General Settings',
+        path: '/settings/general',
+        icon: Sliders,
+        exactPaths: ['/settings', '/settings/'],
+        prefixPaths: ['/settings/general'],
+      },
+      {
+        id: 'admin-users-roles',
+        label: 'Admin Users & Roles',
+        path: '/settings/users',
+        icon: UserCog,
+        prefixPaths: ['/settings/users'],
+      },
+      {
+        id: 'security',
+        label: 'Security',
+        path: '/settings/security',
+        icon: ShieldCheck,
+        prefixPaths: ['/settings/security'],
+        iconAccentClass: 'text-emerald-400',
+      },
+      {
+        id: 'notifications',
+        label: 'Notifications',
+        path: '/settings/notifications',
+        icon: Bell,
+        prefixPaths: ['/settings/notifications'],
+      },
+      {
+        id: 'api-keys-integrations',
+        label: 'API Keys & Integrations',
+        path: '/integrations',
+        icon: KeyRound,
+        prefixPaths: ['/integrations', '/settings/integrations', '/api-keys'],
+        iconAccentClass: 'text-sky-400',
+      },
+    ],
+  },
+];
+
+const normalizePath = (raw: string): string => {
+  if (!raw || raw === '/') return '/';
+  return raw.endsWith('/') ? raw.slice(0, -1) : raw;
+};
+
+export function isNavItemMatch(
+  pathname: string,
+  target: { path?: string; exactPaths?: string[]; prefixPaths?: string[] }
+): boolean {
+  const normalized = normalizePath(pathname);
+
+  if (target.exactPaths && target.exactPaths.length > 0) {
+    for (const exact of target.exactPaths) {
+      if (normalized === normalizePath(exact)) return true;
+    }
+  }
+
+  if (target.prefixPaths && target.prefixPaths.length > 0) {
+    for (const prefix of target.prefixPaths) {
+      const normPrefix = normalizePath(prefix);
+      if (normalized === normPrefix || normalized.startsWith(`${normPrefix}/`)) {
+        return true;
+      }
+    }
+  }
+
+  if (!target.exactPaths && !target.prefixPaths && target.path) {
+    const normTarget = normalizePath(target.path);
+    if (normTarget === '/') return normalized === '/';
+    return normalized === normTarget || normalized.startsWith(`${normTarget}/`);
+  }
+
+  return false;
+}
+
+export function hasActiveChild(pathname: string, item: AdminNavItem): boolean {
+  if (!item.children || item.children.length === 0) return false;
+  return item.children.some((child) => isNavItemMatch(pathname, child));
+}
+
+export function getActiveParentId(pathname: string, items: AdminNavItem[] = ADMIN_NAV_ITEMS): string | null {
+  for (const item of items) {
+    if (hasActiveChild(pathname, item)) {
+      return item.id;
+    }
+  }
+  return null;
+}
+
+const SUPER_ADMIN_EMAILS = new Set([
+  'admin@tiqsey.com',
+  'superadmin@tiqsey.com',
+  'bigbakket@gmail.com',
+]);
+
+export function resolveEffectiveAdminRole(
+  userRole?: string | null,
+  userEmail?: string | null
+): AdminPermissionRole {
+  const email = (userEmail || '').trim().toLowerCase();
+  if (SUPER_ADMIN_EMAILS.has(email)) return 'super_admin';
+  if (
+    userRole === 'super_admin' ||
+    userRole === 'operations' ||
+    userRole === 'content_editor' ||
+    userRole === 'support' ||
+    userRole === 'admin'
+  ) {
+    return userRole;
+  }
+  return 'admin';
+}
+
+export function filterNavItemsByRole(
+  items: AdminNavItem[],
+  userRole?: string | null,
+  userEmail?: string | null
+): AdminNavItem[] {
+  const effectiveRole = resolveEffectiveAdminRole(userRole, userEmail);
+  const isSuper = effectiveRole === 'super_admin' || effectiveRole === 'admin';
+
+  return items
+    .filter((item) => isSuper || !item.allowedRoles || item.allowedRoles.includes(effectiveRole))
+    .map((item) => {
+      if (!item.children) return item;
+      const visibleChildren = item.children.filter(
+        (child) => isSuper || !child.allowedRoles || child.allowedRoles.includes(effectiveRole)
+      );
+      return { ...item, children: visibleChildren };
+    })
+    .filter((item) => !item.children || item.children.length > 0);
+}
+
+/**
+ * Generates contextual breadcrumb trails strictly aligned with the 11-section sidebar hierarchy.
+ */
+export function resolveAdminBreadcrumbs(
+  pathname: string,
+  search: string,
+  items: AdminNavItem[] = ADMIN_NAV_ITEMS
+): AdminBreadcrumbItem[] {
+  const normalized = normalizePath(pathname);
+
+  if (normalized === '/' || normalized === '/dashboard') {
+    return [{ name: 'Dashboard', path: '/', icon: LayoutDashboard }];
+  }
+
+  const crumbs: AdminBreadcrumbItem[] = [
+    { name: 'Dashboard', path: '/', icon: LayoutDashboard },
+  ];
+
+  for (const item of items) {
+    if (item.children && item.children.length > 0) {
+      const matchedChild = item.children.find((child) => isNavItemMatch(normalized, child));
+      if (matchedChild) {
+        const parentLandingPath = item.children[0]?.path || '/';
+        crumbs.push({ name: item.label, path: parentLandingPath });
+        crumbs.push({ name: matchedChild.label, path: matchedChild.path });
+
+        // Append detail-level breadcrumbs for nested edit/create views
+        if (matchedChild.id === 'promotional-banners') {
+          if (normalized.endsWith('/new')) {
+            crumbs.push({ name: 'New Banner', path: normalized });
+          } else if (normalized.includes('/edit/')) {
+            crumbs.push({ name: 'Edit Banner', path: normalized });
+          }
+        } else if (matchedChild.id === 'blog') {
+          if (normalized.endsWith('/new')) {
+            crumbs.push({ name: 'New Post', path: normalized });
+          } else if (normalized !== '/blog') {
+            crumbs.push({ name: 'Edit Post', path: normalized });
+          }
+        } else if (normalized.includes('/gemini-logo')) {
+          crumbs.push({ name: 'Brand Assets', path: normalized });
+        }
+        return crumbs;
+      }
+    } else if (isNavItemMatch(normalized, item)) {
+      crumbs.push({ name: item.label, path: item.path || '/' });
+
+      if (item.id === 'bookings') {
+        const params = new URLSearchParams(search);
+        const orderId = params.get('orderId');
+        if (orderId) {
+          crumbs.push({ name: orderId, path: `/bookings?orderId=${encodeURIComponent(orderId)}` });
+        }
+      } else if (item.id === 'activities') {
+        if (normalized.includes('/edit/')) {
+          crumbs.push({ name: 'Edit Activity', path: normalized });
+        } else if (normalized.endsWith('/new')) {
+          crumbs.push({ name: 'New Activity', path: normalized });
+        }
+      }
+      return crumbs;
+    }
+  }
+
+  return crumbs;
+}

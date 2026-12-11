@@ -110,6 +110,33 @@ export interface NavigationMenusConfig {
   footerItems: NavigationMenuItem[];
 }
 
+export type AdminRoleKey = 'super_admin' | 'operations' | 'content_editor' | 'support';
+
+export interface AdminDirectoryEntry {
+  id: string;
+  name: string;
+  email: string;
+  role: AdminRoleKey;
+  status: 'active' | 'invited' | 'suspended';
+  lastActive?: string;
+}
+
+export interface SecurityPolicyConfig {
+  sessionTimeoutMinutes: number;
+  requireReauthForDestructive: boolean;
+  enforceStrictHttps: boolean;
+  enableAuditLog: boolean;
+  allowedAdminDomains: string;
+}
+
+export interface NotificationPreferencesConfig {
+  recipientEmail: string;
+  ccSupportTeam: boolean;
+  alertOnLowInventory: boolean;
+  alertOnFailedPayments: boolean;
+  alertOnSupportTickets: boolean;
+}
+
 export interface PlatformSettingsConfig {
   defaultCurrency: 'EUR' | 'USD' | 'GBP' | 'AED' | 'INR';
   defaultLanguage: 'en' | 'es' | 'fr' | 'de' | 'it';
@@ -121,6 +148,9 @@ export interface PlatformSettingsConfig {
   emailNewBookingAlerts: boolean;
   emailCancellationAlerts: boolean;
   emailDailyDigest: boolean;
+  adminDirectory?: AdminDirectoryEntry[];
+  securityPolicy?: SecurityPolicyConfig;
+  notificationPreferences?: NotificationPreferencesConfig;
 }
 
 export interface MarketingCoupon {
@@ -232,6 +262,46 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsConfig = {
   emailNewBookingAlerts: true,
   emailCancellationAlerts: true,
   emailDailyDigest: false,
+  adminDirectory: [
+    {
+      id: 'adm-primary',
+      name: 'System Admin',
+      email: 'admin@tiqsey.com',
+      role: 'super_admin',
+      status: 'active',
+      lastActive: 'Active now',
+    },
+    {
+      id: 'adm-super',
+      name: 'Super Administrator',
+      email: 'superadmin@tiqsey.com',
+      role: 'super_admin',
+      status: 'active',
+      lastActive: 'Today',
+    },
+    {
+      id: 'adm-owner',
+      name: 'Platform Owner',
+      email: 'bigbakket@gmail.com',
+      role: 'super_admin',
+      status: 'active',
+      lastActive: 'Active now',
+    },
+  ],
+  securityPolicy: {
+    sessionTimeoutMinutes: 120,
+    requireReauthForDestructive: true,
+    enforceStrictHttps: true,
+    enableAuditLog: true,
+    allowedAdminDomains: 'tiqsey.com, gmail.com',
+  },
+  notificationPreferences: {
+    recipientEmail: 'admin@tiqsey.com',
+    ccSupportTeam: true,
+    alertOnLowInventory: true,
+    alertOnFailedPayments: true,
+    alertOnSupportTickets: true,
+  },
 };
 
 export const DEFAULT_COUPONS: MarketingCoupon[] = [
