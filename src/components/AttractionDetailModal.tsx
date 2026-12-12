@@ -1604,33 +1604,6 @@ export default function AttractionDetailModal({
         <meta property="og:description" content={attraction.description || `Book ${attraction.name} tickets online with best price guarantee and skip-the-line options.`} />
         {attraction.imageUrl && <meta property="og:image" content={attraction.imageUrl} />}
       </Helmet>
-      
-      {/* Top pristine Header Navigation bar */}
-      <div id="booking-sticky-header" className="relative lg:sticky lg:top-[68px] z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-gray-200 dark:border-slate-800 px-3 sm:px-4 py-2 sm:py-2.5 shadow-xs">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-          <button 
-            id="back-list-btn"
-            onClick={onClose}
-            className="flex items-center gap-1.5 text-xs font-bold text-gray-750 dark:text-slate-350 hover:text-brand transition-colors cursor-pointer min-h-[40px] px-2 -ml-1 rounded-lg active:bg-slate-100 dark:active:bg-slate-800"
-          >
-            <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span>Back to exploring</span>
-          </button>
-          
-          <h1 className="hidden sm:block text-xs font-black uppercase text-gray-400 tracking-wider font-mono truncate">
-            Secure Booking Portal
-          </h1>
-
-          <button 
-            id="close-icon-btn"
-            onClick={onClose}
-            aria-label="Close booking view"
-            className="w-10 h-10 sm:w-9 sm:h-9 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-slate-850 text-gray-600 dark:text-slate-350 transition-all active:scale-95 cursor-pointer shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-      </div>
 
       {/* Breadcrumb Navigation */}
       <div className="max-w-7xl mx-auto px-4 md:px-6 pt-5 pb-1">
@@ -2927,7 +2900,7 @@ export default function AttractionDetailModal({
               </div>
               
               {/* RIGHT COLUMN: Interactive Checkout Pane */}
-              <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-[132px] z-10 self-start">
+              <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-[88px] z-10 self-start">
                 
                 {/* Dynamic Checkout Box matching screenshot */}
                 <div id="booking-checkout-box" className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-6 shadow-xs select-none space-y-4">

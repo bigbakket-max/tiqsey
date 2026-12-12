@@ -1,6 +1,7 @@
 import React, { useState, useEffect, Suspense } from "react";
 import { AnimatePresence } from "motion/react";
 import Header from "./components/Header";
+import BookingPortalHeader from "./components/BookingPortalHeader";
 import PromotionalAnnouncementBar from "./components/PromotionalAnnouncementBar";
 import Hero from "./components/Hero";
 import FeaturedDestinations from "./components/FeaturedDestinations";
@@ -197,6 +198,7 @@ export default function App() {
   const [selectedAttractionId, setSelectedAttractionId] = useState<string | null>(
     () => parseInitialRoute().attractionId,
   );
+  const [postAuthAttractionId, setPostAuthAttractionId] = useState<string | null>(null);
   const [activeCategoryFilter, setActiveCategoryFilter] = useState<string | null>(null);
   const [globalSearchQuery, setGlobalSearchQuery] = useState<string>("");
   const [wishlistOpen, setWishlistOpen] = useState(false);
@@ -466,6 +468,15 @@ export default function App() {
       return (
         <SignInPage
           onBackToHome={() => {
+            if (postAuthAttractionId) {
+              const targetId = postAuthAttractionId;
+              setPostAuthAttractionId(null);
+              setCurrentPage("home");
+              setSelectedAttractionId(targetId);
+              window.history.pushState({}, "", `/activities/${encodeURIComponent(targetId)}`);
+              window.scrollTo(0, 0);
+              return;
+            }
             setCurrentPage("home");
             window.history.pushState({}, "", "/");
             window.scrollTo(0, 0);
@@ -483,6 +494,15 @@ export default function App() {
       return (
         <RegisterPage
           onBackToHome={() => {
+            if (postAuthAttractionId) {
+              const targetId = postAuthAttractionId;
+              setPostAuthAttractionId(null);
+              setCurrentPage("home");
+              setSelectedAttractionId(targetId);
+              window.history.pushState({}, "", `/activities/${encodeURIComponent(targetId)}`);
+              window.scrollTo(0, 0);
+              return;
+            }
             setCurrentPage("home");
             window.history.pushState({}, "", "/");
             window.scrollTo(0, 0);
@@ -709,42 +729,78 @@ export default function App() {
             {websiteSettings.maintenanceMessage}
           </div>
         )}
-        <PromotionalAnnouncementBar
-          onNavigate={(url) => {
-            if (url === "/") {
-              navigateHome();
-            } else if (url.startsWith("/")) {
-              window.history.pushState({}, "", url);
-              const parsed = parseInitialRoute();
-              setSelectedAttractionId(parsed.attractionId);
-              setSelectedDestination(parsed.destination);
-              setCurrentPage(parsed.page);
-              setActiveCategoryFilter(null);
-              window.scrollTo(0, 0);
-            }
-          }}
-        />
-        <LanguageDetectionBanner />
-        <Header
-          activePage={currentPage}
-          activeDestination={selectedDestination}
-          onWishlistOpen={() => setWishlistOpen(true)}
-          onViewAttraction={handleViewAttraction}
-          onExplore={navigateHome}
-          onNavigate={(page) => {
-            if (page === "home") {
-              navigateHome();
-            } else {
+        {!selectedAttractionId && (
+          <PromotionalAnnouncementBar
+            onNavigate={(url) => {
+              if (url === "/") {
+                navigateHome();
+              } else if (url.startsWith("/")) {
+                window.history.pushState({}, "", url);
+                const parsed = parseInitialRoute();
+                setSelectedAttractionId(parsed.attractionId);
+                setSelectedDestination(parsed.destination);
+                setCurrentPage(parsed.page);
+                setActiveCategoryFilter(null);
+                window.scrollTo(0, 0);
+              }
+            }}
+          />
+        )}
+        {!selectedAttractionId && <LanguageDetectionBanner />}
+        {selectedAttractionId ? (
+          <BookingPortalHeader
+            onNavigateHome={navigateHome}
+            onNavigateSignIn={() => {
+              setPostAuthAttractionId(selectedAttractionId);
               setSelectedDestination(null);
               setSelectedAttractionId(null);
               setActiveCategoryFilter(null);
-              setCurrentPage(page);
-              window.history.pushState({}, "", `/${page}`);
+              setCurrentPage("sign-in");
+              window.history.pushState({}, "", "/sign-in");
               window.scrollTo(0, 0);
-            }
-          }}
-          onSearch={handleGlobalSearch}
-        />
+            }}
+            onNavigateProfile={() => {
+              setPostAuthAttractionId(null);
+              setSelectedDestination(null);
+              setSelectedAttractionId(null);
+              setActiveCategoryFilter(null);
+              setCurrentPage("profile");
+              window.history.pushState({}, "", "/profile");
+              window.scrollTo(0, 0);
+            }}
+            onNavigateBookings={() => {
+              setPostAuthAttractionId(null);
+              setSelectedDestination(null);
+              setSelectedAttractionId(null);
+              setActiveCategoryFilter(null);
+              setCurrentPage("my-bookings");
+              window.history.pushState({}, "", "/my-bookings");
+              window.scrollTo(0, 0);
+            }}
+          />
+        ) : (
+          <Header
+            activePage={currentPage}
+            activeDestination={selectedDestination}
+            onWishlistOpen={() => setWishlistOpen(true)}
+            onViewAttraction={handleViewAttraction}
+            onExplore={navigateHome}
+            onNavigate={(page) => {
+              setPostAuthAttractionId(null);
+              if (page === "home") {
+                navigateHome();
+              } else {
+                setSelectedDestination(null);
+                setSelectedAttractionId(null);
+                setActiveCategoryFilter(null);
+                setCurrentPage(page);
+                window.history.pushState({}, "", `/${page}`);
+                window.scrollTo(0, 0);
+              }
+            }}
+            onSearch={handleGlobalSearch}
+          />
+        )}
         <Suspense fallback={<StorefrontRouteFallback />}>
           {mainContent()}
         </Suspense>
