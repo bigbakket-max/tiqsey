@@ -12,6 +12,7 @@ import {
 import { useSettings } from "../contexts/SettingsContext";
 import { useWishlist } from "../contexts/WishlistContext";
 import { POPULAR_ATTRACTIONS } from "../data/mockData";
+import { buildBookingPortalUrl } from "../utils/appConfig";
 import { motion, AnimatePresence } from "motion/react";
 
 interface HotDealsProps {
@@ -201,150 +202,154 @@ export default function HotDeals({
                     )
                   : 15;
 
+                const bookingPortalUrl = buildBookingPortalUrl(attr);
+
                 return (
-                  <motion.div
+                  <motion.article
                     key={attr.id}
                     layout
                     initial={{ opacity: 0, y: 15 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.95 }}
                     transition={{ duration: 0.4 }}
-                    onClick={() => onViewAttraction(attr.id)}
-                    className="group cursor-pointer relative bg-[#131838]/85 hover:bg-[#181f45] backdrop-blur-md rounded-2xl overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.4)] hover:shadow-[0_20px_50px_rgba(249,115,22,0.18)] border border-white/10 hover:border-orange-500/40 flex flex-col h-full transform hover:-translate-y-1.5 transition-all duration-300 w-[82vw] max-w-[300px] sm:max-w-none sm:w-[calc(50%-10px)] md:w-[calc(33.333%-16px)] lg:w-[calc(25%-18px)] shrink-0 snap-start"
+                    className="group relative bg-[#131838]/85 hover:bg-[#181f45] backdrop-blur-md rounded-2xl overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.4)] hover:shadow-[0_20px_50px_rgba(249,115,22,0.18)] border border-white/10 hover:border-orange-500/40 flex flex-col h-full transform hover:-translate-y-1.5 transition-all duration-300 w-[82vw] max-w-[300px] sm:max-w-none sm:w-[calc(50%-10px)] md:w-[calc(33.333%-16px)] lg:w-[calc(25%-18px)] shrink-0 snap-start"
                   >
-                    {/* Top image and badge overlay */}
-                    <div className="relative aspect-[4/3] overflow-hidden">
-                      <img
-                        src={attr.imageUrl}
-                        alt={attr.name}
-                        loading="lazy"
-                        decoding="async"
-                        onError={(e) => {
-                          const target = e.currentTarget;
-                          if (!target.src.includes('photo-1512470876302')) {
-                            target.src = 'https://images.unsplash.com/photo-1512470876302-972faa2aa9a4?auto=format&fit=crop&q=80&w=800';
-                          }
-                        }}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
-                        referrerPolicy="no-referrer"
-                      />
-
-                      {/* Dark gradient vignette for readability */}
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#131838] via-transparent to-black/30 z-10" />
-
-                      {/* Deal sticker badge */}
-                      <div className="absolute top-3 left-3 z-20 flex items-center gap-1 bg-amber-400 text-slate-950 font-black text-[10px] uppercase tracking-wide px-2.5 py-1 rounded-md shadow-md">
-                        <Zap className="w-3 h-3 fill-slate-950 stroke-none" />
-                        <span className="tabular-nums">SAVE {discountRatio}%</span>
-                      </div>
-
-                      {/* Heart/Wishlist Button */}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleWishlist(attr);
-                        }}
-                        className="absolute top-2.5 right-2.5 z-20 w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center shadow-md border border-white/20 hover:bg-rose-950/40 text-zinc-300 transition-all active:scale-90 group/fav cursor-pointer"
-                        title={
+                    {/* Heart/Wishlist Button (sibling of link to prevent nested interactive elements) */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleWishlist(attr);
+                      }}
+                      className="absolute top-2.5 right-2.5 z-30 w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center shadow-md border border-white/20 hover:bg-rose-950/40 text-zinc-300 transition-all active:scale-90 group/fav cursor-pointer"
+                      title={
+                        isWishlisted(attr.id)
+                          ? "Remove from Wishlist"
+                          : "Save to Wishlist"
+                      }
+                      aria-label={
+                        isWishlisted(attr.id)
+                          ? "Remove from Wishlist"
+                          : "Save to Wishlist"
+                      }
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill={isWishlisted(attr.id) ? "currentColor" : "none"}
+                        stroke="currentColor"
+                        className={`w-4 h-4 transition-colors duration-200 ${
                           isWishlisted(attr.id)
-                            ? "Remove from Wishlist"
-                            : "Save to Wishlist"
-                        }
-                        aria-label={
-                          isWishlisted(attr.id)
-                            ? "Remove from Wishlist"
-                            : "Save to Wishlist"
-                        }
+                            ? "text-[#e3000f] fill-[#e3000f]"
+                            : "text-white group-hover/fav:text-rose-400"
+                        }`}
                       >
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          viewBox="0 0 24 24"
-                          fill={isWishlisted(attr.id) ? "currentColor" : "none"}
-                          stroke="currentColor"
-                          className={`w-4 h-4 transition-colors duration-200 ${
-                            isWishlisted(attr.id)
-                              ? "text-[#e3000f] fill-[#e3000f]"
-                              : "text-white group-hover/fav:text-rose-400"
-                          }`}
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
-                          />
-                        </svg>
-                      </button>
-                    </div>
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+                        />
+                      </svg>
+                    </button>
 
-                    {/* Body Info block */}
-                    <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between">
-                      <div>
-                        {/* Location text label */}
-                        <div className="flex items-center gap-1 text-[11px] font-bold text-amber-400 uppercase tracking-wider mb-1.5">
-                          <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                          <span className="truncate">
-                            {attr.city}
-                            {attr.country ? `, ${attr.country}` : ""}
-                          </span>
-                        </div>
+                    <a
+                      href={bookingPortalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${attr.name} — ${t('secureBookingPortal', 'Secure Booking Portal')}`}
+                      className="flex flex-col flex-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400 rounded-2xl"
+                    >
+                      {/* Top image and badge overlay */}
+                      <div className="relative aspect-[4/3] overflow-hidden">
+                        <img
+                          src={attr.imageUrl}
+                          alt={attr.name}
+                          loading="lazy"
+                          decoding="async"
+                          onError={(e) => {
+                            const target = e.currentTarget;
+                            if (!target.src.includes('photo-1512470876302')) {
+                              target.src = 'https://images.unsplash.com/photo-1512470876302-972faa2aa9a4?auto=format&fit=crop&q=80&w=800';
+                            }
+                          }}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
+                          referrerPolicy="no-referrer"
+                        />
 
-                        {/* Deal title descriptor */}
-                        <h3 className="font-extrabold text-sm sm:text-[15px] text-white line-clamp-2 leading-snug group-hover:text-amber-300 transition-colors min-h-[42px]">
-                          {attr.name}
-                        </h3>
+                        {/* Dark gradient vignette for readability */}
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#131838] via-transparent to-black/30 z-10" />
 
-                        {/* Brief description */}
-                        <p className="text-xs text-slate-300/80 line-clamp-2 font-normal mt-1.5 mb-3 leading-relaxed">
-                          {attr.description ||
-                            "Experience the magic with fast-track entry and an unforgettable tour."}
-                        </p>
-
-                        {/* Deal stats bar */}
-                        <div className="flex items-center gap-4 text-xs font-semibold text-slate-300 border-t border-white/10 w-full py-2.5">
-                          <div className="flex items-center gap-1 text-amber-400 font-bold tabular-nums">
-                            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
-                            <span>{attr.rating || "4.8"}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5 text-slate-300 text-xs">
-                            <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                            <span>{attr.duration || "1-2 hrs"}</span>
-                          </div>
+                        {/* Deal sticker badge */}
+                        <div className="absolute top-3 left-3 z-20 flex items-center gap-1 bg-amber-400 text-slate-950 font-black text-[10px] uppercase tracking-wide px-2.5 py-1 rounded-md shadow-md">
+                          <Zap className="w-3 h-3 fill-slate-950 stroke-none" />
+                          <span className="tabular-nums">SAVE {discountRatio}%</span>
                         </div>
                       </div>
 
-                      {/* Footer pricing and action CTA button */}
-                      <div className="flex items-center justify-between gap-2 mt-auto pt-3 border-t border-white/10">
-                        <div className="flex flex-col tabular-nums">
-                          <div className="text-lg sm:text-xl font-black text-amber-400 tracking-tight">
-                            {formatPrice(
-                              attr.discountPrice || attr.price,
-                              attr.currency,
+                      {/* Body Info block */}
+                      <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between">
+                        <div>
+                          {/* Location text label */}
+                          <div className="flex items-center gap-1 text-[11px] font-bold text-amber-400 uppercase tracking-wider mb-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                            <span className="truncate">
+                              {attr.city}
+                              {attr.country ? `, ${attr.country}` : ""}
+                            </span>
+                          </div>
+
+                          {/* Deal title descriptor */}
+                          <h3 className="font-extrabold text-sm sm:text-[15px] text-white line-clamp-2 leading-snug group-hover:text-amber-300 transition-colors min-h-[42px]">
+                            {attr.name}
+                          </h3>
+
+                          {/* Brief description */}
+                          <p className="text-xs text-slate-300/80 line-clamp-2 font-normal mt-1.5 mb-3 leading-relaxed">
+                            {attr.description ||
+                              "Experience the magic with fast-track entry and an unforgettable tour."}
+                          </p>
+
+                          {/* Deal stats bar */}
+                          <div className="flex items-center gap-4 text-xs font-semibold text-slate-300 border-t border-white/10 w-full py-2.5">
+                            <div className="flex items-center gap-1 text-amber-400 font-bold tabular-nums">
+                              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
+                              <span>{attr.rating || "4.8"}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-slate-300 text-xs">
+                              <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span>{attr.duration || "1-2 hrs"}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Footer pricing and action CTA */}
+                        <div className="flex items-center justify-between gap-2 mt-auto pt-3 border-t border-white/10">
+                          <div className="flex flex-col tabular-nums">
+                            <div className="text-lg sm:text-xl font-black text-amber-400 tracking-tight">
+                              {formatPrice(
+                                attr.discountPrice || attr.price,
+                                attr.currency,
+                              )}
+                            </div>
+                            {attr.discountPrice && (
+                              <span className="text-[11px] font-medium text-slate-400 line-through">
+                                {formatPrice(attr.price, attr.currency)}
+                              </span>
                             )}
                           </div>
-                          {attr.discountPrice && (
-                            <span className="text-[11px] font-medium text-slate-400 line-through">
-                              {formatPrice(attr.price, attr.currency)}
-                            </span>
-                          )}
-                        </div>
 
-                        {/* Dynamic CTA button */}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onViewAttraction(attr.id);
-                          }}
-                          className="bg-gradient-to-r from-[#FF5500] via-[#FF6611] to-[#FF7733] hover:from-[#ff4400] hover:to-[#ff6622] text-white font-black text-xs uppercase tracking-wider px-3.5 sm:px-4 min-h-[40px] sm:min-h-[42px] rounded-xl shadow-lg shadow-orange-500/25 hover:shadow-orange-500/40 active:scale-95 transition-all flex items-center gap-1 select-none cursor-pointer shrink-0"
-                        >
-                          <span>BOOK DEAL</span>
-                          <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
-                        </button>
+                          {/* Dynamic CTA visual badge inside anchor */}
+                          <span
+                            className="bg-gradient-to-r from-[#FF5500] via-[#FF6611] to-[#FF7733] group-hover:from-[#ff4400] group-hover:to-[#ff6622] text-white font-black text-xs uppercase tracking-wider px-3.5 sm:px-4 min-h-[40px] sm:min-h-[42px] rounded-xl shadow-lg shadow-orange-500/25 group-hover:shadow-orange-500/40 transition-all flex items-center gap-1 select-none shrink-0"
+                          >
+                            <span>BOOK DEAL</span>
+                            <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  </motion.div>
+                    </a>
+                  </motion.article>
                 );
               })}
             </AnimatePresence>

@@ -35,6 +35,7 @@ import { POPULAR_ATTRACTIONS } from "../data/mockData";
 import { Attraction } from "../types";
 import { useBlog } from '../contexts/BlogContext';
 import { useSettings } from '../contexts/SettingsContext';
+import { buildBookingPortalUrl } from '../utils/appConfig';
 
 // Blog Post Interface
 export interface BlogPost {
@@ -859,52 +860,58 @@ export default function BlogPage({ onBackToHome, onViewAttraction }: BlogPagePro
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {getRelatedAttractions(selectedPost.city).map((attr) => (
-                        <div
-                          key={attr.id}
-                          className="group/item flex flex-col justify-between bg-slate-50 dark:bg-slate-800 border border-slate-150 dark:border-slate-700 rounded-2xl overflow-hidden p-3 transition-all hover:bg-slate-100/70 dark:hover:bg-slate-750"
-                        >
-                          <div>
-                            <div className="h-28 rounded-xl overflow-hidden relative mb-2.5 bg-slate-200 dark:bg-slate-800 shrink-0">
-                              <img
-                                src={attr.imageUrl}
-                                alt={attr.name}
-                                className="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
-                                referrerPolicy="no-referrer"
-                              />
-                            </div>
-                            <h4 className="font-extrabold text-slate-900 dark:text-white text-sm line-clamp-1 leading-snug">
-                              {attr.name}
-                            </h4>
-                            <div className="flex items-center gap-1 mt-1">
-                              <Star className="w-3 h-3 text-amber-500 fill-current" />
-                              <span className="text-xs font-extrabold text-slate-700 dark:text-slate-300">
-                                {attr.rating}
-                              </span>
-                              <span className="text-[10px] text-slate-400">
-                                ({attr.reviewsCount})
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="mt-3 pt-3 border-t border-slate-200/50 dark:border-slate-700 flex items-center justify-between">
+                      {getRelatedAttractions(selectedPost.city).map((attr) => {
+                        const bookingPortalUrl = buildBookingPortalUrl(attr);
+                        return (
+                          <a
+                            key={attr.id}
+                            href={bookingPortalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`${attr.name} — ${t('secureBookingPortal', 'Secure Booking Portal')}`}
+                            className="group/item flex flex-col justify-between bg-slate-50 dark:bg-slate-800 border border-slate-150 dark:border-slate-700 rounded-2xl overflow-hidden p-3 transition-all hover:bg-slate-100/70 dark:hover:bg-slate-750 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF385C]"
+                          >
                             <div>
-                              <p className="text-[10px] text-slate-400 leading-none">Price starts at</p>
-                              <p className="text-sm font-black text-slate-900 dark:text-white mt-0.5">
-                                €{attr.price}
-                              </p>
+                              <div className="h-28 rounded-xl overflow-hidden relative mb-2.5 bg-slate-200 dark:bg-slate-800 shrink-0">
+                                <img
+                                  src={attr.imageUrl}
+                                  alt={attr.name}
+                                  className="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-105"
+                                  referrerPolicy="no-referrer"
+                                />
+                              </div>
+                              <h4 className="font-extrabold text-slate-900 dark:text-white text-sm line-clamp-1 leading-snug group-hover/item:text-[#FF385C] transition-colors">
+                                {attr.name}
+                              </h4>
+                              <div className="flex items-center gap-1 mt-1">
+                                <Star className="w-3 h-3 text-amber-500 fill-current" />
+                                <span className="text-xs font-extrabold text-slate-700 dark:text-slate-300">
+                                  {attr.rating}
+                                </span>
+                                <span className="text-[10px] text-slate-400">
+                                  ({attr.reviewsCount})
+                                </span>
+                              </div>
                             </div>
 
-                            <button
-                              onClick={() => onViewAttraction(attr.id)}
-                              className="px-3 py-1.5 bg-[#FF385C] hover:bg-[#E00B41] text-white rounded-lg text-xs font-extrabold shadow-sm transition-all flex items-center gap-1 group/btn cursor-pointer"
-                            >
-                              <Ticket className="w-3 h-3 group-hover/btn:rotate-12 transition-transform" />
-                              Book Now
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+                            <div className="mt-3 pt-3 border-t border-slate-200/50 dark:border-slate-700 flex items-center justify-between">
+                              <div>
+                                <p className="text-[10px] text-slate-400 leading-none">Price starts at</p>
+                                <p className="text-sm font-black text-slate-900 dark:text-white mt-0.5">
+                                  €{attr.price}
+                                </p>
+                              </div>
+
+                              <span
+                                className="px-3 py-1.5 bg-[#FF385C] group-hover/item:bg-[#E00B41] text-white rounded-lg text-xs font-extrabold shadow-sm transition-all flex items-center gap-1"
+                              >
+                                <Ticket className="w-3 h-3 group-hover/item:rotate-12 transition-transform" />
+                                Book Now
+                              </span>
+                            </div>
+                          </a>
+                        );
+                      })}
                     </div>
                   </div>
                 )}

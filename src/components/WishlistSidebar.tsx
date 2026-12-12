@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import { useWishlist } from '../contexts/WishlistContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { Attraction } from '../types';
+import { buildBookingPortalUrl } from '../utils/appConfig';
 
 interface WishlistSidebarProps {
   isOpen: boolean;
@@ -133,64 +134,63 @@ export default function WishlistSidebar({ isOpen, onClose, onViewAttraction, onV
               </div>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                {wishlist.map((item) => (
-                  <div
-                    key={item.id}
-                    className="py-3 flex gap-3 min-h-[84px] items-center group/item hover:bg-slate-50/30 dark:hover:bg-slate-900/10 rounded-xl transition-colors pr-1"
-                  >
-                    {/* Thumbnail Image */}
-                    <div 
-                      onClick={() => {
-                        onViewAttraction(item.id);
-                        onClose();
-                      }}
-                      className="w-16 h-16 rounded-xl overflow-hidden cursor-pointer relative shrink-0 bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-850"
+                {wishlist.map((item) => {
+                  const bookingPortalUrl = buildBookingPortalUrl(item);
+                  return (
+                    <div
+                      key={item.id}
+                      className="py-3 flex gap-3 min-h-[84px] items-center group/item hover:bg-slate-50/30 dark:hover:bg-slate-900/10 rounded-xl transition-colors pr-1"
                     >
-                      <img
-                        src={item.imageUrl}
-                        alt={item.name}
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover/item:scale-105"
-                        referrerPolicy="no-referrer"
-                      />
-                    </div>
+                      <a
+                        href={bookingPortalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`${item.name} — ${t('secureBookingPortal', 'Secure Booking Portal')}`}
+                        className="flex flex-1 min-w-0 gap-3 items-center cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-xl"
+                      >
+                        {/* Thumbnail Image */}
+                        <div className="w-16 h-16 rounded-xl overflow-hidden relative shrink-0 bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-850">
+                          <img
+                            src={item.imageUrl}
+                            alt={item.name}
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-full object-cover transition-transform duration-500 group-hover/item:scale-105"
+                            referrerPolicy="no-referrer"
+                          />
+                        </div>
 
-                    {/* Metadata */}
-                    <div 
-                      onClick={() => {
-                        onViewAttraction(item.id);
-                        onClose();
-                      }}
-                      className="flex-1 min-w-0 cursor-pointer"
-                    >
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 block truncate">
-                        {item.city}
-                      </span>
-                      <h4 className="text-xs sm:text-[13px] font-extrabold text-slate-800 dark:text-slate-200 leading-tight truncate mt-0.5 group-hover/item:text-brand transition-colors">
-                        {item.name}
-                      </h4>
-                      <p className="text-xs font-extrabold text-[#e3000f] mt-1.5 flex items-center gap-1.5 tabular-nums">
-                        <span className="text-[10px] text-slate-400 font-normal">From</span>
-                        <span>{formatPrice(item.discountPrice || item.price, item.currency)}</span>
-                      </p>
-                    </div>
+                        {/* Metadata */}
+                        <div className="flex-1 min-w-0">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 block truncate">
+                            {item.city}
+                          </span>
+                          <h4 className="text-xs sm:text-[13px] font-extrabold text-slate-800 dark:text-slate-200 leading-tight truncate mt-0.5 group-hover/item:text-brand transition-colors">
+                            {item.name}
+                          </h4>
+                          <p className="text-xs font-extrabold text-[#e3000f] mt-1.5 flex items-center gap-1.5 tabular-nums">
+                            <span className="text-[10px] text-slate-400 font-normal">From</span>
+                            <span>{formatPrice(item.discountPrice || item.price, item.currency)}</span>
+                          </p>
+                        </div>
+                      </a>
 
-                    {/* Trash remove button */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleWishlist(item);
-                      }}
-                      className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-rose-50 dark:hover:bg-rose-950/20 text-slate-400 hover:text-[#e3000f] dark:hover:text-rose-400 transition-colors cursor-pointer shrink-0"
-                      title="Remove from Wishlist"
-                      aria-label="Remove from Wishlist"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
+                      {/* Trash remove button */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleWishlist(item);
+                        }}
+                        className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-rose-50 dark:hover:bg-rose-950/20 text-slate-400 hover:text-[#e3000f] dark:hover:text-rose-400 transition-colors cursor-pointer shrink-0"
+                        title="Remove from Wishlist"
+                        aria-label="Remove from Wishlist"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

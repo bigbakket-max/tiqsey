@@ -17,6 +17,7 @@ import { useSettings } from "../contexts/SettingsContext";
 import { useWishlist } from "../contexts/WishlistContext";
 import { POPULAR_ATTRACTIONS, deduplicateAttractions } from "../data/mockData";
 import { getDisplayProductId } from "../utils/productIdGenerator";
+import { buildBookingPortalUrl } from "../utils/appConfig";
 import { motion, AnimatePresence } from "motion/react";
 
 interface Props {
@@ -397,8 +398,10 @@ export default function HotDealsPage({
                   : 0;
                 const limit = ticketLimits[attr.id] || 4;
 
+                const bookingPortalUrl = buildBookingPortalUrl(attr);
+
                 return (
-                  <motion.div
+                  <motion.article
                     key={attr.id}
                     layout
                     initial={{ opacity: 0, y: 20 }}
@@ -408,116 +411,118 @@ export default function HotDealsPage({
                       duration: 0.3,
                       delay: Math.min(idx * 0.04, 0.4),
                     }}
-                    onClick={() => onViewAttraction(attr.id)}
-                    className="group cursor-pointer relative bg-white dark:bg-zinc-900/40 border border-slate-100 dark:border-zinc-850 hover:border-amber-500/30 dark:hover:border-amber-500/30 rounded-2xl overflow-hidden flex flex-col justify-between h-full shadow-sm hover:shadow-[0_15px_30px_rgba(245,158,11,0.06)] transform hover:-translate-y-1 transition-all duration-300"
+                    className="group relative bg-white dark:bg-zinc-900/40 border border-slate-100 dark:border-zinc-850 hover:border-amber-500/30 dark:hover:border-amber-500/30 rounded-2xl overflow-hidden flex flex-col justify-between h-full shadow-sm hover:shadow-[0_15px_30px_rgba(245,158,11,0.06)] transform hover:-translate-y-1 transition-all duration-300"
                   >
-                    {/* Top image & sticker badges */}
-                    <div className="relative aspect-[16/10] overflow-hidden bg-slate-100 dark:bg-zinc-900">
-                      <img
-                        src={attr.imageUrl}
-                        alt={attr.name}
-                        loading="lazy"
-                        decoding="async"
-                        onError={(e) => {
-                          const target = e.currentTarget;
-                          if (!target.src.includes('photo-1512470876302')) {
-                            target.src = 'https://images.unsplash.com/photo-1512470876302-972faa2aa9a4?auto=format&fit=crop&q=80&w=800';
-                          }
-                        }}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        referrerPolicy="no-referrer"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/40 via-transparent to-slate-950/20" />
-
-                      {/* Percent Tag */}
-                      <div className="absolute top-3 left-3 z-10 flex items-center gap-1 bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-black text-[9px] uppercase tracking-widest px-2.5 py-0.5 rounded-full shadow-md">
-                        <Percent className="w-2.5 h-2.5 text-black" />
-                        <span className="tabular-nums">SAVE {discountRatio}%</span>
-                      </div>
-
-                      {/* Heart Wishlist */}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleWishlist(attr);
-                        }}
-                        className="absolute top-2.5 right-2.5 z-10 w-11 h-11 sm:w-9 sm:h-9 rounded-full bg-white/95 dark:bg-zinc-950/80 backdrop-blur-xs flex items-center justify-center border border-slate-100/50 dark:border-zinc-800 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:border-rose-200/50 dark:hover:border-rose-900/30 text-slate-600 dark:text-zinc-300 transition-all active:scale-90 group/fav cursor-pointer"
-                        title={isWishlisted(attr.id) ? "Remove from Wishlist" : "Save to Wishlist"}
-                        aria-label={isWishlisted(attr.id) ? "Remove from Wishlist" : "Save to Wishlist"}
+                    {/* Heart Wishlist (sibling of link to prevent nested interactive elements) */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleWishlist(attr);
+                      }}
+                      className="absolute top-2.5 right-2.5 z-30 w-11 h-11 sm:w-9 sm:h-9 rounded-full bg-white/95 dark:bg-zinc-950/80 backdrop-blur-xs flex items-center justify-center border border-slate-100/50 dark:border-zinc-800 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:border-rose-200/50 dark:hover:border-rose-900/30 text-slate-600 dark:text-zinc-300 transition-all active:scale-90 group/fav cursor-pointer"
+                      title={isWishlisted(attr.id) ? "Remove from Wishlist" : "Save to Wishlist"}
+                      aria-label={isWishlisted(attr.id) ? "Remove from Wishlist" : "Save to Wishlist"}
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill={isWishlisted(attr.id) ? "currentColor" : "none"}
+                        stroke="currentColor"
+                        className={`w-4 h-4 transition-colors duration-200 ${
+                          isWishlisted(attr.id) 
+                            ? "text-[#e3000f] fill-[#e3000f]" 
+                            : "text-slate-600 dark:text-zinc-350 group-hover/fav:text-[#e3000f] group-hover/fav:fill-[#e3000f]/10"
+                        }`}
                       >
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          viewBox="0 0 24 24"
-                          fill={isWishlisted(attr.id) ? "currentColor" : "none"}
-                          stroke="currentColor"
-                          className={`w-4 h-4 transition-colors duration-200 ${
-                            isWishlisted(attr.id) 
-                              ? "text-[#e3000f] fill-[#e3000f]" 
-                              : "text-slate-600 dark:text-zinc-350 group-hover/fav:text-[#e3000f] group-hover/fav:fill-[#e3000f]/10"
-                          }`}
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
-                          />
-                        </svg>
-                      </button>
-                    </div>
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+                        />
+                      </svg>
+                    </button>
 
-                    {/* Info Card block */}
-                    <div className="p-4 flex-1 flex flex-col justify-between">
-                      <div>
-                        {/* Sub headers */}
-                        <div className="flex items-center gap-1.5 text-[9px] font-black uppercase tracking-widest text-amber-600 dark:text-amber-500/80 mb-1 flex-wrap">
-                          <span className="truncate max-w-[120px]">{attr.city}</span>
-                          <span>•</span>
-                          <span>{attr.category}</span>
-                        </div>
-
-                        {/* Heading */}
-                        <h3 className="font-extrabold text-sm text-slate-800 dark:text-zinc-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors line-clamp-2 min-h-[2.5rem]">
-                          {attr.name}
-                        </h3>
-
-                        {/* Rating block */}
-                        <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-zinc-400 mt-2 mb-3 tabular-nums">
-                          <div className="flex items-center gap-0.5 bg-amber-500/10 px-1.5 py-0.5 rounded text-amber-600 dark:text-amber-400 text-[10px] font-bold">
-                            <Star className="w-3 h-3 fill-amber-500 dark:fill-amber-400 text-amber-500 dark:text-amber-400" />
-                            <span>{attr.rating}</span>
-                          </div>
-                          <span className="text-[10px] text-slate-400 dark:text-zinc-500 font-bold">
-                            ({attr.reviewsCount?.toLocaleString()} reviews)
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Divider and price / action row */}
-                      <div className="border-t border-slate-100 dark:border-zinc-850 pt-3 flex items-end justify-between gap-2 mt-auto">
-                        <div className="flex flex-col tabular-nums">
-                          <span className="text-[9px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-widest line-through">
-                            Reg. {formatPrice(attr.price, attr.currency)}
-                          </span>
-                          <span className="text-base font-black text-amber-600 dark:text-amber-400 leading-none mt-1">
-                            {formatPrice(attr.discountPrice || attr.price, attr.currency)}
-                          </span>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onViewAttraction(attr.id);
+                    <a
+                      href={bookingPortalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${attr.name} — ${t('secureBookingPortal', 'Secure Booking Portal')}`}
+                      className="flex flex-col flex-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500 rounded-2xl"
+                    >
+                      {/* Top image & sticker badges */}
+                      <div className="relative aspect-[16/10] overflow-hidden bg-slate-100 dark:bg-zinc-900">
+                        <img
+                          src={attr.imageUrl}
+                          alt={attr.name}
+                          loading="lazy"
+                          decoding="async"
+                          onError={(e) => {
+                            const target = e.currentTarget;
+                            if (!target.src.includes('photo-1512470876302')) {
+                              target.src = 'https://images.unsplash.com/photo-1512470876302-972faa2aa9a4?auto=format&fit=crop&q=80&w=800';
+                            }
                           }}
-                          className="bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-zinc-950 font-black text-[10px] uppercase tracking-wider px-3.5 min-h-[40px] rounded-xl transition-all shadow-md active:scale-95 cursor-pointer shrink-0"
-                        >
-                          Unlock Deal
-                        </button>
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          referrerPolicy="no-referrer"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/40 via-transparent to-slate-950/20" />
+
+                        {/* Percent Tag */}
+                        <div className="absolute top-3 left-3 z-10 flex items-center gap-1 bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-black text-[9px] uppercase tracking-widest px-2.5 py-0.5 rounded-full shadow-md">
+                          <Percent className="w-2.5 h-2.5 text-black" />
+                          <span className="tabular-nums">SAVE {discountRatio}%</span>
+                        </div>
                       </div>
-                    </div>
-                  </motion.div>
+
+                      {/* Info Card block */}
+                      <div className="p-4 flex-1 flex flex-col justify-between">
+                        <div>
+                          {/* Sub headers */}
+                          <div className="flex items-center gap-1.5 text-[9px] font-black uppercase tracking-widest text-amber-600 dark:text-amber-500/80 mb-1 flex-wrap">
+                            <span className="truncate max-w-[120px]">{attr.city}</span>
+                            <span>•</span>
+                            <span>{attr.category}</span>
+                          </div>
+
+                          {/* Heading */}
+                          <h3 className="font-extrabold text-sm text-slate-800 dark:text-zinc-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors line-clamp-2 min-h-[2.5rem]">
+                            {attr.name}
+                          </h3>
+
+                          {/* Rating block */}
+                          <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-zinc-400 mt-2 mb-3 tabular-nums">
+                            <div className="flex items-center gap-0.5 bg-amber-500/10 px-1.5 py-0.5 rounded text-amber-600 dark:text-amber-400 text-[10px] font-bold">
+                              <Star className="w-3 h-3 fill-amber-500 dark:fill-amber-400 text-amber-500 dark:text-amber-400" />
+                              <span>{attr.rating}</span>
+                            </div>
+                            <span className="text-[10px] text-slate-400 dark:text-zinc-500 font-bold">
+                              ({attr.reviewsCount?.toLocaleString()} reviews)
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Divider and price / action row */}
+                        <div className="border-t border-slate-100 dark:border-zinc-850 pt-3 flex items-end justify-between gap-2 mt-auto">
+                          <div className="flex flex-col tabular-nums">
+                            <span className="text-[9px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-widest line-through">
+                              Reg. {formatPrice(attr.price, attr.currency)}
+                            </span>
+                            <span className="text-base font-black text-amber-600 dark:text-amber-400 leading-none mt-1">
+                              {formatPrice(attr.discountPrice || attr.price, attr.currency)}
+                            </span>
+                          </div>
+
+                          <span
+                            className="bg-gradient-to-r from-amber-500 to-yellow-400 group-hover:from-amber-400 group-hover:to-yellow-300 text-zinc-950 font-black text-[10px] uppercase tracking-wider px-3.5 min-h-[40px] rounded-xl transition-all shadow-md shrink-0 inline-flex items-center justify-center"
+                          >
+                            Unlock Deal
+                          </span>
+                        </div>
+                      </div>
+                    </a>
+                  </motion.article>
                 );
               })}
             </motion.div>

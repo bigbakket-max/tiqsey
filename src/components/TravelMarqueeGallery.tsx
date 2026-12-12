@@ -3,13 +3,15 @@ import { Star, MapPin, Ticket, Flame } from "lucide-react";
 import { useSettings } from "../contexts/SettingsContext";
 import { POPULAR_ATTRACTIONS, deduplicateAttractions } from "../data/mockData";
 import { Attraction } from "../types";
+import { buildBookingPortalUrl } from "../utils/appConfig";
 
 interface TravelMarqueeGalleryProps {
   onSelectAttraction?: (id: string) => void;
 }
 
-const MarqueeCard = ({ attraction, onClick }: { attraction: Attraction; onClick?: (id: string) => void }) => {
-  const { formatPrice } = useSettings();
+const MarqueeCard = ({ attraction }: { attraction: Attraction; onClick?: (id: string) => void }) => {
+  const { formatPrice, t } = useSettings();
+  const bookingPortalUrl = buildBookingPortalUrl(attraction);
   const [imgSrc, setImgSrc] = useState(attraction.imageUrl);
 
   useEffect(() => {
@@ -39,9 +41,12 @@ const MarqueeCard = ({ attraction, onClick }: { attraction: Attraction; onClick?
       : 0;
 
   return (
-    <div
-      onClick={() => onClick?.(attraction.id)}
-      className="w-[210px] sm:w-[240px] md:w-[260px] shrink-0 bg-white dark:bg-slate-900 rounded-xl overflow-hidden border border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-xl hover:border-brand/40 dark:hover:border-brand/40 hover:-translate-y-1.5 transition-all duration-300 group cursor-pointer relative flex flex-col"
+    <a
+      href={bookingPortalUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${attraction.name} — ${t('secureBookingPortal', 'Secure Booking Portal')}`}
+      className="w-[210px] sm:w-[240px] md:w-[260px] shrink-0 bg-white dark:bg-slate-900 rounded-xl overflow-hidden border border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-xl hover:border-brand/40 dark:hover:border-brand/40 hover:-translate-y-1.5 transition-all duration-300 group cursor-pointer relative flex flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
     >
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
         <img
@@ -99,7 +104,7 @@ const MarqueeCard = ({ attraction, onClick }: { attraction: Attraction; onClick?
           </div>
         </div>
       </div>
-    </div>
+    </a>
   );
 };
 

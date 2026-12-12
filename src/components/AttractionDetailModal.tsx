@@ -21,6 +21,7 @@ import { Breadcrumb, BreadcrumbItem } from './Breadcrumb';
 import { Helmet } from 'react-helmet-async';
 import { VisualListCustomerView } from '../admin/components/WysiwygEditor';
 import { PayPalCheckoutButton, type PayPalCaptureResult } from './PayPalCheckoutButton';
+import { buildBookingPortalUrl } from '../utils/appConfig';
 
 const getDefaultPackageVisualListNotes = (pkg?: any, attraction?: any): string => {
   const attractionTitle = attraction?.name || "Amsterdam Canal Cruise";
@@ -418,10 +419,17 @@ export default function AttractionDetailModal({
   const findAttraction = (id: string): Attraction | undefined => {
     if (!id) return undefined;
     const trimmed = id.trim();
-    const decoded = decodeURIComponent(trimmed).toLowerCase();
+    let decoded = trimmed.toLowerCase();
+    try {
+      decoded = decodeURIComponent(trimmed).trim().replace(/^\/+|\/+$/g, '').toLowerCase();
+    } catch {
+      decoded = trimmed.replace(/^\/+|\/+$/g, '').toLowerCase();
+    }
     return (
       POPULAR_ATTRACTIONS.find(a => a.id === trimmed) ||
       POPULAR_ATTRACTIONS.find(a => a.productId === trimmed) ||
+      POPULAR_ATTRACTIONS.find(a => a.customSlug && a.customSlug.trim().replace(/^\/+|\/+$/g, '').toLowerCase() === decoded) ||
+      POPULAR_ATTRACTIONS.find(a => getDisplayProductId(a).toLowerCase() === decoded) ||
       POPULAR_ATTRACTIONS.find(a => a.id.toLowerCase() === decoded) ||
       POPULAR_ATTRACTIONS.find(a => a.productId?.toLowerCase() === decoded) ||
       POPULAR_ATTRACTIONS.find(a => a.name.toLowerCase() === decoded)
@@ -3052,77 +3060,82 @@ export default function AttractionDetailModal({
                     const formattedDiscount = hasDiscount ? formatPrice(attr.discountPrice!, attr.currency || 'EUR') : null;
                     const formattedRegular = formatPrice(attr.price || 0, attr.currency || 'EUR');
 
+                    const bookingPortalUrl = buildBookingPortalUrl(attr);
+
                     return (
-                      <div
+                      <article
                         id={`related-card-${attr.id}`}
                         key={attr.id}
-                        onClick={() => {
-                          onClose();
-                          if (onViewAttraction) {
-                            setTimeout(() => onViewAttraction(attr.id), 10);
-                          }
-                        }}
-                        className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden shadow-2xs hover:shadow-md transition-all group flex flex-col justify-between cursor-pointer"
+                        className="relative bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden shadow-2xs hover:shadow-md transition-all group flex flex-col justify-between"
                       >
-                        {/* Image Banner */}
-                        <div className="relative aspect-[16/10] overflow-hidden bg-slate-100 dark:bg-slate-800">
-                          <img
-                            src={attr.imageUrl}
-                            alt={attr.name}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            loading="lazy"
-                          />
-                          {/* Heart Wishlist Button */}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleWishlist(attr);
-                            }}
-                            className="absolute top-2.5 end-2.5 w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-white/95 dark:bg-slate-900/90 backdrop-blur-xs flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-red-500 dark:hover:text-red-400 shadow-xs hover:scale-110 active:scale-95 transition-all cursor-pointer"
-                            aria-label={t('saveToWishlist', 'Save to Wishlist')}
-                          >
-                            <Heart className={`w-4 h-4 ${isWish ? 'fill-red-500 text-red-500' : ''}`} />
-                          </button>
-                        </div>
+                        {/* Heart Wishlist Button (sibling of anchor to prevent nested interactive elements) */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleWishlist(attr);
+                          }}
+                          className="absolute top-2.5 end-2.5 z-20 w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-white/95 dark:bg-slate-900/90 backdrop-blur-xs flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-red-500 dark:hover:text-red-400 shadow-xs hover:scale-110 active:scale-95 transition-all cursor-pointer"
+                          aria-label={t('saveToWishlist', 'Save to Wishlist')}
+                        >
+                          <Heart className={`w-4 h-4 ${isWish ? 'fill-red-500 text-red-500' : ''}`} />
+                        </button>
 
-                        {/* Card Body */}
-                        <div className="p-3.5 flex flex-col justify-between flex-1">
-                          <div className="space-y-1">
-                            {/* Rating */}
-                            <div className="flex items-center gap-1 text-[11px] font-bold text-slate-800 dark:text-slate-200">
-                              <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
-                              <span>{attr.rating || 4.5}</span>
-                              <span className="text-slate-400 font-normal">
-                                ({((attr.reviewsCount || 1200)).toLocaleString(language.locale || language.code)})
-                              </span>
+                        <a
+                          href={bookingPortalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`${attr.name} — ${t('secureBookingPortal', 'Secure Booking Portal')}`}
+                          className="flex flex-col flex-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#e3000f] rounded-2xl"
+                        >
+                          {/* Image Banner */}
+                          <div className="relative aspect-[16/10] overflow-hidden bg-slate-100 dark:bg-slate-800">
+                            <img
+                              src={attr.imageUrl}
+                              alt={attr.name}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              loading="lazy"
+                            />
+                          </div>
+
+                          {/* Card Body */}
+                          <div className="p-3.5 flex flex-col justify-between flex-1">
+                            <div className="space-y-1">
+                              {/* Rating */}
+                              <div className="flex items-center gap-1 text-[11px] font-bold text-slate-800 dark:text-slate-200">
+                                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
+                                <span>{attr.rating || 4.5}</span>
+                                <span className="text-slate-400 font-normal">
+                                  ({((attr.reviewsCount || 1200)).toLocaleString(language.locale || language.code)})
+                                </span>
+                              </div>
+
+                              {/* Title */}
+                              <h4 className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-[#e3000f] transition-colors">
+                                {attr.name}
+                              </h4>
                             </div>
 
-                            {/* Title */}
-                            <h4 className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-[#e3000f] transition-colors">
-                              {attr.name}
-                            </h4>
-                          </div>
-
-                          {/* Price */}
-                          <div className="mt-3 flex items-baseline gap-1.5 pt-0.5 tabular-nums" dir="ltr">
-                            {hasDiscount && formattedDiscount ? (
-                              <>
-                                <span className="text-sm sm:text-base font-extrabold text-[#e3000f]">
-                                  {formattedDiscount}
-                                </span>
-                                <span className="text-xs text-slate-400 line-through font-medium">
+                            {/* Price */}
+                            <div className="mt-3 flex items-baseline gap-1.5 pt-0.5 tabular-nums" dir="ltr">
+                              {hasDiscount && formattedDiscount ? (
+                                <>
+                                  <span className="text-sm sm:text-base font-extrabold text-[#e3000f]">
+                                    {formattedDiscount}
+                                  </span>
+                                  <span className="text-xs text-slate-400 line-through font-medium">
+                                    {formattedRegular}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
                                   {formattedRegular}
                                 </span>
-                              </>
-                            ) : (
-                              <span className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                                {formattedRegular}
-                              </span>
-                            )}
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      </div>
+                        </a>
+                      </article>
                     );
                   })}
                 </div>

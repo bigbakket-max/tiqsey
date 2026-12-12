@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Clock, Navigation2, Star, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Attraction } from '../types';
 import { useSettings } from '../contexts/SettingsContext';
+import { buildBookingPortalUrl } from '../utils/appConfig';
 
 interface RecentlyViewedProps {
   items: Attraction[];
@@ -11,12 +12,14 @@ interface RecentlyViewedProps {
 
 interface RecentlyViewedCardProps {
   item: Attraction;
-  onSelect: (id: string) => void;
+  onSelect?: (id: string) => void;
   formatPrice: (amount: number, currency?: string) => string;
 }
 
-function RecentlyViewedCard({ item, onSelect, formatPrice }: RecentlyViewedCardProps) {
+function RecentlyViewedCard({ item, formatPrice }: RecentlyViewedCardProps) {
+  const { t } = useSettings();
   const [imgSrc, setImgSrc] = React.useState(item.imageUrl);
+  const bookingPortalUrl = buildBookingPortalUrl(item);
 
   React.useEffect(() => {
     setImgSrc(item.imageUrl);
@@ -39,9 +42,12 @@ function RecentlyViewedCard({ item, onSelect, formatPrice }: RecentlyViewedCardP
   };
 
   return (
-    <div
-      onClick={() => onSelect(item.id)}
-      className="group cursor-pointer shrink-0 snap-start w-[78vw] max-w-[290px] sm:max-w-none sm:w-[calc(50%-10px)] md:w-[calc(33.333%-16px)] lg:w-[calc(25%-18px)] bg-white dark:bg-slate-950 rounded-2xl overflow-hidden border border-slate-100 dark:border-slate-850/80 shadow-[0_8px_30px_-10px_rgba(0,0,0,0.04)] hover:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.08)] hover:-translate-y-1 transition-all duration-500 flex flex-col h-full"
+    <a
+      href={bookingPortalUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${item.name} — ${t('secureBookingPortal', 'Secure Booking Portal')}`}
+      className="group cursor-pointer shrink-0 snap-start w-[78vw] max-w-[290px] sm:max-w-none sm:w-[calc(50%-10px)] md:w-[calc(33.333%-16px)] lg:w-[calc(25%-18px)] bg-white dark:bg-slate-950 rounded-2xl overflow-hidden border border-slate-100 dark:border-slate-850/80 shadow-[0_8px_30px_-10px_rgba(0,0,0,0.04)] hover:shadow-[0_16px_36px_-8px_rgba(0,0,0,0.08)] hover:-translate-y-1 transition-all duration-500 flex flex-col h-full focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
     >
       <div className="relative aspect-[1.4/1] overflow-hidden bg-slate-100 dark:bg-slate-900">
         <img 
@@ -97,7 +103,7 @@ function RecentlyViewedCard({ item, onSelect, formatPrice }: RecentlyViewedCardP
           </div>
         </div>
       </div>
-    </div>
+    </a>
   );
 }
 

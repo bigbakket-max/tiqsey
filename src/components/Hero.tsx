@@ -232,13 +232,13 @@ export default function Hero({ onSelectDestination, onSearch }: HeroProps) {
               <span className="block font-black text-brand">
                 {t('heroTitle3', 'experiences')}
               </span>
-              <span className="inline-flex items-center justify-center flex-wrap gap-x-2 font-['Sedgwick_Ave','Caveat_Brush','Caveat',cursive] font-normal text-[30px] min-[375px]:text-[34px] sm:text-[42px] md:text-[50px] lg:text-[56px] xl:text-[62px] tracking-[0.01em] leading-[1.15] mt-1 max-w-full">
-                <span className="relative inline-block -rotate-[1.5deg] px-2 pb-1">
+              <span className="inline-flex items-center justify-center flex-wrap gap-x-2 font-serif italic font-bold text-[28px] min-[375px]:text-[32px] sm:text-[38px] md:text-[48px] lg:text-[52px] xl:text-[56px] tracking-tight leading-[1.14] mt-1 max-w-full">
+                <span className="relative inline-block px-1.5 pb-1.5">
                   <span className="bg-gradient-to-r from-[#ea580c] via-[#f97316] to-[#f59e0b] dark:from-[#fb923c] dark:via-[#f97316] dark:to-[#fbbf24] bg-clip-text text-transparent">
                     {t('heroTitle4', 'around the world')}
                   </span>
                   <svg
-                    className="absolute -bottom-1.5 sm:-bottom-2 left-1 right-1 w-[calc(100%-8px)] h-3 text-[#f97316] dark:text-[#fb923c] pointer-events-none"
+                    className="absolute -bottom-0.5 sm:-bottom-1 left-1 right-1 w-[calc(100%-8px)] h-2.5 text-[#f97316] dark:text-[#fb923c] pointer-events-none"
                     viewBox="0 0 100 12"
                     fill="none"
                     xmlns="http://www.w3.org/2000/svg"
@@ -246,7 +246,7 @@ export default function Hero({ onSelectDestination, onSearch }: HeroProps) {
                     <path
                       d="M2 8.5C28 2.5 75 1.5 98 6.5C70 4.5 35 6 10 9"
                       stroke="currentColor"
-                      strokeWidth="3.5"
+                      strokeWidth="3"
                       strokeLinecap="round"
                     />
                   </svg>

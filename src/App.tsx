@@ -270,9 +270,22 @@ export default function App() {
 
   const recentlyViewedItems = React.useMemo(() => {
     try {
+      const seen = new Set<string>();
       return recentlyViewedIds
-        .map((id) => POPULAR_ATTRACTIONS.find((a) => a.id === id))
-        .filter((a): a is Attraction => !!a);
+        .map((id) => {
+          const lower = id.trim().toLowerCase();
+          return POPULAR_ATTRACTIONS.find(
+            (a) =>
+              a.id === id ||
+              a.id.toLowerCase() === lower ||
+              (a.customSlug && a.customSlug.trim().replace(/^\/+|\/+$/g, '').toLowerCase() === lower)
+          );
+        })
+        .filter((a): a is Attraction => {
+          if (!a || seen.has(a.id)) return false;
+          seen.add(a.id);
+          return true;
+        });
     } catch (e) {
       console.error("Error computing recently viewed items", e);
       return [];

@@ -113,6 +113,27 @@ export function buildLiveSiteUrl(routePath = '/'): string {
   return normalized;
 }
 
+/**
+ * Builds the Secure Booking Portal URL for an activity/attraction card.
+ * Uses the attraction's custom slug when configured (falling back to its ID),
+ * safely URL-encoded for `/activities/<identifier>`. Resolves to the live
+ * storefront domain when invoked from the dedicated Admin Panel.
+ */
+export function buildBookingPortalUrl(
+  attraction: { id: string; customSlug?: string } | string
+): string {
+  const rawIdentifier =
+    typeof attraction === 'string'
+      ? attraction
+      : attraction.customSlug?.trim() || attraction.id;
+  const cleaned = (rawIdentifier || '').trim().replace(/^\/+|\/+$/g, '');
+  const routePath = `/activities/${encodeURIComponent(cleaned)}`;
+  if (isDedicatedAdminContext()) {
+    return buildLiveSiteUrl(routePath);
+  }
+  return routePath;
+}
+
 const PUBLIC_STOREFRONT_API_PREFIXES = [
   '/api/auth/',
   '/api/site/',
