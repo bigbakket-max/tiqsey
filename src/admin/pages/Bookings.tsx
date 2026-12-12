@@ -1634,33 +1634,23 @@ export default function Bookings() {
                       <ArrowRight className="w-4 h-4" strokeWidth={2.2} />
                     </button>
 
-                    {/* Status Select Dropdown + External Link */}
+                    {/* Booking Status Badge + External Link */}
                     <div className="flex items-center gap-1.5">
-                      <div className="relative flex-1 min-w-0">
-                        <select
-                          value={booking.status}
-                          onChange={(e) => updateBookingStatus(booking.id, e.target.value)}
-                          aria-label="Update booking status"
-                          className={`w-full h-[34px] pl-3 pr-7 rounded-lg text-[11px] font-bold uppercase tracking-wider cursor-pointer appearance-none focus:outline-none focus:ring-2 focus:ring-[#0b66f5]/25 transition-all ${
-                            booking.status === 'pending'
-                              ? 'bg-[#fff2d6] dark:bg-amber-500/15 text-[#d97706] dark:text-amber-300 border border-[#fde0a3] dark:border-amber-500/30'
-                              : booking.status === 'confirmed'
-                              ? 'bg-[#e5f7ec] dark:bg-emerald-500/15 text-[#15803d] dark:text-emerald-300 border border-[#bce9cd] dark:border-emerald-500/30'
-                              : booking.status === 'completed'
-                              ? 'bg-[#e8f3ff] dark:bg-sky-500/15 text-[#0369a1] dark:text-sky-300 border border-[#c2e0ff] dark:border-sky-500/30'
-                              : booking.status === 'cancelled'
-                              ? 'bg-[#feecef] dark:bg-rose-500/15 text-[#be123c] dark:text-rose-300 border border-[#fecdd3] dark:border-rose-500/30'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
-                          }`}
-                        >
-                          <option value="pending">Pending</option>
-                          <option value="confirmed">Confirmed</option>
-                          <option value="completed">Completed</option>
-                          <option value="cancelled">Cancelled</option>
-                          <option value="rejected">Rejected</option>
-                        </select>
-                        <ChevronDown className="w-3.5 h-3.5 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 opacity-75" />
-                      </div>
+                      <span
+                        className={`flex-1 min-w-0 h-[34px] px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider inline-flex items-center justify-center whitespace-nowrap select-none ${
+                          booking.status === 'pending'
+                            ? 'bg-[#fff2d6] dark:bg-amber-500/15 text-[#d97706] dark:text-amber-300 border border-[#fde0a3] dark:border-amber-500/30'
+                            : booking.status === 'confirmed'
+                            ? 'bg-[#e5f7ec] dark:bg-emerald-500/15 text-[#15803d] dark:text-emerald-300 border border-[#bce9cd] dark:border-emerald-500/30'
+                            : booking.status === 'completed'
+                            ? 'bg-[#e8f3ff] dark:bg-sky-500/15 text-[#0369a1] dark:text-sky-300 border border-[#c2e0ff] dark:border-sky-500/30'
+                            : booking.status === 'cancelled'
+                            ? 'bg-[#feecef] dark:bg-rose-500/15 text-[#be123c] dark:text-rose-300 border border-[#fecdd3] dark:border-rose-500/30'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {(booking.status || 'pending').replace(/_/g, ' ')}
+                      </span>
 
                       <a
                         href={buildAdminUrl(`/bookings?orderId=${encodeURIComponent(booking.orderId)}`)}
