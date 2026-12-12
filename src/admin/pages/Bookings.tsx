@@ -34,13 +34,45 @@ import {
   Lightbulb,
   ExternalLink,
   PenTool,
-  Wallet
+  Wallet,
+  ShoppingCart,
+  Filter,
+  ChevronDown,
+  Info,
+  ShieldCheck,
+  CalendarCheck2,
+  ArrowRight
 } from 'lucide-react';
 import { downloadTicketVoucher } from '../../utils/ticketDownloader';
 import { motion, AnimatePresence } from 'motion/react';
 import BookingDetailsView from '../components/BookingDetailsView';
 import { TableSkeleton, ADMIN_EASE } from '../components/AdminMotion';
 import { useAdminToast } from '../contexts/AdminToastContext';
+
+function OrderThumbnail({ src, alt }: { src?: string; alt: string }) {
+  const [hasError, setHasError] = useState(false);
+
+  if (!src || hasError) {
+    return (
+      <div className="w-full h-36 sm:w-[116px] sm:h-[116px] shrink-0 rounded-xl bg-gradient-to-br from-[#e8f1ff] to-[#d5e6ff] dark:from-slate-800 dark:to-slate-800/70 border border-blue-100/80 dark:border-slate-700 flex flex-col items-center justify-center text-[#0b66f5] dark:text-blue-400">
+        <Ticket className="w-7 h-7 opacity-80" strokeWidth={1.8} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full h-40 sm:w-[116px] sm:h-[116px] shrink-0 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/80 shadow-[0_2px_8px_rgba(15,23,42,0.08)]">
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setHasError(true)}
+        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+      />
+    </div>
+  );
+}
 
 interface Passenger {
   name: string;
@@ -971,20 +1003,30 @@ export default function Bookings() {
     return ['All', ...Array.from(set)];
   }, [bookings]);
 
-  // Statistics
+  // Statistics (tab-scoped KPI counts + system tab counts)
   const stats = useMemo(() => {
-    const totalCount = bookings.length;
-    const pendingCount = bookings.filter(b => b.status === 'pending').length;
-    const confirmedCount = bookings.filter(b => b.status === 'confirmed').length;
-    const completedCount = bookings.filter(b => b.status === 'completed').length;
-    const cancelledCount = bookings.filter(b => b.status === 'cancelled').length;
-    const rejectedCount = bookings.filter(b => b.status === 'rejected').length;
-    const totalRev = bookings
+    const isLegacy = (b: AdminBooking) =>
+      ['old_system', 'old system', 'legacy'].includes((b.source || '').toLowerCase()) ||
+      String(b.orderId || '').toUpperCase().startsWith('OLD-');
+
+    const currentSystemOrders = bookings.filter(b => !isLegacy(b));
+    const oldSystemOrders = bookings.filter(b => isLegacy(b));
+    const scoped = selectedOrderSystemTab === 'orders' ? currentSystemOrders : oldSystemOrders;
+
+    const totalCount = scoped.length;
+    const pendingCount = scoped.filter(b => b.status === 'pending').length;
+    const confirmedCount = scoped.filter(b => b.status === 'confirmed').length;
+    const completedCount = scoped.filter(b => b.status === 'completed').length;
+    const cancelledCount = scoped.filter(b => b.status === 'cancelled').length;
+    const rejectedCount = scoped.filter(b => b.status === 'rejected').length;
+    const totalRev = scoped
       .filter(b => b.status === 'confirmed' || b.status === 'completed')
       .reduce((sum, b) => sum + b.totalPrice, 0);
 
     return {
       total: totalCount,
+      ordersTabCount: currentSystemOrders.length,
+      oldSystemCount: oldSystemOrders.length,
       pending: pendingCount,
       confirmed: confirmedCount,
       completed: completedCount,
@@ -992,7 +1034,32 @@ export default function Bookings() {
       rejected: rejectedCount,
       revenue: totalRev
     };
-  }, [bookings]);
+  }, [bookings, selectedOrderSystemTab]);
+
+  const formatRoundedAmount = (booking: AdminBooking, amount: number) => {
+    if (booking.paymentCurrency && booking.paymentPrice !== undefined) {
+      return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: booking.paymentCurrency,
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      }).format(Math.round(booking.paymentPrice));
+    }
+    return `USD ${Math.round(amount).toLocaleString('en-US')}`;
+  };
+
+  const applyQuickKpiFilter = (statusLabel: string | null) => {
+    if (!statusLabel) {
+      setAppliedDrawerStatuses([]);
+      setDrawerStatuses([]);
+      return;
+    }
+    const isSameSingleFilter =
+      appliedDrawerStatuses.length === 1 && appliedDrawerStatuses[0] === statusLabel;
+    const next = isSameSingleFilter ? [] : [statusLabel];
+    setAppliedDrawerStatuses(next);
+    setDrawerStatuses(next);
+  };
 
   // Download ticket proxy with duplicate-click guard
   const handleDownload = async (booking: AdminBooking) => {
@@ -1057,232 +1124,345 @@ export default function Bookings() {
     );
   }
 
+  const hasAnyActiveFilter =
+    cityFilter !== 'All' ||
+    appliedDrawerStatuses.length > 0 ||
+    appliedDrawerTypes.length > 0 ||
+    appliedDrawerSources.length > 0 ||
+    appliedDrawerReviews.length > 0 ||
+    Boolean(appliedCreatedAtStart || appliedCreatedAtEnd || appliedInvoiceDueStart || appliedInvoiceDueEnd || appliedTravelStart || appliedTravelEnd);
+
   return (
-    <div className="space-y-5 w-full pb-24 md:pb-12 overflow-x-clip">
+    <div className="w-full pb-24 md:pb-12 overflow-x-clip">
+      <div className="space-y-5 bg-gradient-to-b from-[#f2f7ff] via-[#f6f9ff] to-[#f8fafc] dark:from-slate-950 dark:via-slate-950 dark:to-slate-900/90 rounded-2xl p-4 sm:p-6 border border-blue-100/70 dark:border-slate-800/80">
 
-      {fetchError && (
-        <div className="bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-medium font-sans">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
-            <span>
-              <strong>Database Connection Issue:</strong> Showing cached offline data only (Reason: {fetchError}). If you just started or deployed the app, the server may still be booting.
-            </span>
+        {fetchError && (
+          <div className="bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-medium font-sans">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
+              <span>
+                <strong>Database Connection Issue:</strong> Showing cached offline data only (Reason: {fetchError}). If you just started or deployed the app, the server may still be booting.
+              </span>
+            </div>
+            <button
+              onClick={() => loadBookings()}
+              className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap"
+            >
+              Retry Connection
+            </button>
           </div>
-          <button
-            onClick={() => loadBookings()}
-            className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap"
-          >
-            Retry Connection
-          </button>
-        </div>
-      )}
+        )}
 
-      {/* Page Title & Breadcrumb */}
-      <div className="space-y-1">
-        <h1 className="text-[26px] sm:text-[28px] font-semibold tracking-tight text-slate-900 dark:text-white leading-tight">
-          Orders
-        </h1>
-        <nav aria-label="Orders breadcrumb" className="flex items-center gap-2 text-[13px]">
-          <Link
-            to="/"
-            className="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 transition-colors"
-          >
-            Home
-          </Link>
-          <span className="text-slate-300 dark:text-slate-600 select-none">/</span>
-          <span className="text-slate-900 dark:text-slate-100 font-medium">Orders</span>
-        </nav>
-      </div>
-
-      {/* Control Panel: Joined Search Box + Refresh & Filter Triggers */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 w-full pt-1">
-        {/* Joined Search Bar */}
-        <form
-          onSubmit={(e) => e.preventDefault()}
-          className="flex items-stretch w-full sm:flex-1 sm:max-w-[380px] h-[42px] bg-white dark:bg-slate-900 border border-slate-200/95 dark:border-slate-700 rounded-[6px] focus-within:border-slate-400 dark:focus-within:border-slate-500 transition-colors overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
-        >
-          <div className="relative flex-1 min-w-0 flex items-center">
-            <input
-              type="text"
-              placeholder="Search for Orders"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-full bg-transparent pl-3.5 pr-8 text-[14px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+        {/* Row 1: Page Header with Icon, Subtitle & Pill Actions */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#0b66f5] text-white flex items-center justify-center shadow-[0_4px_12px_rgba(11,102,245,0.28)] shrink-0">
+                <CalendarCheck2 className="w-5 h-5" strokeWidth={2.2} />
+              </div>
+              <h1 className="text-[24px] sm:text-[27px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                Orders
+              </h1>
+            </div>
+            <p className="text-[13px] sm:text-[13.5px] text-slate-500 dark:text-slate-400 font-medium">
+              Manage and track all orders from your travel platform
+            </p>
           </div>
-          <button
-            type="submit"
-            aria-label="Search orders"
-            className="w-[42px] shrink-0 border-l border-slate-200/95 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <Search className="w-4 h-4" />
-          </button>
-        </form>
 
-        {/* Refresh and Filter buttons */}
-        <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto">
-          <button
-            type="button"
-            onClick={() => loadBookings(false)}
-            disabled={isRefreshing}
-            className="flex-1 sm:flex-none h-[42px] flex items-center justify-center gap-1.5 px-4 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200/95 dark:border-slate-700 rounded-[6px] text-[13px] font-medium text-slate-700 dark:text-slate-200 transition-colors cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#ff6b00]' : 'text-slate-400'}`} />
-            Refresh
-          </button>
+          <div className="flex items-center gap-2.5 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => loadBookings(false)}
+              disabled={isRefreshing}
+              className="h-[38px] px-4 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-[13px] font-semibold text-slate-700 dark:text-slate-200 transition-all cursor-pointer shadow-[0_2px_8px_rgba(15,23,42,0.05)] inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400 ${isRefreshing ? 'animate-spin' : ''}`} strokeWidth={2.2} />
+              Refresh
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setShowFilters(!showFilters)}
-            className={`flex-1 sm:flex-none h-[42px] flex items-center justify-center gap-1.5 px-4 border rounded-[6px] text-[13px] font-medium transition-all cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.03)] ${
-              showFilters || cityFilter !== 'All' || appliedDrawerStatuses.length > 0
-                ? 'bg-orange-50/60 dark:bg-orange-500/10 border-[#ff6b00] text-[#ff6b00]' 
-                : 'bg-white dark:bg-slate-900 border-slate-200/95 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            Filters
-            {(cityFilter !== 'All' || appliedDrawerStatuses.length > 0 || appliedDrawerTypes.length > 0 || appliedDrawerSources.length > 0 || appliedDrawerReviews.length > 0) && (
-              <span className="w-1.5 h-1.5 bg-[#ff6b00] rounded-full" />
-            )}
-          </button>
+            <button
+              type="button"
+              onClick={() => setShowFilters(!showFilters)}
+              className={`h-[38px] px-4 rounded-full border text-[13px] font-semibold transition-all cursor-pointer shadow-[0_2px_8px_rgba(15,23,42,0.05)] inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 ${
+                showFilters || hasAnyActiveFilter
+                  ? 'bg-[#edf4ff] dark:bg-blue-500/15 border-[#0b66f5]/50 text-[#0b66f5] dark:text-blue-300'
+                  : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Filter className="w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400" strokeWidth={2.2} />
+              <span>Filters</span>
+              {hasAnyActiveFilter && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#0b66f5]" />
+              )}
+              <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+            </button>
+          </div>
         </div>
-      </div>
 
-      {/* Applied Filter Chips (clean orange-outlined rectangular chips) */}
-      {(() => {
-        const activeFilters = [
-          ...appliedDrawerStatuses.map(s => ({ type: 'status', label: s, value: s })),
-          ...appliedDrawerTypes.map(s => ({ type: 'type', label: s, value: s })),
-          ...appliedDrawerSources.map(s => ({ type: 'source', label: s, value: s })),
-          ...appliedDrawerReviews.map(s => ({ type: 'review', label: s, value: s })),
-        ];
-
-        if (appliedCreatedAtStart || appliedCreatedAtEnd) {
-           activeFilters.push({ type: 'createdAt', label: `Created: ${appliedCreatedAtStart || 'Any'} - ${appliedCreatedAtEnd || 'Any'}`, value: 'createdAt' });
-        }
-        if (appliedInvoiceDueStart || appliedInvoiceDueEnd) {
-           activeFilters.push({ type: 'invoiceDue', label: `Due: ${appliedInvoiceDueStart || 'Any'} - ${appliedInvoiceDueEnd || 'Any'}`, value: 'invoiceDue' });
-        }
-        if (appliedTravelStart || appliedTravelEnd) {
-           activeFilters.push({ type: 'travel', label: `Travel: ${appliedTravelStart || 'Any'} - ${appliedTravelEnd || 'Any'}`, value: 'travel' });
-        }
-        if (cityFilter !== 'All') {
-           activeFilters.push({ type: 'city', label: cityFilter, value: cityFilter });
-        }
-
-        const handleRemoveFilter = (filter: any) => {
-          if (filter.type === 'status') {
-            const newStatuses = appliedDrawerStatuses.filter(s => s !== filter.value);
-            setAppliedDrawerStatuses(newStatuses);
-            setDrawerStatuses(newStatuses);
-          } else if (filter.type === 'type') {
-            const newTypes = appliedDrawerTypes.filter(s => s !== filter.value);
-            setAppliedDrawerTypes(newTypes);
-            setDrawerTypes(newTypes);
-          } else if (filter.type === 'source') {
-            const newSources = appliedDrawerSources.filter(s => s !== filter.value);
-            setAppliedDrawerSources(newSources);
-            setDrawerSources(newSources);
-          } else if (filter.type === 'review') {
-            const newReviews = appliedDrawerReviews.filter(s => s !== filter.value);
-            setAppliedDrawerReviews(newReviews);
-            setDrawerReviews(newReviews);
-          } else if (filter.type === 'createdAt') {
-            setAppliedCreatedAtStart('');
-            setAppliedCreatedAtEnd('');
-            setDrawerCreatedAtStart('');
-            setDrawerCreatedAtEnd('');
-          } else if (filter.type === 'invoiceDue') {
-            setAppliedInvoiceDueStart('');
-            setAppliedInvoiceDueEnd('');
-            setDrawerInvoiceDueStart('');
-            setDrawerInvoiceDueEnd('');
-          } else if (filter.type === 'travel') {
-            setAppliedTravelStart('');
-            setAppliedTravelEnd('');
-            setDrawerTravelStart('');
-            setDrawerTravelEnd('');
-          } else if (filter.type === 'city') {
-            setCityFilter('All');
-          }
-        };
-
-        if (activeFilters.length === 0) return null;
-
-        return (
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            {activeFilters.map((filter, idx) => (
-              <span
-                key={`${filter.type}-${filter.value}-${idx}`}
-                className="inline-flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-slate-900 border border-[#ff6b00] text-[#ff6b00] rounded-[6px] text-[13px] font-medium whitespace-nowrap transition-colors hover:bg-orange-50/40 dark:hover:bg-orange-500/10"
-              >
-                <span>{filter.label}</span>
+        {/* Row 2: Search Bar + 4 Interactive KPI Summary Cards */}
+        <div className="flex flex-col xl:flex-row xl:items-stretch gap-3.5 w-full">
+          {/* Joined Search Bar */}
+          <form
+            onSubmit={(e) => e.preventDefault()}
+            className="flex items-stretch w-full xl:w-[340px] 2xl:w-[390px] shrink-0 h-[48px] xl:h-auto xl:self-center bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-700 rounded-xl focus-within:border-[#0b66f5] focus-within:ring-2 focus-within:ring-[#0b66f5]/15 transition-all overflow-hidden shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
+          >
+            <div className="relative flex-1 min-w-0 flex items-center h-[46px]">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search for Orders..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full h-full bg-transparent pl-10 pr-8 text-[13.5px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+              />
+              {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => handleRemoveFilter(filter)}
-                  aria-label={`Remove ${filter.label} filter`}
-                  className="text-[#ff6b00] hover:text-[#d95800] p-0.5 transition-colors cursor-pointer focus:outline-none flex items-center justify-center"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" strokeWidth={2} />
+                  <X className="w-3.5 h-3.5" />
                 </button>
-              </span>
-            ))}
+              )}
+            </div>
+            <button
+              type="submit"
+              aria-label="Search orders"
+              className="w-[48px] shrink-0 bg-[#0b66f5] hover:bg-[#0955cf] active:bg-[#0849b3] text-white flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <Search className="w-4 h-4" strokeWidth={2.4} />
+            </button>
+          </form>
+
+          {/* 4 KPI Summary Cards */}
+          <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {/* Total Orders */}
+            <button
+              type="button"
+              onClick={() => applyQuickKpiFilter(null)}
+              className={`bg-white dark:bg-slate-900 rounded-2xl px-3.5 py-2.5 border transition-all flex items-center gap-3 text-left cursor-pointer shadow-[0_2px_12px_-2px_rgba(15,23,42,0.05)] hover:shadow-[0_6px_18px_-4px_rgba(11,102,245,0.14)] ${
+                appliedDrawerStatuses.length === 0
+                  ? 'border-[#0b66f5]/50 ring-2 ring-[#0b66f5]/15'
+                  : 'border-slate-200/80 dark:border-slate-800 hover:border-blue-200 dark:hover:border-slate-700'
+              }`}
+            >
+              <div className="w-10 h-10 rounded-full bg-[#e9f2ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-400 flex items-center justify-center shrink-0">
+                <ShoppingCart className="w-[18px] h-[18px]" strokeWidth={2.2} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11.5px] font-semibold text-[#0b66f5] dark:text-blue-400 truncate">
+                  Total Orders
+                </p>
+                <p className="text-[18px] font-bold text-slate-900 dark:text-white leading-tight tabular-nums mt-0.5">
+                  {stats.total.toLocaleString()}
+                </p>
+              </div>
+            </button>
+
+            {/* Confirmed */}
+            <button
+              type="button"
+              onClick={() => applyQuickKpiFilter('Confirmed')}
+              className={`bg-white dark:bg-slate-900 rounded-2xl px-3.5 py-2.5 border transition-all flex items-center gap-3 text-left cursor-pointer shadow-[0_2px_12px_-2px_rgba(15,23,42,0.05)] hover:shadow-[0_6px_18px_-4px_rgba(22,163,74,0.14)] ${
+                appliedDrawerStatuses.length === 1 && appliedDrawerStatuses[0] === 'Confirmed'
+                  ? 'border-emerald-500/60 ring-2 ring-emerald-500/15'
+                  : 'border-slate-200/80 dark:border-slate-800 hover:border-emerald-200 dark:hover:border-slate-700'
+              }`}
+            >
+              <div className="w-10 h-10 rounded-full bg-[#e8f8ee] dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-[18px] h-[18px]" strokeWidth={2.2} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  Confirmed
+                </p>
+                <p className="text-[18px] font-bold text-slate-900 dark:text-white leading-tight tabular-nums mt-0.5">
+                  {stats.confirmed.toLocaleString()}
+                </p>
+              </div>
+            </button>
+
+            {/* Pending */}
+            <button
+              type="button"
+              onClick={() => applyQuickKpiFilter('Confirmation Pending')}
+              className={`bg-white dark:bg-slate-900 rounded-2xl px-3.5 py-2.5 border transition-all flex items-center gap-3 text-left cursor-pointer shadow-[0_2px_12px_-2px_rgba(15,23,42,0.05)] hover:shadow-[0_6px_18px_-4px_rgba(245,158,11,0.16)] ${
+                appliedDrawerStatuses.length === 1 && appliedDrawerStatuses[0] === 'Confirmation Pending'
+                  ? 'border-amber-400/70 ring-2 ring-amber-400/20'
+                  : 'border-slate-200/80 dark:border-slate-800 hover:border-amber-200 dark:hover:border-slate-700'
+              }`}
+            >
+              <div className="w-10 h-10 rounded-full bg-[#fff3de] dark:bg-amber-500/15 text-amber-500 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <Clock className="w-[18px] h-[18px]" strokeWidth={2.2} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  Pending
+                </p>
+                <p className="text-[18px] font-bold text-slate-900 dark:text-white leading-tight tabular-nums mt-0.5">
+                  {stats.pending.toLocaleString()}
+                </p>
+              </div>
+            </button>
+
+            {/* Cancelled */}
+            <button
+              type="button"
+              onClick={() => applyQuickKpiFilter('Cancelled')}
+              className={`bg-white dark:bg-slate-900 rounded-2xl px-3.5 py-2.5 border transition-all flex items-center gap-3 text-left cursor-pointer shadow-[0_2px_12px_-2px_rgba(15,23,42,0.05)] hover:shadow-[0_6px_18px_-4px_rgba(244,63,94,0.14)] ${
+                appliedDrawerStatuses.length === 1 && appliedDrawerStatuses[0] === 'Cancelled'
+                  ? 'border-rose-400/70 ring-2 ring-rose-400/20'
+                  : 'border-slate-200/80 dark:border-slate-800 hover:border-rose-200 dark:hover:border-slate-700'
+              }`}
+            >
+              <div className="w-10 h-10 rounded-full bg-[#ffecee] dark:bg-rose-500/15 text-rose-500 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <XCircle className="w-[18px] h-[18px]" strokeWidth={2.2} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  Cancelled
+                </p>
+                <p className="text-[18px] font-bold text-slate-900 dark:text-white leading-tight tabular-nums mt-0.5">
+                  {stats.cancelled.toLocaleString()}
+                </p>
+              </div>
+            </button>
           </div>
-        );
-      })()}
-
-      {/* Clean Minimal Tabs: Orders | Old System Orders */}
-      <div className="border-b border-slate-200 dark:border-slate-800 mb-6 overflow-x-auto scrollbar-none pt-1">
-        <div className="flex gap-7 min-w-max -mb-px">
-          {[
-            { id: 'orders' as const, label: 'Orders' },
-            { id: 'old_system' as const, label: 'Old System Orders' },
-          ].map((tab) => {
-            const isActive = selectedOrderSystemTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setSelectedOrderSystemTab(tab.id)}
-                className={`relative pb-2.5 text-[14px] transition-colors cursor-pointer ${
-                  isActive
-                    ? 'text-slate-900 dark:text-white font-semibold'
-                    : 'text-slate-500 dark:text-slate-400 font-normal hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
-              >
-                {tab.label}
-                {isActive && (
-                  <motion.span
-                    layoutId="bookings-orders-tab-indicator"
-                    transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-                    className="absolute left-0 right-0 bottom-0 h-[2px] bg-slate-900 dark:bg-white"
-                  />
-                )}
-              </button>
-            );
-          })}
         </div>
-      </div>
 
-      {/* Expandable Advanced Filters Drawer removed from here, moved to side drawer below */}
+        {/* Row 3: Applied Filter Chips (warm soft amber pill style with info icon) */}
+        {(() => {
+          const activeFilters = [
+            ...appliedDrawerStatuses.map(s => ({ type: 'status', label: s, value: s })),
+            ...appliedDrawerTypes.map(s => ({ type: 'type', label: s, value: s })),
+            ...appliedDrawerSources.map(s => ({ type: 'source', label: s, value: s })),
+            ...appliedDrawerReviews.map(s => ({ type: 'review', label: s, value: s })),
+          ];
 
-      {/* Tabs and Cards Group with tighter vertical spacing to remove visual gaps */}
-      <div className="space-y-4">
-        {/* Orders List Container */}
+          if (appliedCreatedAtStart || appliedCreatedAtEnd) {
+            activeFilters.push({ type: 'createdAt', label: `Created: ${appliedCreatedAtStart || 'Any'} - ${appliedCreatedAtEnd || 'Any'}`, value: 'createdAt' });
+          }
+          if (appliedInvoiceDueStart || appliedInvoiceDueEnd) {
+            activeFilters.push({ type: 'invoiceDue', label: `Due: ${appliedInvoiceDueStart || 'Any'} - ${appliedInvoiceDueEnd || 'Any'}`, value: 'invoiceDue' });
+          }
+          if (appliedTravelStart || appliedTravelEnd) {
+            activeFilters.push({ type: 'travel', label: `Travel: ${appliedTravelStart || 'Any'} - ${appliedTravelEnd || 'Any'}`, value: 'travel' });
+          }
+          if (cityFilter !== 'All') {
+            activeFilters.push({ type: 'city', label: cityFilter, value: cityFilter });
+          }
+
+          const handleRemoveFilter = (filter: { type: string; value: string }) => {
+            if (filter.type === 'status') {
+              const newStatuses = appliedDrawerStatuses.filter(s => s !== filter.value);
+              setAppliedDrawerStatuses(newStatuses);
+              setDrawerStatuses(newStatuses);
+            } else if (filter.type === 'type') {
+              const newTypes = appliedDrawerTypes.filter(s => s !== filter.value);
+              setAppliedDrawerTypes(newTypes);
+              setDrawerTypes(newTypes);
+            } else if (filter.type === 'source') {
+              const newSources = appliedDrawerSources.filter(s => s !== filter.value);
+              setAppliedDrawerSources(newSources);
+              setDrawerSources(newSources);
+            } else if (filter.type === 'review') {
+              const newReviews = appliedDrawerReviews.filter(s => s !== filter.value);
+              setAppliedDrawerReviews(newReviews);
+              setDrawerReviews(newReviews);
+            } else if (filter.type === 'createdAt') {
+              setAppliedCreatedAtStart('');
+              setAppliedCreatedAtEnd('');
+              setDrawerCreatedAtStart('');
+              setDrawerCreatedAtEnd('');
+            } else if (filter.type === 'invoiceDue') {
+              setAppliedInvoiceDueStart('');
+              setAppliedInvoiceDueEnd('');
+              setDrawerInvoiceDueStart('');
+              setDrawerInvoiceDueEnd('');
+            } else if (filter.type === 'travel') {
+              setAppliedTravelStart('');
+              setAppliedTravelEnd('');
+              setDrawerTravelStart('');
+              setDrawerTravelEnd('');
+            } else if (filter.type === 'city') {
+              setCityFilter('All');
+            }
+          };
+
+          if (activeFilters.length === 0) return null;
+
+          return (
+            <div className="flex flex-wrap items-center gap-2">
+              {activeFilters.map((filter, idx) => (
+                <span
+                  key={`${filter.type}-${filter.value}-${idx}`}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 bg-[#ffefd1] dark:bg-amber-500/15 border border-[#f8d79b] dark:border-amber-500/30 text-slate-800 dark:text-amber-100 rounded-lg text-[12.5px] font-semibold whitespace-nowrap shadow-[0_1px_2px_rgba(245,158,11,0.08)]"
+                >
+                  <span className="w-4 h-4 rounded-full bg-amber-500 text-white inline-flex items-center justify-center shrink-0">
+                    <Info className="w-2.5 h-2.5" strokeWidth={3} />
+                  </span>
+                  <span>{filter.label}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveFilter(filter)}
+                    aria-label={`Remove ${filter.label} filter`}
+                    className="text-slate-600 hover:text-slate-900 dark:text-amber-200 dark:hover:text-white p-0.5 transition-colors cursor-pointer focus:outline-none inline-flex items-center justify-center"
+                  >
+                    <X className="w-3.5 h-3.5" strokeWidth={2.3} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          );
+        })()}
+
+        {/* Row 4: Tabs Bar with Count Pills */}
+        <div className="border-b border-slate-200/90 dark:border-slate-800 overflow-x-auto scrollbar-none">
+          <div className="flex items-center gap-6 min-w-max -mb-px">
+            {[
+              { id: 'orders' as const, label: 'Orders', count: stats.ordersTabCount },
+              { id: 'old_system' as const, label: 'Old System Orders', count: stats.oldSystemCount },
+            ].map((tab) => {
+              const isActive = selectedOrderSystemTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSelectedOrderSystemTab(tab.id)}
+                  className={`relative pb-3 text-[14px] inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                    isActive
+                      ? 'text-[#0b66f5] dark:text-blue-400 font-bold'
+                      : 'text-slate-500 dark:text-slate-400 font-semibold hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums leading-tight ${
+                      isActive
+                        ? 'bg-[#0b66f5] text-white'
+                        : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {tab.count.toLocaleString()}
+                  </span>
+                  {isActive && (
+                    <motion.span
+                      layoutId="bookings-orders-tab-indicator"
+                      transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                      className="absolute left-0 right-0 bottom-0 h-[2.5px] bg-[#0b66f5] dark:bg-blue-400 rounded-full"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Row 5: Orders List */}
         <div className="space-y-4">
           {isRefreshing && bookings.length === 0 ? (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/80 rounded-xl p-4 shadow-sm">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
               <TableSkeleton rows={5} cols={4} />
             </div>
           ) : filteredBookings.length > 0 ? (
@@ -1292,236 +1472,231 @@ export default function Bookings() {
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.2, delay: Math.min(idx, 6) * 0.025, ease: ADMIN_EASE }}
-                className="tiqsey-admin-card bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/80 rounded-md relative overflow-visible pl-4 sm:pl-8 pr-4 sm:pr-6 py-4 shadow-sm transition-all hover:shadow-md"
+                className="group tiqsey-admin-card bg-white dark:bg-slate-900 border border-slate-200/75 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] hover:shadow-[0_10px_28px_-6px_rgba(11,102,245,0.11)] hover:border-blue-200/80 dark:hover:border-slate-700 transition-all font-sans"
               >
-                {/* Left Vertical Tab containing White lightbulb icon sticking out to the left */}
-                <div className={`absolute right-full top-1/2 -translate-y-1/2 w-6 sm:w-8 h-10 sm:h-12 rounded-l-lg sm:rounded-l-xl flex items-center justify-center text-white shadow-sm transition-all ${
-                  booking.status === 'pending' ? 'bg-[#ff9500]' :
-                  booking.status === 'confirmed' ? 'bg-emerald-500' :
-                  booking.status === 'completed' ? 'bg-sky-500' :
-                  booking.status === 'cancelled' ? 'bg-red-500' :
-                  booking.status === 'rejected' ? 'bg-slate-400' :
-                  'bg-slate-400 dark:bg-slate-600'
-                }`}>
-                  <Lightbulb className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white" strokeWidth={2.5} />
-                </div>
+                <div className="flex flex-col lg:flex-row lg:items-center gap-4 xl:gap-5">
+                  {/* Left: Activity Thumbnail */}
+                  <OrderThumbnail src={booking.attractionImageUrl} alt={booking.attractionName} />
 
-                {/* Grid content */}
-                <div className="space-y-3 sm:space-y-2 font-sans">
-                  {/* ROW 1: General identifiers */}
-                  <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-dashed border-slate-200/80 dark:border-slate-800/60">
-                    {/* ID, Name, Timestamp */}
-                    <div className="grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center gap-3 sm:gap-y-2 w-full sm:w-auto">
+                  {/* Middle-Left: Order Identifiers, Title/Variant, Financial Metrics */}
+                  <div className="flex-1 min-w-0 space-y-3">
+                    {/* Top Metadata Row */}
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                       {/* Order ID */}
-                      <div className="sm:w-[165px] lg:w-[180px] sm:border-r border-slate-200/80 dark:border-slate-700/60 sm:pr-4 min-w-0">
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#889aa8] font-medium">
-                          <FileText className="w-3.5 h-3.5 text-[#a8b8c8] shrink-0" />
-                          Order ID
+                      <div className="flex items-start gap-2 sm:pr-5 sm:border-r border-slate-200/80 dark:border-slate-800 min-w-0">
+                        <FileText className="w-3.5 h-3.5 text-[#5b8def] dark:text-blue-400 mt-0.5 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
+                            Order ID
+                          </p>
+                          <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 mt-1 truncate tabular-nums">
+                            {booking.orderId}
+                          </p>
                         </div>
-                        <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-200 mt-1 truncate tabular-nums">
-                          {booking.orderId}
-                        </p>
                       </div>
 
                       {/* Customer Name */}
-                      <div className="sm:w-[165px] lg:w-[180px] sm:border-r border-slate-200/80 dark:border-slate-700/60 sm:px-4 min-w-0">
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#889aa8] font-medium">
-                          <User className="w-3.5 h-3.5 text-[#a8b8c8] shrink-0" />
-                          Customer Name
+                      <div className="flex items-start gap-2 sm:pr-5 sm:border-r border-slate-200/80 dark:border-slate-800 min-w-0">
+                        <User className="w-3.5 h-3.5 text-[#5b8def] dark:text-blue-400 mt-0.5 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
+                            Customer Name
+                          </p>
+                          <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 mt-1 truncate">
+                            {booking.customerName}
+                          </p>
                         </div>
-                        <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-200 mt-1 truncate">
-                          {booking.customerName}
-                        </p>
                       </div>
 
                       {/* Created At */}
-                      <div className="sm:px-4 min-w-0">
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#889aa8] font-medium">
-                          <PenTool className="w-3.5 h-3.5 text-[#a8b8c8] shrink-0" />
-                          Created At
+                      <div className="flex items-start gap-2 min-w-0">
+                        <Calendar className="w-3.5 h-3.5 text-[#5b8def] dark:text-blue-400 mt-0.5 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
+                            Created At
+                          </p>
+                          <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 mt-1 tabular-nums">
+                            {booking.createdAt || '--'}
+                          </p>
                         </div>
-                        <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-200 mt-1 tabular-nums">
-                          {booking.createdAt}
-                        </p>
                       </div>
                     </div>
 
-                    {/* View Details button */}
+                    {/* Attraction Title & Variant */}
+                    <div className="min-w-0">
+                      <h3 className="text-[15px] sm:text-[16px] font-bold text-slate-900 dark:text-white leading-snug line-clamp-2">
+                        {booking.attractionName}
+                      </h3>
+                      <p className="text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
+                        Variant: {booking.variant}
+                      </p>
+                    </div>
+
+                    {/* Bottom Financial Row */}
+                    <div className="flex flex-wrap items-center gap-x-6 sm:gap-x-8 gap-y-2 pt-0.5">
+                      {/* Vendor Payable */}
+                      <div className="flex items-center gap-2">
+                        <Wallet className="w-4 h-4 text-[#5b8def] dark:text-blue-400 shrink-0" />
+                        <div>
+                          <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
+                            Vendor Payable
+                          </p>
+                          <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 mt-1 tabular-nums">
+                            {booking.vendorPayable}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Total Amount */}
+                      <div className="flex items-center gap-2">
+                        <Coins className="w-4 h-4 text-[#5b8def] dark:text-blue-400 shrink-0" />
+                        <div>
+                          <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
+                            Total Amount
+                          </p>
+                          <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 mt-1 tabular-nums">
+                            {formatRoundedAmount(booking, booking.totalPrice)}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Collected/Authorized */}
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="w-4 h-4 text-[#0b66f5] dark:text-blue-400 shrink-0" />
+                        <div>
+                          <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
+                            Collected/Authorized
+                          </p>
+                          <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 mt-1 tabular-nums">
+                            {formatRoundedAmount(booking, booking.collectedAmount)}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Middle-Right: PNR, Travelers, Date of Travel */}
+                  <div className="lg:border-l border-slate-200/80 dark:border-slate-800 lg:pl-5 xl:pl-6 pt-3 lg:pt-0 border-t lg:border-t-0 shrink-0">
+                    <div className="grid grid-cols-3 sm:flex sm:items-center gap-4 xl:gap-6">
+                      {/* PNR */}
+                      <div className="min-w-[74px]">
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
+                          <Ticket className="w-3.5 h-3.5 text-[#5b8def] dark:text-blue-400 shrink-0" />
+                          <span>PNR</span>
+                        </div>
+                        <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 mt-1.5 tracking-wide tabular-nums truncate">
+                          {booking.bookingRef || '--'}
+                        </p>
+                      </div>
+
+                      {/* Travelers */}
+                      <div className="min-w-[66px]">
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
+                          <Users className="w-3.5 h-3.5 text-[#5b8def] dark:text-blue-400 shrink-0" />
+                          <span>Travelers</span>
+                        </div>
+                        <p className="text-[12.5px] font-bold text-[#0b66f5] dark:text-blue-400 mt-1.5 tabular-nums">
+                          {booking.travelers}
+                        </p>
+                      </div>
+
+                      {/* Date of Travel */}
+                      <div className="min-w-[96px]">
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
+                          <Calendar className="w-3.5 h-3.5 text-[#5b8def] dark:text-blue-400 shrink-0" />
+                          <span className="whitespace-nowrap">Date of Travel</span>
+                        </div>
+                        <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 mt-1.5 tabular-nums whitespace-nowrap">
+                          {booking.bookingDate && !isNaN(new Date(booking.bookingDate).getTime())
+                            ? new Date(booking.bookingDate).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: '2-digit',
+                                year: 'numeric',
+                              })
+                            : booking.bookingDate || '--'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Far-Right: Primary Actions & Inline Status */}
+                  <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-stretch justify-between gap-2.5 lg:w-[168px] shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-slate-800">
+                    {/* View Details Primary CTA */}
                     <button
                       type="button"
                       onClick={() => {
                         handleSelectBooking(booking);
                         setNewTravelDate(booking.bookingDate);
                       }}
-                      className="w-full sm:w-auto min-h-[40px] px-5 py-2 bg-[#5fa6d9] hover:bg-[#4ea0d6]/90 text-white text-[12px] font-bold rounded-md transition-all cursor-pointer shadow-sm active:scale-95 flex items-center justify-center gap-1 shrink-0"
+                      className="h-[38px] px-4 bg-[#0b66f5] hover:bg-[#0955cf] active:scale-[0.98] text-white text-[13px] font-semibold rounded-xl transition-all cursor-pointer shadow-[0_4px_12px_rgba(11,102,245,0.28)] flex items-center justify-center gap-2 whitespace-nowrap"
                     >
-                      View Details
-                      <ChevronRight className="w-4 h-4" />
+                      <span>View Details</span>
+                      <ArrowRight className="w-4 h-4" strokeWidth={2.2} />
                     </button>
-                  </div>
 
-                  {/* ROW 2: Activity Title, Subtitle, PNR, Travelers, Travel Date, Status Badge */}
-                  <div className="flex flex-col lg:flex-row gap-4 lg:items-center justify-between pt-1">
-                    {/* Attraction details */}
-                    <div className="flex-1 min-w-0 sm:pr-4">
-                      <h3 className="text-[14px] font-semibold text-slate-800 dark:text-white leading-snug line-clamp-2 sm:truncate">
-                        {booking.attractionName}
-                      </h3>
-                      <p className="text-[12px] text-[#889aa8] font-medium mt-1 truncate">
-                        Variant: {booking.variant}
-                      </p>
-                    </div>
-
-                    {/* Booking specifics and Status Badge */}
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-3 lg:gap-x-10">
-                      <div className="flex flex-wrap items-center gap-x-5 sm:gap-x-6 lg:gap-x-8 gap-y-2.5">
-                        {/* PNR */}
-                        <div className="min-w-[72px]">
-                          <div className="flex items-center gap-1.5 text-[11px] text-[#889aa8] font-medium">
-                            <Ticket className="w-3.5 h-3.5 text-[#a8b8c8]" />
-                            PNR
-                          </div>
-                          <p className="text-[12px] font-semibold text-slate-800 dark:text-slate-300 mt-1 tracking-wide tabular-nums">
-                            {booking.bookingRef}
-                          </p>
-                        </div>
-
-                        {/* Travelers */}
-                        <div className="min-w-[64px]">
-                          <div className="flex items-center gap-1.5 text-[11px] text-[#889aa8] font-medium">
-                            <Users className="w-3.5 h-3.5 text-[#a8b8c8]" />
-                            Travelers
-                          </div>
-                          <p className="text-[12px] font-semibold text-slate-800 dark:text-slate-300 mt-1 tabular-nums">
-                            {booking.travelers}
-                          </p>
-                        </div>
-
-                        {/* Date of Travel */}
-                        <div className="min-w-[96px]">
-                          <div className="flex items-center gap-1.5 text-[11px] text-[#889aa8] font-medium">
-                            <Calendar className="w-3.5 h-3.5 text-[#a8b8c8]" />
-                            Date of Travel
-                          </div>
-                          <p className="text-[12px] font-semibold text-slate-800 dark:text-slate-300 mt-1 tabular-nums">
-                            {booking.bookingDate && !isNaN(new Date(booking.bookingDate).getTime()) ? new Date(booking.bookingDate).toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' }) : booking.bookingDate || '--'}
-                          </p>
-                        </div>
+                    {/* Status Select Dropdown + External Link */}
+                    <div className="flex items-center gap-1.5">
+                      <div className="relative flex-1 min-w-0">
+                        <select
+                          value={booking.status}
+                          onChange={(e) => updateBookingStatus(booking.id, e.target.value)}
+                          aria-label="Update booking status"
+                          className={`w-full h-[34px] pl-3 pr-7 rounded-lg text-[11px] font-bold uppercase tracking-wider cursor-pointer appearance-none focus:outline-none focus:ring-2 focus:ring-[#0b66f5]/25 transition-all ${
+                            booking.status === 'pending'
+                              ? 'bg-[#fff2d6] dark:bg-amber-500/15 text-[#d97706] dark:text-amber-300 border border-[#fde0a3] dark:border-amber-500/30'
+                              : booking.status === 'confirmed'
+                              ? 'bg-[#e5f7ec] dark:bg-emerald-500/15 text-[#15803d] dark:text-emerald-300 border border-[#bce9cd] dark:border-emerald-500/30'
+                              : booking.status === 'completed'
+                              ? 'bg-[#e8f3ff] dark:bg-sky-500/15 text-[#0369a1] dark:text-sky-300 border border-[#c2e0ff] dark:border-sky-500/30'
+                              : booking.status === 'cancelled'
+                              ? 'bg-[#feecef] dark:bg-rose-500/15 text-[#be123c] dark:text-rose-300 border border-[#fecdd3] dark:border-rose-500/30'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          <option value="pending">Pending</option>
+                          <option value="confirmed">Confirmed</option>
+                          <option value="completed">Completed</option>
+                          <option value="cancelled">Cancelled</option>
+                          <option value="rejected">Rejected</option>
+                        </select>
+                        <ChevronDown className="w-3.5 h-3.5 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 opacity-75" />
                       </div>
 
-                       {/* Status Select Dropdown for Quick Status Updates */}
-                       <div className="flex items-center gap-1.5">
-                         <select
-                           value={booking.status}
-                           onChange={(e) => updateBookingStatus(booking.id, e.target.value)}
-                           aria-label="Update booking status"
-                           className={`px-2.5 py-1 rounded text-[10px] font-black uppercase tracking-wider cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#5fa6d9]/30 transition-all ${
-                             booking.status === 'pending' ? 'bg-orange-500/10 text-orange-600 border border-orange-200/50' :
-                             booking.status === 'confirmed' ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-200/50' :
-                             booking.status === 'completed' ? 'bg-sky-500/10 text-sky-600 border border-sky-200/50' :
-                             booking.status === 'cancelled' ? 'bg-red-500/10 text-red-600 border border-red-200/50' :
-                             'bg-slate-500/10 text-slate-500 border border-slate-200/50'
-                           }`}
-                         >
-                           <option value="pending">Pending</option>
-                           <option value="confirmed">Confirmed</option>
-                           <option value="completed">Completed</option>
-                           <option value="cancelled">Cancelled</option>
-                           <option value="rejected">Rejected</option>
-                         </select>
-
-                      {/* Small external link indicator to open booking details in a new tab */}
-                      <a 
+                      <a
                         href={buildAdminUrl(`/bookings?orderId=${encodeURIComponent(booking.orderId)}`)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[#8892a0] hover:text-[#5fa6d9] transition-colors p-2 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center min-w-[36px] min-h-[36px]"
+                        className="w-[34px] h-[34px] shrink-0 text-slate-500 hover:text-[#0b66f5] dark:text-slate-400 dark:hover:text-blue-400 transition-colors rounded-lg hover:bg-blue-50/70 dark:hover:bg-slate-800 inline-flex items-center justify-center border border-transparent hover:border-blue-100 dark:hover:border-slate-700"
                         title="Open booking in new tab"
                       >
-                        <ExternalLink className="w-4 h-4" strokeWidth={2.5} />
+                        <ExternalLink className="w-4 h-4" strokeWidth={2.2} />
                       </a>
                     </div>
-                  </div>
-                </div>
 
-                  {/* ROW 3: Vendor Payable, Total Amount, Collected/Authorized, Direct Booking button */}
-                  <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 sm:gap-4 pt-2 border-t border-slate-100 dark:border-slate-800/60 sm:border-t-0">
-                    <div className="flex flex-wrap items-center gap-x-6 sm:gap-x-10 lg:gap-x-12 gap-y-2.5">
-                      {/* Vendor Payable */}
-                      <div>
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#889aa8] font-medium">
-                          <Wallet className="w-3.5 h-3.5 text-[#a8b8c8]" />
-                          Vendor Payable
-                        </div>
-                        <p className="text-[12px] font-semibold text-slate-800 dark:text-slate-300 mt-1 tabular-nums">
-                          {booking.vendorPayable}
-                        </p>
-                      </div>
-
-                      {/* Total Amount */}
-                      <div>
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#889aa8] font-medium">
-                          <Wallet className="w-3.5 h-3.5 text-[#a8b8c8]" />
-                          Total Amount
-                        </div>
-                        <p className="text-[12px] font-semibold text-slate-800 dark:text-slate-300 mt-1 tabular-nums">
-                          {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                            new Intl.NumberFormat('en-US', {
-                              style: 'currency',
-                              currency: booking.paymentCurrency,
-                              minimumFractionDigits: 2,
-                              maximumFractionDigits: 2
-                            }).format(booking.paymentPrice)
-                          ) : (
-                            `USD ${booking.totalPrice}`
-                          )}
-                        </p>
-                      </div>
-
-                      {/* Collected/Authorized */}
-                      <div>
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#889aa8] font-medium">
-                          <Wallet className="w-3.5 h-3.5 text-[#a8b8c8]" />
-                          Collected/Authorized
-                        </div>
-                        <p className="text-[12px] font-semibold text-slate-800 dark:text-slate-300 mt-1 tabular-nums">
-                          {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                            new Intl.NumberFormat('en-US', {
-                              style: 'currency',
-                              currency: booking.paymentCurrency,
-                              minimumFractionDigits: 2,
-                              maximumFractionDigits: 2
-                            }).format(booking.paymentPrice)
-                          ) : (
-                            `USD ${booking.collectedAmount}`
-                          )}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Direct Booking button */}
+                    {/* Direct Booking Outlined Button */}
                     <button
                       type="button"
                       onClick={() => triggerToast(`Connecting direct API to operator for booking reference: ${booking.bookingRef}`, 'info')}
-                      className="w-full sm:w-auto min-h-[40px] border border-[#7da7c4] text-[#4a7295] dark:text-[#7da7c4] bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-[12px] font-semibold rounded-md px-4 py-2 transition-colors cursor-pointer shadow-sm"
+                      className="h-[36px] px-3.5 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700 hover:border-[#0b66f5] hover:text-[#0b66f5] dark:hover:border-blue-400 dark:hover:text-blue-400 text-slate-700 dark:text-slate-200 text-[12.5px] font-semibold rounded-xl transition-colors cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.03)] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                     >
-                      Direct Booking
+                      <Ticket className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#0b66f5] transition-colors" />
+                      <span>Direct Booking</span>
                     </button>
                   </div>
-
-
                 </div>
               </motion.div>
             ))
           ) : (
-            <div className="py-24 px-6 text-center flex flex-col items-center justify-center">
-              <Ticket className="w-12 h-12 text-slate-300 dark:text-slate-600 mb-4" />
-              <p className="text-slate-700 dark:text-slate-300 font-semibold text-[15px]">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl py-20 px-6 text-center flex flex-col items-center justify-center shadow-[0_2px_12px_-2px_rgba(15,23,42,0.04)]">
+              <div className="w-14 h-14 rounded-2xl bg-[#eaf2ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-400 flex items-center justify-center mb-4">
+                <Ticket className="w-7 h-7" strokeWidth={1.8} />
+              </div>
+              <p className="text-slate-800 dark:text-slate-200 font-bold text-[15px]">
                 {selectedOrderSystemTab === 'old_system'
                   ? 'No old system orders found'
                   : 'No matching orders found'}
               </p>
-              <p className="text-[13px] text-slate-400 dark:text-slate-500 mt-2 max-w-sm">
+              <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1.5 max-w-sm">
                 Try updating your search query or clearing active filters to view all orders.
               </p>
               {(appliedDrawerStatuses.length > 0 || searchQuery.trim() !== '' || cityFilter !== 'All') && (
@@ -1539,7 +1714,7 @@ export default function Bookings() {
                     setDrawerReviews([]);
                     setAppliedDrawerReviews([]);
                   }}
-                  className="mt-4 px-4 py-2 text-xs font-semibold text-[#ff6b00] border border-[#ff6b00] hover:bg-orange-50/50 dark:hover:bg-orange-500/10 rounded-[6px] transition-colors cursor-pointer"
+                  className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-[#0b66f5] hover:bg-[#0955cf] rounded-xl transition-colors cursor-pointer shadow-sm"
                 >
                   View All Orders
                 </button>
@@ -1706,10 +1881,10 @@ export default function Bookings() {
                         key={t} 
                         type="button"
                         onClick={() => toggleArrayItem(drawerTypes, setDrawerTypes, t)}
-                        className={`px-3 py-1.5 text-[11px] font-medium border rounded-[6px] transition-colors cursor-pointer ${
+                        className={`px-3 py-1.5 text-[11px] font-medium border rounded-lg transition-colors cursor-pointer ${
                           drawerTypes.includes(t)
-                            ? 'border-[#ff6b00] bg-orange-50/60 dark:bg-orange-500/10 text-[#ff6b00]'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#ff6b00] hover:text-[#ff6b00]'
+                            ? 'border-[#0b66f5] bg-[#eaf2ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5] hover:text-[#0b66f5]'
                         }`}
                       >
                         {t}
@@ -1727,10 +1902,10 @@ export default function Bookings() {
                         key={t} 
                         type="button"
                         onClick={() => toggleArrayItem(drawerStatuses, setDrawerStatuses, t)}
-                        className={`px-3 py-1.5 text-[11px] font-medium border rounded-[6px] transition-colors cursor-pointer ${
+                        className={`px-3 py-1.5 text-[11px] font-medium border rounded-lg transition-colors cursor-pointer ${
                           drawerStatuses.includes(t)
-                            ? 'border-[#ff6b00] bg-orange-50/60 dark:bg-orange-500/10 text-[#ff6b00]'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#ff6b00] hover:text-[#ff6b00]'
+                            ? 'border-[#0b66f5] bg-[#eaf2ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5] hover:text-[#0b66f5]'
                         }`}
                       >
                         {t}
@@ -1748,10 +1923,10 @@ export default function Bookings() {
                         key={t} 
                         type="button"
                         onClick={() => toggleArrayItem(drawerSources, setDrawerSources, t)}
-                        className={`px-3 py-1.5 text-[11px] font-medium border rounded-[6px] transition-colors cursor-pointer ${
+                        className={`px-3 py-1.5 text-[11px] font-medium border rounded-lg transition-colors cursor-pointer ${
                           drawerSources.includes(t)
-                            ? 'border-[#ff6b00] bg-orange-50/60 dark:bg-orange-500/10 text-[#ff6b00]'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#ff6b00] hover:text-[#ff6b00]'
+                            ? 'border-[#0b66f5] bg-[#eaf2ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5] hover:text-[#0b66f5]'
                         }`}
                       >
                         {t}
@@ -1769,10 +1944,10 @@ export default function Bookings() {
                         key={t} 
                         type="button"
                         onClick={() => toggleArrayItem(drawerReviews, setDrawerReviews, t)}
-                        className={`px-3 py-1.5 text-[11px] font-medium border rounded-[6px] transition-colors cursor-pointer ${
+                        className={`px-3 py-1.5 text-[11px] font-medium border rounded-lg transition-colors cursor-pointer ${
                           drawerReviews.includes(t)
-                            ? 'border-[#ff6b00] bg-orange-50/60 dark:bg-orange-500/10 text-[#ff6b00]'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#ff6b00] hover:text-[#ff6b00]'
+                            ? 'border-[#0b66f5] bg-[#eaf2ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5] hover:text-[#0b66f5]'
                         }`}
                       >
                         {t}
@@ -1810,7 +1985,7 @@ export default function Bookings() {
                     setAppliedTravelStart('');
                     setAppliedTravelEnd('');
                   }}
-                  className="flex-1 sm:flex-none min-h-[40px] px-5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-[6px] hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="flex-1 sm:flex-none min-h-[40px] px-5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   Clear All
                 </button>
@@ -1829,7 +2004,7 @@ export default function Bookings() {
                     setAppliedTravelEnd(drawerTravelEnd);
                     setShowFilters(false);
                   }}
-                  className="flex-1 sm:flex-none min-h-[40px] px-5 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-[#ff6b00] dark:hover:bg-[#e56000] rounded-[6px] transition-colors shadow-sm cursor-pointer"
+                  className="flex-1 sm:flex-none min-h-[40px] px-5 py-2 text-xs font-semibold text-white bg-[#0b66f5] hover:bg-[#0955cf] rounded-xl transition-colors shadow-sm cursor-pointer"
                 >
                   Apply
                 </button>
