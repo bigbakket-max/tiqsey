@@ -1048,19 +1048,6 @@ export default function Bookings() {
     return `USD ${Math.round(amount).toLocaleString('en-US')}`;
   };
 
-  const applyQuickKpiFilter = (statusLabel: string | null) => {
-    if (!statusLabel) {
-      setAppliedDrawerStatuses([]);
-      setDrawerStatuses([]);
-      return;
-    }
-    const isSameSingleFilter =
-      appliedDrawerStatuses.length === 1 && appliedDrawerStatuses[0] === statusLabel;
-    const next = isSameSingleFilter ? [] : [statusLabel];
-    setAppliedDrawerStatuses(next);
-    setDrawerStatuses(next);
-  };
-
   // Download ticket proxy with duplicate-click guard
   const handleDownload = async (booking: AdminBooking) => {
     if (downloadingBookingId === booking.id) return;
@@ -1199,14 +1186,13 @@ export default function Bookings() {
           </div>
         </div>
 
-        {/* Row 2: Search Bar + 4 Interactive KPI Summary Cards */}
-        <div className="flex flex-col xl:flex-row xl:items-stretch gap-3.5 w-full">
-          {/* Joined Search Bar */}
+        {/* Row 2: Joined Search Bar */}
+        <div className="w-full">
           <form
             onSubmit={(e) => e.preventDefault()}
-            className="flex items-stretch w-full xl:w-[340px] 2xl:w-[390px] shrink-0 h-[48px] xl:h-auto xl:self-center bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-700 rounded-xl focus-within:border-[#0b66f5] focus-within:ring-2 focus-within:ring-[#0b66f5]/15 transition-all overflow-hidden shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
+            className="flex items-stretch w-full sm:max-w-[420px] h-[46px] bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-700 rounded-xl focus-within:border-[#0b66f5] focus-within:ring-2 focus-within:ring-[#0b66f5]/15 transition-all overflow-hidden shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
           >
-            <div className="relative flex-1 min-w-0 flex items-center h-[46px]">
+            <div className="relative flex-1 min-w-0 flex items-center h-full">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
               <input
                 type="text"
@@ -1234,101 +1220,6 @@ export default function Bookings() {
               <Search className="w-4 h-4" strokeWidth={2.4} />
             </button>
           </form>
-
-          {/* 4 KPI Summary Cards */}
-          <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {/* Total Orders */}
-            <button
-              type="button"
-              onClick={() => applyQuickKpiFilter(null)}
-              className={`bg-white dark:bg-slate-900 rounded-2xl px-3.5 py-2.5 border transition-all flex items-center gap-3 text-left cursor-pointer shadow-[0_2px_12px_-2px_rgba(15,23,42,0.05)] hover:shadow-[0_6px_18px_-4px_rgba(11,102,245,0.14)] ${
-                appliedDrawerStatuses.length === 0
-                  ? 'border-[#0b66f5]/50 ring-2 ring-[#0b66f5]/15'
-                  : 'border-slate-200/80 dark:border-slate-800 hover:border-blue-200 dark:hover:border-slate-700'
-              }`}
-            >
-              <div className="w-10 h-10 rounded-full bg-[#e9f2ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-400 flex items-center justify-center shrink-0">
-                <ShoppingCart className="w-[18px] h-[18px]" strokeWidth={2.2} />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11.5px] font-semibold text-[#0b66f5] dark:text-blue-400 truncate">
-                  Total Orders
-                </p>
-                <p className="text-[18px] font-bold text-slate-900 dark:text-white leading-tight tabular-nums mt-0.5">
-                  {stats.total.toLocaleString()}
-                </p>
-              </div>
-            </button>
-
-            {/* Confirmed */}
-            <button
-              type="button"
-              onClick={() => applyQuickKpiFilter('Confirmed')}
-              className={`bg-white dark:bg-slate-900 rounded-2xl px-3.5 py-2.5 border transition-all flex items-center gap-3 text-left cursor-pointer shadow-[0_2px_12px_-2px_rgba(15,23,42,0.05)] hover:shadow-[0_6px_18px_-4px_rgba(22,163,74,0.14)] ${
-                appliedDrawerStatuses.length === 1 && appliedDrawerStatuses[0] === 'Confirmed'
-                  ? 'border-emerald-500/60 ring-2 ring-emerald-500/15'
-                  : 'border-slate-200/80 dark:border-slate-800 hover:border-emerald-200 dark:hover:border-slate-700'
-              }`}
-            >
-              <div className="w-10 h-10 rounded-full bg-[#e8f8ee] dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <CheckCircle2 className="w-[18px] h-[18px]" strokeWidth={2.2} />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                  Confirmed
-                </p>
-                <p className="text-[18px] font-bold text-slate-900 dark:text-white leading-tight tabular-nums mt-0.5">
-                  {stats.confirmed.toLocaleString()}
-                </p>
-              </div>
-            </button>
-
-            {/* Pending */}
-            <button
-              type="button"
-              onClick={() => applyQuickKpiFilter('Confirmation Pending')}
-              className={`bg-white dark:bg-slate-900 rounded-2xl px-3.5 py-2.5 border transition-all flex items-center gap-3 text-left cursor-pointer shadow-[0_2px_12px_-2px_rgba(15,23,42,0.05)] hover:shadow-[0_6px_18px_-4px_rgba(245,158,11,0.16)] ${
-                appliedDrawerStatuses.length === 1 && appliedDrawerStatuses[0] === 'Confirmation Pending'
-                  ? 'border-amber-400/70 ring-2 ring-amber-400/20'
-                  : 'border-slate-200/80 dark:border-slate-800 hover:border-amber-200 dark:hover:border-slate-700'
-              }`}
-            >
-              <div className="w-10 h-10 rounded-full bg-[#fff3de] dark:bg-amber-500/15 text-amber-500 dark:text-amber-400 flex items-center justify-center shrink-0">
-                <Clock className="w-[18px] h-[18px]" strokeWidth={2.2} />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                  Pending
-                </p>
-                <p className="text-[18px] font-bold text-slate-900 dark:text-white leading-tight tabular-nums mt-0.5">
-                  {stats.pending.toLocaleString()}
-                </p>
-              </div>
-            </button>
-
-            {/* Cancelled */}
-            <button
-              type="button"
-              onClick={() => applyQuickKpiFilter('Cancelled')}
-              className={`bg-white dark:bg-slate-900 rounded-2xl px-3.5 py-2.5 border transition-all flex items-center gap-3 text-left cursor-pointer shadow-[0_2px_12px_-2px_rgba(15,23,42,0.05)] hover:shadow-[0_6px_18px_-4px_rgba(244,63,94,0.14)] ${
-                appliedDrawerStatuses.length === 1 && appliedDrawerStatuses[0] === 'Cancelled'
-                  ? 'border-rose-400/70 ring-2 ring-rose-400/20'
-                  : 'border-slate-200/80 dark:border-slate-800 hover:border-rose-200 dark:hover:border-slate-700'
-              }`}
-            >
-              <div className="w-10 h-10 rounded-full bg-[#ffecee] dark:bg-rose-500/15 text-rose-500 dark:text-rose-400 flex items-center justify-center shrink-0">
-                <XCircle className="w-[18px] h-[18px]" strokeWidth={2.2} />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                  Cancelled
-                </p>
-                <p className="text-[18px] font-bold text-slate-900 dark:text-white leading-tight tabular-nums mt-0.5">
-                  {stats.cancelled.toLocaleString()}
-                </p>
-              </div>
-            </button>
-          </div>
         </div>
 
         {/* Row 3: Applied Filter Chips (warm soft amber pill style with info icon) */}
