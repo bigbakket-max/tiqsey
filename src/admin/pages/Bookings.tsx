@@ -128,6 +128,9 @@ export default function Bookings() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   
   // Drawer filter states (defaulting to Confirmation Pending to match operations workflow)
+  const [drawerCity, setDrawerCity] = useState('All');
+  const [drawerWithoutGeo, setDrawerWithoutGeo] = useState(false);
+  const [drawerAgent, setDrawerAgent] = useState('');
   const [drawerTypes, setDrawerTypes] = useState<string[]>([]);
   const [drawerStatuses, setDrawerStatuses] = useState<string[]>(['Confirmation Pending']);
   const [drawerSources, setDrawerSources] = useState<string[]>([]);
@@ -142,6 +145,8 @@ export default function Bookings() {
   const [drawerTravelEnd, setDrawerTravelEnd] = useState('');
 
   // Applied drawer filter states
+  const [appliedWithoutGeo, setAppliedWithoutGeo] = useState(false);
+  const [appliedAgent, setAppliedAgent] = useState('');
   const [appliedDrawerTypes, setAppliedDrawerTypes] = useState<string[]>([]);
   const [appliedDrawerStatuses, setAppliedDrawerStatuses] = useState<string[]>(['Confirmation Pending']);
   const [appliedDrawerSources, setAppliedDrawerSources] = useState<string[]>([]);
@@ -164,6 +169,9 @@ export default function Bookings() {
   };
 
   const handleCloseDrawer = () => {
+    setDrawerCity(cityFilter);
+    setDrawerWithoutGeo(appliedWithoutGeo);
+    setDrawerAgent(appliedAgent);
     setDrawerTypes(appliedDrawerTypes);
     setDrawerStatuses(appliedDrawerStatuses);
     setDrawerSources(appliedDrawerSources);
@@ -890,10 +898,16 @@ export default function Bookings() {
       const matchesSystemTab =
         selectedOrderSystemTab === 'orders' ? !isLegacyOrder : isLegacyOrder;
 
-      // 3. City Filter
-      const matchesCity = 
-        cityFilter === 'All' || 
-        b.city?.toLowerCase() === cityFilter.toLowerCase();
+      // 3. City & GEO Filter
+      const matchesCity = appliedWithoutGeo
+        ? !b.city || b.city.trim() === ''
+        : cityFilter === 'All' || b.city?.toLowerCase() === cityFilter.toLowerCase();
+
+      // 3b. Agent / Vendor Filter
+      const matchesAgent =
+        !appliedAgent ||
+        (b.vendorName || '').toLowerCase() === appliedAgent.toLowerCase() ||
+        (b.source || '').toLowerCase() === appliedAgent.toLowerCase();
         
       // 4. Drawer Status Filters
       let matchesDrawerStatus = true;
@@ -978,13 +992,15 @@ export default function Bookings() {
         }
       }
 
-      return matchesSearch && matchesSystemTab && matchesCity && matchesDrawerStatus && matchesCreatedAt && matchesInvoiceDue && matchesTravelDate && matchesDrawerType && matchesDrawerSource && matchesDrawerReview;
+      return matchesSearch && matchesSystemTab && matchesCity && matchesAgent && matchesDrawerStatus && matchesCreatedAt && matchesInvoiceDue && matchesTravelDate && matchesDrawerType && matchesDrawerSource && matchesDrawerReview;
     });
   }, [
     bookings, 
     searchQuery, 
     selectedOrderSystemTab, 
-    cityFilter, 
+    cityFilter,
+    appliedWithoutGeo,
+    appliedAgent,
     appliedDrawerStatuses,
     appliedCreatedAtStart,
     appliedCreatedAtEnd,
@@ -997,10 +1013,18 @@ export default function Bookings() {
     appliedDrawerReviews
   ]);
 
-  // Unique Cities for filters
+  // Unique Cities & Agents for filters
   const cities = useMemo(() => {
-    const set = new Set(bookings.map(b => b.city).filter(Boolean));
-    return ['All', ...Array.from(set)];
+    const set = new Set(bookings.map(b => b.city).filter((c): c is string => Boolean(c && c.trim())));
+    return ['All', ...Array.from(set).sort()];
+  }, [bookings]);
+
+  const agents = useMemo(() => {
+    const set = new Set<string>();
+    bookings.forEach(b => {
+      if (b.vendorName && b.vendorName.trim()) set.add(b.vendorName.trim());
+    });
+    return Array.from(set).sort();
   }, [bookings]);
 
   // Statistics (tab-scoped KPI counts + system tab counts)
@@ -1113,11 +1137,25 @@ export default function Bookings() {
 
   const hasAnyActiveFilter =
     cityFilter !== 'All' ||
+    appliedWithoutGeo ||
+    Boolean(appliedAgent) ||
     appliedDrawerStatuses.length > 0 ||
     appliedDrawerTypes.length > 0 ||
     appliedDrawerSources.length > 0 ||
     appliedDrawerReviews.length > 0 ||
     Boolean(appliedCreatedAtStart || appliedCreatedAtEnd || appliedInvoiceDueStart || appliedInvoiceDueEnd || appliedTravelStart || appliedTravelEnd);
+
+  const drawerSelectedCount =
+    (drawerCity !== 'All' ? 1 : 0) +
+    (drawerWithoutGeo ? 1 : 0) +
+    (drawerAgent ? 1 : 0) +
+    drawerTypes.length +
+    drawerStatuses.length +
+    drawerSources.length +
+    drawerReviews.length +
+    (drawerCreatedAtStart || drawerCreatedAtEnd ? 1 : 0) +
+    (drawerInvoiceDueStart || drawerInvoiceDueEnd ? 1 : 0) +
+    (drawerTravelStart || drawerTravelEnd ? 1 : 0);
 
   return (
     <div className="w-full pb-24 md:pb-12 overflow-x-clip">
@@ -1241,7 +1279,13 @@ export default function Bookings() {
             activeFilters.push({ type: 'travel', label: `Travel: ${appliedTravelStart || 'Any'} - ${appliedTravelEnd || 'Any'}`, value: 'travel' });
           }
           if (cityFilter !== 'All') {
-            activeFilters.push({ type: 'city', label: cityFilter, value: cityFilter });
+            activeFilters.push({ type: 'city', label: `Region: ${cityFilter}`, value: cityFilter });
+          }
+          if (appliedWithoutGeo) {
+            activeFilters.push({ type: 'withoutGeo', label: 'Without GEO', value: 'withoutGeo' });
+          }
+          if (appliedAgent) {
+            activeFilters.push({ type: 'agent', label: `Agent: ${appliedAgent}`, value: appliedAgent });
           }
 
           const handleRemoveFilter = (filter: { type: string; value: string }) => {
@@ -1278,6 +1322,13 @@ export default function Bookings() {
               setDrawerTravelEnd('');
             } else if (filter.type === 'city') {
               setCityFilter('All');
+              setDrawerCity('All');
+            } else if (filter.type === 'withoutGeo') {
+              setAppliedWithoutGeo(false);
+              setDrawerWithoutGeo(false);
+            } else if (filter.type === 'agent') {
+              setAppliedAgent('');
+              setDrawerAgent('');
             }
           };
 
@@ -1580,12 +1631,17 @@ export default function Bookings() {
               <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1.5 max-w-sm">
                 Try updating your search query or clearing active filters to view all orders.
               </p>
-              {(appliedDrawerStatuses.length > 0 || searchQuery.trim() !== '' || cityFilter !== 'All') && (
+              {(hasAnyActiveFilter || searchQuery.trim() !== '') && (
                 <button
                   type="button"
                   onClick={() => {
                     setSearchQuery('');
                     setCityFilter('All');
+                    setDrawerCity('All');
+                    setDrawerWithoutGeo(false);
+                    setAppliedWithoutGeo(false);
+                    setDrawerAgent('');
+                    setAppliedAgent('');
                     setDrawerStatuses([]);
                     setAppliedDrawerStatuses([]);
                     setDrawerTypes([]);
@@ -1594,6 +1650,18 @@ export default function Bookings() {
                     setAppliedDrawerSources([]);
                     setDrawerReviews([]);
                     setAppliedDrawerReviews([]);
+                    setDrawerCreatedAtStart('');
+                    setDrawerCreatedAtEnd('');
+                    setAppliedCreatedAtStart('');
+                    setAppliedCreatedAtEnd('');
+                    setDrawerInvoiceDueStart('');
+                    setDrawerInvoiceDueEnd('');
+                    setAppliedInvoiceDueStart('');
+                    setAppliedInvoiceDueEnd('');
+                    setDrawerTravelStart('');
+                    setDrawerTravelEnd('');
+                    setAppliedTravelStart('');
+                    setAppliedTravelEnd('');
                   }}
                   className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-[#0b66f5] hover:bg-[#0955cf] rounded-xl transition-colors cursor-pointer shadow-sm"
                 >
@@ -1615,7 +1683,7 @@ export default function Bookings() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={handleCloseDrawer}
-              className="fixed inset-0 bg-slate-950/20 backdrop-blur-sm"
+              className="fixed inset-0 bg-slate-950/35 backdrop-blur-[2px]"
             />
 
             {/* Panel */}
@@ -1623,228 +1691,351 @@ export default function Bookings() {
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="relative w-[calc(100vw-24px)] sm:w-full max-w-sm bg-white dark:bg-slate-900 shadow-2xl h-full flex flex-col"
+              transition={{ type: 'spring', damping: 28, stiffness: 260 }}
+              className="relative w-[calc(100vw-20px)] sm:w-full max-w-[430px] bg-white dark:bg-slate-900 shadow-2xl h-full flex flex-col border-l border-slate-200/80 dark:border-slate-800"
             >
               {/* Header */}
-              <div className="flex items-center gap-3 p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 bg-gradient-to-r from-[#f6f9ff] to-white dark:from-slate-900 dark:to-slate-900">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-[#eaf2ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-400 flex items-center justify-center shrink-0">
+                    <Filter className="w-4 h-4" strokeWidth={2.3} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-[16px] font-bold text-slate-900 dark:text-white leading-tight">
+                        Filters
+                      </h2>
+                      {drawerSelectedCount > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#0b66f5] text-white text-[10.5px] font-bold tabular-nums">
+                          {drawerSelectedCount} selected
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      Refine orders by date, region, status & source
+                    </p>
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={handleCloseDrawer}
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors p-2 -ml-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors inline-flex items-center justify-center cursor-pointer shrink-0"
                   aria-label="Close filters"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-4 h-4" strokeWidth={2.2} />
                 </button>
-                <h2 className="text-[15px] font-bold text-slate-800 dark:text-slate-200">Filters</h2>
               </div>
 
               {/* Scrollable Content */}
-              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-6">
-                
-                {/* Created At */}
-                <div>
-                  <label className="block text-[11px] font-black text-slate-800 dark:text-slate-200 mb-2">Created At</label>
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <div className="relative flex-1">
-                      <input 
-                        type="date" 
-                        value={drawerCreatedAtStart}
-                        onChange={(e) => setDrawerCreatedAtStart(e.target.value)}
-                        onClick={(e) => (e.currentTarget as any).showPicker?.()}
-                        className="w-full min-h-[38px] pl-3 pr-8 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 focus:outline-none focus:border-slate-400 text-slate-600 dark:text-slate-300" 
-                      />
-                      <Calendar className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                    <span className="hidden sm:inline text-slate-400 text-xs">→</span>
-                    <div className="relative flex-1">
-                      <input 
-                        type="date" 
-                        value={drawerCreatedAtEnd}
-                        onChange={(e) => setDrawerCreatedAtEnd(e.target.value)}
-                        onClick={(e) => (e.currentTarget as any).showPicker?.()}
-                        className="w-full min-h-[38px] pl-3 pr-8 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 focus:outline-none focus:border-slate-400 text-slate-600 dark:text-slate-300" 
-                      />
-                      <Calendar className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
+              <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+
+                {/* Section 1: Date Ranges */}
+                <div className="rounded-2xl bg-slate-50/80 dark:bg-slate-800/35 border border-slate-200/75 dark:border-slate-800 p-4 space-y-4">
+                  <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <Calendar className="w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400" />
+                    <span>Date Ranges</span>
                   </div>
+
+                  {[
+                    {
+                      label: 'Created At',
+                      start: drawerCreatedAtStart,
+                      end: drawerCreatedAtEnd,
+                      setStart: setDrawerCreatedAtStart,
+                      setEnd: setDrawerCreatedAtEnd,
+                    },
+                    {
+                      label: 'Invoice Due Date',
+                      start: drawerInvoiceDueStart,
+                      end: drawerInvoiceDueEnd,
+                      setStart: setDrawerInvoiceDueStart,
+                      setEnd: setDrawerInvoiceDueEnd,
+                    },
+                    {
+                      label: 'Date of Travel',
+                      start: drawerTravelStart,
+                      end: drawerTravelEnd,
+                      setStart: setDrawerTravelStart,
+                      setEnd: setDrawerTravelEnd,
+                    },
+                  ].map((field) => (
+                    <div key={field.label} className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[12px] font-semibold text-slate-700 dark:text-slate-200">
+                          {field.label}
+                        </label>
+                        {(field.start || field.end) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              field.setStart('');
+                              field.setEnd('');
+                            }}
+                            className="text-[11px] font-semibold text-[#0b66f5] hover:underline cursor-pointer"
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                        <div className="relative">
+                          <input
+                            type="date"
+                            aria-label={`${field.label} from`}
+                            value={field.start}
+                            onChange={(e) => field.setStart(e.target.value)}
+                            onClick={(e) => (e.currentTarget as any).showPicker?.()}
+                            className="w-full h-[38px] pl-3 pr-8 text-[12px] font-medium tabular-nums border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-700 dark:text-slate-200 transition-all cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+                          />
+                          <Calendar className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        </div>
+                        <span className="text-slate-400 text-xs font-medium select-none">to</span>
+                        <div className="relative">
+                          <input
+                            type="date"
+                            aria-label={`${field.label} to`}
+                            value={field.end}
+                            onChange={(e) => field.setEnd(e.target.value)}
+                            onClick={(e) => (e.currentTarget as any).showPicker?.()}
+                            className="w-full h-[38px] pl-3 pr-8 text-[12px] font-medium tabular-nums border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-700 dark:text-slate-200 transition-all cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+                          />
+                          <Calendar className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
-                {/* Invoice Due Date */}
-                <div>
-                  <label className="block text-[11px] font-black text-slate-800 dark:text-slate-200 mb-2">Invoice Due Date</label>
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <div className="relative flex-1">
-                      <input 
-                        type="date" 
-                        value={drawerInvoiceDueStart}
-                        onChange={(e) => setDrawerInvoiceDueStart(e.target.value)}
-                        onClick={(e) => (e.currentTarget as any).showPicker?.()}
-                        className="w-full min-h-[38px] pl-3 pr-8 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 focus:outline-none focus:border-slate-400 text-slate-600 dark:text-slate-300" 
-                      />
-                      <Calendar className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                    <span className="hidden sm:inline text-slate-400 text-xs">→</span>
-                    <div className="relative flex-1">
-                      <input 
-                        type="date" 
-                        value={drawerInvoiceDueEnd}
-                        onChange={(e) => setDrawerInvoiceDueEnd(e.target.value)}
-                        onClick={(e) => (e.currentTarget as any).showPicker?.()}
-                        className="w-full min-h-[38px] pl-3 pr-8 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 focus:outline-none focus:border-slate-400 text-slate-600 dark:text-slate-300" 
-                      />
-                      <Calendar className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
+                {/* Section 2: Location & Partner */}
+                <div className="rounded-2xl bg-slate-50/80 dark:bg-slate-800/35 border border-slate-200/75 dark:border-slate-800 p-4 space-y-3.5">
+                  <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <MapPin className="w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400" />
+                    <span>Location & Partner</span>
                   </div>
-                </div>
 
-                {/* Date Of Travel */}
-                <div>
-                  <label className="block text-[11px] font-black text-slate-800 dark:text-slate-200 mb-2">Date Of Travel</label>
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <div className="relative flex-1">
-                      <input 
-                        type="date" 
-                        value={drawerTravelStart}
-                        onChange={(e) => setDrawerTravelStart(e.target.value)}
-                        onClick={(e) => (e.currentTarget as any).showPicker?.()}
-                        className="w-full min-h-[38px] pl-3 pr-8 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 focus:outline-none focus:border-slate-400 text-slate-600 dark:text-slate-300" 
-                      />
-                      <Calendar className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                    <span className="hidden sm:inline text-slate-400 text-xs">→</span>
-                    <div className="relative flex-1">
-                      <input 
-                        type="date" 
-                        value={drawerTravelEnd}
-                        onChange={(e) => setDrawerTravelEnd(e.target.value)}
-                        onClick={(e) => (e.currentTarget as any).showPicker?.()}
-                        className="w-full min-h-[38px] pl-3 pr-8 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 focus:outline-none focus:border-slate-400 text-slate-600 dark:text-slate-300" 
-                      />
-                      <Calendar className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Regions */}
-                <div>
-                  <label className="block text-[11px] font-black text-slate-800 dark:text-slate-200 mb-2">Regions</label>
-                  <select className="w-full pl-3 pr-8 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 focus:outline-none focus:border-slate-400 text-slate-500 dark:text-slate-400 appearance-none">
-                    <option value="">Search or Select a Region</option>
-                  </select>
-                </div>
-
-                {/* GEO */}
-                <div>
-                  <label className="block text-[11px] font-black text-slate-800 dark:text-slate-200 mb-2">GEO</label>
-                  <select className="w-full pl-3 pr-8 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 focus:outline-none focus:border-slate-400 text-slate-500 dark:text-slate-400 appearance-none mb-2">
-                    <option value="">Search or Select a GEO</option>
-                  </select>
-                  <button className="px-3 py-1.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-800 hover:bg-slate-50">
-                    Without GEO
-                  </button>
-                </div>
-
-                {/* Agents */}
-                <div>
-                  <label className="block text-[11px] font-black text-slate-800 dark:text-slate-200 mb-2">Agents</label>
-                  <select className="w-full pl-3 pr-8 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 focus:outline-none focus:border-slate-400 text-slate-500 dark:text-slate-400 appearance-none">
-                    <option value="">Search or Select a Agent</option>
-                  </select>
-                </div>
-
-                {/* Types */}
-                <div>
-                  <label className="block text-[11px] font-black text-slate-800 dark:text-slate-200 mb-2">Types</label>
-                  <div className="flex flex-wrap gap-2">
-                    {['Owned', 'Resold via Partner', 'Resold via Us'].map(t => (
-                      <button 
-                        key={t} 
-                        type="button"
-                        onClick={() => toggleArrayItem(drawerTypes, setDrawerTypes, t)}
-                        className={`px-3 py-1.5 text-[11px] font-medium border rounded-lg transition-colors cursor-pointer ${
-                          drawerTypes.includes(t)
-                            ? 'border-[#0b66f5] bg-[#eaf2ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5] hover:text-[#0b66f5]'
-                        }`}
+                  {/* Region / City */}
+                  <div className="space-y-1.5">
+                    <label className="block text-[12px] font-semibold text-slate-700 dark:text-slate-200">
+                      Region / Destination
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={drawerCity}
+                        onChange={(e) => {
+                          setDrawerCity(e.target.value);
+                          if (e.target.value !== 'All') setDrawerWithoutGeo(false);
+                        }}
+                        className="w-full h-[38px] pl-3 pr-9 text-[12.5px] font-medium border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-700 dark:text-slate-200 appearance-none cursor-pointer transition-all"
                       >
-                        {t}
-                      </button>
-                    ))}
+                        <option value="All">All Regions & Destinations</option>
+                        {cities
+                          .filter((c) => c !== 'All')
+                          .map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                      </select>
+                      <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  {/* GEO Toggle */}
+                  <div className="flex items-center justify-between pt-0.5">
+                    <span className="text-[12px] font-semibold text-slate-700 dark:text-slate-200">
+                      GEO Coverage
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !drawerWithoutGeo;
+                        setDrawerWithoutGeo(next);
+                        if (next) setDrawerCity('All');
+                      }}
+                      className={`px-3 py-1.5 text-[11.5px] font-semibold rounded-xl border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                        drawerWithoutGeo
+                          ? 'border-[#0b66f5] bg-[#eaf2ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300 shadow-xs'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5]/60 hover:text-[#0b66f5]'
+                      }`}
+                    >
+                      {drawerWithoutGeo && <Check className="w-3 h-3" strokeWidth={2.8} />}
+                      <span>Without GEO</span>
+                    </button>
+                  </div>
+
+                  {/* Agents */}
+                  <div className="space-y-1.5">
+                    <label className="block text-[12px] font-semibold text-slate-700 dark:text-slate-200">
+                      Agent / Vendor
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={drawerAgent}
+                        onChange={(e) => setDrawerAgent(e.target.value)}
+                        className="w-full h-[38px] pl-3 pr-9 text-[12.5px] font-medium border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-700 dark:text-slate-200 appearance-none cursor-pointer transition-all"
+                      >
+                        <option value="">All Agents & Vendors</option>
+                        {agents.map((a) => (
+                          <option key={a} value={a}>
+                            {a}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
                   </div>
                 </div>
 
-                {/* Status */}
-                <div>
-                  <label className="block text-[11px] font-black text-slate-800 dark:text-slate-200 mb-2">Status</label>
-                  <div className="flex flex-wrap gap-2">
-                    {['Cart Abandoned', 'Payment Due', 'Confirmed', 'Completed', 'Confirmation Pending', 'Cancelled', 'Rejected', 'Partial Paid', 'Will Be Cart Abandoned'].map(t => (
-                      <button 
-                        key={t} 
+                {/* Section 3: Order Status */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400" />
+                      <span>Order Status</span>
+                    </div>
+                    {drawerStatuses.length > 0 && (
+                      <button
                         type="button"
-                        onClick={() => toggleArrayItem(drawerStatuses, setDrawerStatuses, t)}
-                        className={`px-3 py-1.5 text-[11px] font-medium border rounded-lg transition-colors cursor-pointer ${
-                          drawerStatuses.includes(t)
-                            ? 'border-[#0b66f5] bg-[#eaf2ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5] hover:text-[#0b66f5]'
-                        }`}
+                        onClick={() => setDrawerStatuses([])}
+                        className="text-[11px] font-semibold text-[#0b66f5] hover:underline cursor-pointer"
                       >
-                        {t}
+                        Clear
                       </button>
-                    ))}
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { label: 'Confirmed', dot: 'bg-emerald-500' },
+                      { label: 'Confirmation Pending', dot: 'bg-amber-500' },
+                      { label: 'Completed', dot: 'bg-sky-500' },
+                      { label: 'Cancelled', dot: 'bg-rose-500' },
+                      { label: 'Rejected', dot: 'bg-slate-400' },
+                      { label: 'Payment Due', dot: 'bg-orange-500' },
+                      { label: 'Partial Paid', dot: 'bg-indigo-500' },
+                      { label: 'Cart Abandoned', dot: 'bg-slate-400' },
+                      { label: 'Will Be Cart Abandoned', dot: 'bg-slate-300' },
+                    ].map(({ label, dot }) => {
+                      const active = drawerStatuses.includes(label);
+                      return (
+                        <button
+                          key={label}
+                          type="button"
+                          onClick={() => toggleArrayItem(drawerStatuses, setDrawerStatuses, label)}
+                          className={`px-3 py-1.5 text-[11.5px] font-semibold border rounded-xl transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                            active
+                              ? 'border-[#0b66f5] bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300 shadow-[0_1px_3px_rgba(11,102,245,0.14)]'
+                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5]/50 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dot}`} />
+                          <span>{label}</span>
+                          {active && <Check className="w-3 h-3 ml-0.5 shrink-0" strokeWidth={2.8} />}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* Sources */}
-                <div>
-                  <label className="block text-[11px] font-black text-slate-800 dark:text-slate-200 mb-2">Sources</label>
-                  <div className="flex flex-wrap gap-2">
-                    {['Direct Booking', 'Quotation Booking', 'Offline Booking', 'Custom Booking', 'Pay At Venue Booking', 'Agent Booking'].map(t => (
-                      <button 
-                        key={t} 
-                        type="button"
-                        onClick={() => toggleArrayItem(drawerSources, setDrawerSources, t)}
-                        className={`px-3 py-1.5 text-[11px] font-medium border rounded-lg transition-colors cursor-pointer ${
-                          drawerSources.includes(t)
-                            ? 'border-[#0b66f5] bg-[#eaf2ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5] hover:text-[#0b66f5]'
-                        }`}
-                      >
-                        {t}
-                      </button>
-                    ))}
+                {/* Section 4: Order Types, Sources & Reviews */}
+                <div className="space-y-4 pt-1 border-t border-slate-100 dark:border-slate-800">
+                  {/* Types */}
+                  <div className="space-y-2">
+                    <label className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <Tag className="w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400" />
+                      <span>Types</span>
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {['Owned', 'Resold via Partner', 'Resold via Us'].map((t) => {
+                        const active = drawerTypes.includes(t);
+                        return (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => toggleArrayItem(drawerTypes, setDrawerTypes, t)}
+                            className={`px-3 py-1.5 text-[11.5px] font-semibold border rounded-xl transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                              active
+                                ? 'border-[#0b66f5] bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
+                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5]/50 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            <span>{t}</span>
+                            {active && <Check className="w-3 h-3 shrink-0" strokeWidth={2.8} />}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
 
-                {/* Reviews */}
-                <div>
-                  <label className="block text-[11px] font-black text-slate-800 dark:text-slate-200 mb-2">Reviews</label>
-                  <div className="flex flex-wrap gap-2">
-                    {['With Review', 'Without Review'].map(t => (
-                      <button 
-                        key={t} 
-                        type="button"
-                        onClick={() => toggleArrayItem(drawerReviews, setDrawerReviews, t)}
-                        className={`px-3 py-1.5 text-[11px] font-medium border rounded-lg transition-colors cursor-pointer ${
-                          drawerReviews.includes(t)
-                            ? 'border-[#0b66f5] bg-[#eaf2ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5] hover:text-[#0b66f5]'
-                        }`}
-                      >
-                        {t}
-                      </button>
-                    ))}
+                  {/* Sources */}
+                  <div className="space-y-2">
+                    <label className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <Ticket className="w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400" />
+                      <span>Booking Sources</span>
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {['Direct Booking', 'Quotation Booking', 'Offline Booking', 'Custom Booking', 'Pay At Venue Booking', 'Agent Booking'].map((t) => {
+                        const active = drawerSources.includes(t);
+                        return (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => toggleArrayItem(drawerSources, setDrawerSources, t)}
+                            className={`px-3 py-1.5 text-[11.5px] font-semibold border rounded-xl transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                              active
+                                ? 'border-[#0b66f5] bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
+                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5]/50 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            <span>{t}</span>
+                            {active && <Check className="w-3 h-3 shrink-0" strokeWidth={2.8} />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Reviews */}
+                  <div className="space-y-2">
+                    <label className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <Sparkles className="w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400" />
+                      <span>Customer Reviews</span>
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {['With Review', 'Without Review'].map((t) => {
+                        const active = drawerReviews.includes(t);
+                        return (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => toggleArrayItem(drawerReviews, setDrawerReviews, t)}
+                            className={`px-3 py-1.5 text-[11.5px] font-semibold border rounded-xl transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                              active
+                                ? 'border-[#0b66f5] bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
+                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5]/50 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            <span>{t}</span>
+                            {active && <Check className="w-3 h-3 shrink-0" strokeWidth={2.8} />}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 
               </div>
 
               {/* Footer Actions */}
-              <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-end gap-3 mt-auto">
+              <div className="px-5 py-4 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3 mt-auto">
                 <button
                   type="button"
                   onClick={() => {
                     setCityFilter('All');
+                    setDrawerCity('All');
+                    setDrawerWithoutGeo(false);
+                    setAppliedWithoutGeo(false);
+                    setDrawerAgent('');
+                    setAppliedAgent('');
                     setDrawerTypes([]);
                     setDrawerStatuses([]);
                     setDrawerSources([]);
@@ -1866,13 +2057,16 @@ export default function Bookings() {
                     setAppliedTravelStart('');
                     setAppliedTravelEnd('');
                   }}
-                  className="flex-1 sm:flex-none min-h-[40px] px-5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="h-[42px] px-4 text-[12.5px] font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
                 >
                   Clear All
                 </button>
                 <button
                   type="button"
                   onClick={() => {
+                    setCityFilter(drawerCity);
+                    setAppliedWithoutGeo(drawerWithoutGeo);
+                    setAppliedAgent(drawerAgent);
                     setAppliedDrawerTypes(drawerTypes);
                     setAppliedDrawerStatuses(drawerStatuses);
                     setAppliedDrawerSources(drawerSources);
@@ -1885,9 +2079,14 @@ export default function Bookings() {
                     setAppliedTravelEnd(drawerTravelEnd);
                     setShowFilters(false);
                   }}
-                  className="flex-1 sm:flex-none min-h-[40px] px-5 py-2 text-xs font-semibold text-white bg-[#0b66f5] hover:bg-[#0955cf] rounded-xl transition-colors shadow-sm cursor-pointer"
+                  className="flex-1 sm:flex-none h-[42px] px-6 text-[13px] font-semibold text-white bg-[#0b66f5] hover:bg-[#0955cf] active:scale-[0.98] rounded-xl transition-all shadow-[0_4px_12px_rgba(11,102,245,0.28)] cursor-pointer inline-flex items-center justify-center gap-2"
                 >
-                  Apply
+                  <span>Apply Filters</span>
+                  {drawerSelectedCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-white/20 text-[11px] font-bold tabular-nums leading-none">
+                      {drawerSelectedCount}
+                    </span>
+                  )}
                 </button>
               </div>
             </motion.div>
