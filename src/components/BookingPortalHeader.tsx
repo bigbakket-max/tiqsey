@@ -192,10 +192,10 @@ export default function BookingPortalHeader({
     <>
       <header
         id="booking-portal-header"
-        className={`sticky top-0 left-0 right-0 z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b transition-shadow duration-200 ${
+        className={`sticky top-0 left-0 right-0 z-50 backdrop-blur-xl backdrop-saturate-150 border-b transition-all duration-300 ${
           scrolled
-            ? "border-slate-200/90 dark:border-slate-800 shadow-[0_4px_20px_-6px_rgba(15,23,42,0.08)]"
-            : "border-slate-200/70 dark:border-slate-800/80 shadow-none"
+            ? "bg-white/70 dark:bg-slate-900/70 border-white/70 dark:border-white/10 shadow-[0_8px_30px_-8px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)]"
+            : "bg-gradient-to-b from-white/75 via-white/60 to-white/50 dark:from-slate-900/75 dark:via-slate-900/65 dark:to-slate-900/55 border-slate-200/50 dark:border-white/10 shadow-[0_4px_20px_-6px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_4px_20px_-6px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.06)]"
         }`}
       >
         <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 h-[60px] sm:h-[68px] flex items-center justify-between gap-2 sm:gap-4">
@@ -232,10 +232,10 @@ export default function BookingPortalHeader({
                 aria-expanded={currDropdownOpen}
                 aria-haspopup="listbox"
                 title={`${currency.code.toUpperCase()} (${currency.symbol})`}
-                className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 h-9 sm:h-10 rounded-full bg-white dark:bg-slate-900 border transition-all active:scale-95 select-none cursor-pointer shrink-0 font-sans ${
+                className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 h-9 sm:h-10 rounded-full backdrop-blur-md border transition-all active:scale-95 select-none cursor-pointer shrink-0 font-sans ${
                   currDropdownOpen
-                    ? "border-[#e3000f] ring-2 ring-[#e3000f]/15"
-                    : "border-slate-200/90 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800/80"
+                    ? "bg-white/90 dark:bg-slate-800/90 border-[#e3000f]/70 ring-2 ring-[#e3000f]/15 shadow-sm"
+                    : "bg-white/60 dark:bg-slate-800/55 border-slate-200/70 dark:border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-white/85 dark:hover:bg-slate-800/80 hover:border-slate-300/80 dark:hover:border-white/25"
                 }`}
               >
                 <div className="w-4 h-3 sm:w-5 sm:h-3.5 select-none shrink-0 border border-slate-200/80 dark:border-slate-700 rounded-[2px] overflow-hidden flex items-center justify-center bg-slate-50 dark:bg-slate-950">
@@ -264,7 +264,7 @@ export default function BookingPortalHeader({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 8, scale: 0.96 }}
                     transition={{ duration: 0.15 }}
-                    className="absolute end-0 mt-2 w-72 max-w-[calc(100vw-24px)] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200/90 dark:border-slate-800 p-2 z-50 font-sans"
+                    className="absolute end-0 mt-2 w-72 max-w-[calc(100vw-24px)] bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl backdrop-saturate-150 rounded-2xl shadow-[0_18px_48px_-10px_rgba(15,23,42,0.2)] border border-white/75 dark:border-white/10 ring-1 ring-slate-900/5 dark:ring-white/5 p-2 z-50 font-sans"
                   >
                     <div className="px-2.5 py-1.5 border-b border-slate-100 dark:border-slate-800/80 mb-1.5 flex items-center justify-between">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
@@ -399,10 +399,10 @@ export default function BookingPortalHeader({
                 aria-expanded={langDropdownOpen}
                 aria-haspopup="listbox"
                 title={`${language.nativeName} (${language.code.toUpperCase()})`}
-                className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 h-9 sm:h-10 rounded-full bg-white dark:bg-slate-900 border transition-all active:scale-95 select-none cursor-pointer shrink-0 font-sans ${
+                className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 h-9 sm:h-10 rounded-full backdrop-blur-md border transition-all active:scale-95 select-none cursor-pointer shrink-0 font-sans ${
                   langDropdownOpen
-                    ? "border-[#e3000f] ring-2 ring-[#e3000f]/15"
-                    : "border-slate-200/90 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800/80"
+                    ? "bg-white/90 dark:bg-slate-800/90 border-[#e3000f]/70 ring-2 ring-[#e3000f]/15 shadow-sm"
+                    : "bg-white/60 dark:bg-slate-800/55 border-slate-200/70 dark:border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-white/85 dark:hover:bg-slate-800/80 hover:border-slate-300/80 dark:hover:border-white/25"
                 }`}
               >
                 <div className="w-4 h-3 sm:w-5 sm:h-3.5 select-none shrink-0 border border-slate-200/80 dark:border-slate-700 rounded-[2px] overflow-hidden flex items-center justify-center bg-slate-50 dark:bg-slate-950">
@@ -431,7 +431,7 @@ export default function BookingPortalHeader({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 8, scale: 0.96 }}
                     transition={{ duration: 0.15 }}
-                    className="absolute end-0 mt-2 w-72 max-w-[calc(100vw-24px)] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200/90 dark:border-slate-800 p-2 z-50 font-sans"
+                    className="absolute end-0 mt-2 w-72 max-w-[calc(100vw-24px)] bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl backdrop-saturate-150 rounded-2xl shadow-[0_18px_48px_-10px_rgba(15,23,42,0.2)] border border-white/75 dark:border-white/10 ring-1 ring-slate-900/5 dark:ring-white/5 p-2 z-50 font-sans"
                   >
                     <div className="px-2.5 py-1.5 border-b border-slate-100 dark:border-slate-800/80 mb-1.5 flex items-center justify-between">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
@@ -545,7 +545,7 @@ export default function BookingPortalHeader({
                     setLangDropdownOpen(false);
                   }}
                   aria-expanded={userDropdownOpen}
-                  className="flex items-center gap-1.5 sm:gap-2 ps-1.5 pe-2.5 h-9 sm:h-10 rounded-full border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                  className="flex items-center gap-1.5 sm:gap-2 ps-1.5 pe-2.5 h-9 sm:h-10 rounded-full border border-slate-200/70 dark:border-white/15 bg-white/60 dark:bg-slate-800/55 backdrop-blur-md shadow-[0_2px_10px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-white/85 dark:hover:bg-slate-800/80 transition-all cursor-pointer shrink-0"
                 >
                   <div className="w-7 h-7 rounded-full border-2 border-brand p-[1px] bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden shrink-0">
                     <img
@@ -567,7 +567,7 @@ export default function BookingPortalHeader({
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: 8, scale: 0.96 }}
                       transition={{ duration: 0.15 }}
-                      className="absolute top-full mt-2 end-0 w-64 max-w-[calc(100vw-24px)] bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl shadow-2xl p-3 z-50"
+                      className="absolute top-full mt-2 end-0 w-64 max-w-[calc(100vw-24px)] bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl backdrop-saturate-150 border border-white/75 dark:border-white/10 ring-1 ring-slate-900/5 dark:ring-white/5 rounded-2xl shadow-[0_18px_48px_-10px_rgba(15,23,42,0.2)] p-3 z-50"
                     >
                       <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 mb-2 text-start">
                         <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
@@ -619,7 +619,7 @@ export default function BookingPortalHeader({
                 type="button"
                 id="portal-signin-button"
                 onClick={onNavigateSignIn}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-5 h-9 sm:h-10 text-xs sm:text-[13.5px] font-bold text-white bg-brand hover:bg-brand-dark rounded-full transition-all duration-200 shadow-xs hover:shadow-sm active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-5 h-9 sm:h-10 text-xs sm:text-[13.5px] font-bold text-white bg-brand/92 hover:bg-brand-dark backdrop-blur-md border border-white/25 rounded-full transition-all duration-200 shadow-[0_4px_14px_rgba(227,0,15,0.28),inset_0_1px_0_rgba(255,255,255,0.3)] hover:shadow-[0_6px_18px_rgba(227,0,15,0.36),inset_0_1px_0_rgba(255,255,255,0.35)] active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <User className="w-3.5 h-3.5 hidden sm:inline shrink-0" strokeWidth={2.3} />
                 <span>{t("navSignIn", "Sign in")}</span>
