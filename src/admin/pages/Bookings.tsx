@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAdminLoader } from '../contexts/AdminLoaderContext';
 import { buildAdminUrl, resolveApiUrl } from '../../utils/appConfig';
 import { 
@@ -89,15 +89,15 @@ export default function Bookings() {
   const [bookings, setBookings] = useState<AdminBooking[]>([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedStatusTab, setSelectedStatusTab] = useState<'all' | 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'rejected'>('all');
+  const [selectedOrderSystemTab, setSelectedOrderSystemTab] = useState<'orders' | 'old_system'>('orders');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [cityFilter, setCityFilter] = useState('All');
   const [fetchError, setFetchError] = useState<string | null>(null);
   
-  // Drawer filter states
+  // Drawer filter states (defaulting to Confirmation Pending to match operations workflow)
   const [drawerTypes, setDrawerTypes] = useState<string[]>([]);
-  const [drawerStatuses, setDrawerStatuses] = useState<string[]>([]);
+  const [drawerStatuses, setDrawerStatuses] = useState<string[]>(['Confirmation Pending']);
   const [drawerSources, setDrawerSources] = useState<string[]>([]);
   const [drawerReviews, setDrawerReviews] = useState<string[]>([]);
   
@@ -111,7 +111,7 @@ export default function Bookings() {
 
   // Applied drawer filter states
   const [appliedDrawerTypes, setAppliedDrawerTypes] = useState<string[]>([]);
-  const [appliedDrawerStatuses, setAppliedDrawerStatuses] = useState<string[]>([]);
+  const [appliedDrawerStatuses, setAppliedDrawerStatuses] = useState<string[]>(['Confirmation Pending']);
   const [appliedDrawerSources, setAppliedDrawerSources] = useState<string[]>([]);
   const [appliedDrawerReviews, setAppliedDrawerReviews] = useState<string[]>([]);
 
@@ -851,10 +851,12 @@ export default function Bookings() {
         (b.customerPhone || '').toLowerCase().includes(q) ||
         (b.attractionName || '').toLowerCase().includes(q);
 
-      // 2. Status Tab
-      const matchesStatus = 
-        selectedStatusTab === 'all' || 
-        b.status === selectedStatusTab;
+      // 2. Order System Tab (Orders vs Old System Orders)
+      const isLegacyOrder =
+        ['old_system', 'old system', 'legacy'].includes((b.source || '').toLowerCase()) ||
+        String(b.orderId || '').toUpperCase().startsWith('OLD-');
+      const matchesSystemTab =
+        selectedOrderSystemTab === 'orders' ? !isLegacyOrder : isLegacyOrder;
 
       // 3. City Filter
       const matchesCity = 
@@ -944,12 +946,12 @@ export default function Bookings() {
         }
       }
 
-      return matchesSearch && matchesStatus && matchesCity && matchesDrawerStatus && matchesCreatedAt && matchesInvoiceDue && matchesTravelDate && matchesDrawerType && matchesDrawerSource && matchesDrawerReview;
+      return matchesSearch && matchesSystemTab && matchesCity && matchesDrawerStatus && matchesCreatedAt && matchesInvoiceDue && matchesTravelDate && matchesDrawerType && matchesDrawerSource && matchesDrawerReview;
     });
   }, [
     bookings, 
     searchQuery, 
-    selectedStatusTab, 
+    selectedOrderSystemTab, 
     cityFilter, 
     appliedDrawerStatuses,
     appliedCreatedAtStart,
@@ -1075,67 +1077,89 @@ export default function Bookings() {
         </div>
       )}
 
-      {/* Control Panel: Search, Refresh, Filter Triggers */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 w-full">
-        {/* Search Bar */}
-        <div className="relative w-full sm:flex-1 sm:max-w-[400px]">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#7da7c4]" />
-          <input
-            type="text"
-            placeholder="Search by name, email, phone, PNR or order ID"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full min-h-[40px] bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/80 rounded-md pl-10 pr-12 py-2 text-[13px] font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:border-[#5fa6d9] dark:focus:border-[#5fa6d9] placeholder:text-[#7da7c4] shadow-sm"
-          />
-          {searchQuery && (
-            <button 
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold cursor-pointer py-1"
-            >
-              Clear
-            </button>
-          )}
-        </div>
+      {/* Page Title & Breadcrumb */}
+      <div className="space-y-1">
+        <h1 className="text-[26px] sm:text-[28px] font-semibold tracking-tight text-slate-900 dark:text-white leading-tight">
+          Orders
+        </h1>
+        <nav aria-label="Orders breadcrumb" className="flex items-center gap-2 text-[13px]">
+          <Link
+            to="/"
+            className="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 transition-colors"
+          >
+            Home
+          </Link>
+          <span className="text-slate-300 dark:text-slate-600 select-none">/</span>
+          <span className="text-slate-900 dark:text-slate-100 font-medium">Orders</span>
+        </nav>
+      </div>
+
+      {/* Control Panel: Joined Search Box + Refresh & Filter Triggers */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 w-full pt-1">
+        {/* Joined Search Bar */}
+        <form
+          onSubmit={(e) => e.preventDefault()}
+          className="flex items-stretch w-full sm:flex-1 sm:max-w-[380px] h-[42px] bg-white dark:bg-slate-900 border border-slate-200/95 dark:border-slate-700 rounded-[6px] focus-within:border-slate-400 dark:focus-within:border-slate-500 transition-colors overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+        >
+          <div className="relative flex-1 min-w-0 flex items-center">
+            <input
+              type="text"
+              placeholder="Search for Orders"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full h-full bg-transparent pl-3.5 pr-8 text-[14px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <button
+            type="submit"
+            aria-label="Search orders"
+            className="w-[42px] shrink-0 border-l border-slate-200/95 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <Search className="w-4 h-4" />
+          </button>
+        </form>
 
         {/* Refresh and Filter buttons */}
         <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto">
-          {/* Database status badge */}
-          <div className="hidden lg:flex items-center gap-1.5 px-3 py-2 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-md text-[11px] font-bold">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span>Database Connected</span>
-            <span className="text-[10px] text-emerald-700/60 dark:text-emerald-300/60 font-mono">(Live SQLite)</span>
-          </div>
-
           <button
             type="button"
             onClick={() => loadBookings(false)}
             disabled={isRefreshing}
-            className="flex-1 sm:flex-none min-h-[40px] flex items-center justify-center gap-1.5 px-4 py-2 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200/90 dark:border-slate-800/80 rounded-md text-[13px] font-semibold text-[#0a3560] dark:text-slate-300 transition-colors cursor-pointer shadow-sm"
+            className="flex-1 sm:flex-none h-[42px] flex items-center justify-center gap-1.5 px-4 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200/95 dark:border-slate-700 rounded-[6px] text-[13px] font-medium text-slate-700 dark:text-slate-200 transition-colors cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#5fa6d9]' : 'text-[#7da7c4]'}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#ff6b00]' : 'text-slate-400'}`} />
             Refresh
           </button>
 
           <button
             type="button"
             onClick={() => setShowFilters(!showFilters)}
-            className={`flex-1 sm:flex-none min-h-[40px] flex items-center justify-center gap-1.5 px-4 py-2 border rounded-md text-[13px] font-semibold transition-all cursor-pointer shadow-sm ${
-              showFilters || cityFilter !== 'All'
-                ? 'bg-[#5fa6d9]/10 border-[#5fa6d9] text-[#5fa6d9]' 
-                : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800/80 text-[#0a3560] dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+            className={`flex-1 sm:flex-none h-[42px] flex items-center justify-center gap-1.5 px-4 border rounded-[6px] text-[13px] font-medium transition-all cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.03)] ${
+              showFilters || cityFilter !== 'All' || appliedDrawerStatuses.length > 0
+                ? 'bg-orange-50/60 dark:bg-orange-500/10 border-[#ff6b00] text-[#ff6b00]' 
+                : 'bg-white dark:bg-slate-900 border-slate-200/95 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
           >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-[#7da7c4]" />
+            <SlidersHorizontal className="w-3.5 h-3.5" />
             Filters
-            {cityFilter !== 'All' && (
-              <span className="w-1.5 h-1.5 bg-[#5fa6d9] rounded" />
+            {(cityFilter !== 'All' || appliedDrawerStatuses.length > 0 || appliedDrawerTypes.length > 0 || appliedDrawerSources.length > 0 || appliedDrawerReviews.length > 0) && (
+              <span className="w-1.5 h-1.5 bg-[#ff6b00] rounded-full" />
             )}
           </button>
         </div>
       </div>
 
-      {/* Applied Filters Display */}
+      {/* Applied Filter Chips (clean orange-outlined rectangular chips) */}
       {(() => {
         const activeFilters = [
           ...appliedDrawerStatuses.map(s => ({ type: 'status', label: s, value: s })),
@@ -1197,15 +1221,20 @@ export default function Bookings() {
         if (activeFilters.length === 0) return null;
 
         return (
-          <div className="flex flex-wrap items-center gap-2 mt-4 mb-4">
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
             {activeFilters.map((filter, idx) => (
-              <span key={idx} className="inline-flex items-center gap-2 px-4 py-2 bg-white dark:bg-slate-900 border border-[#5fa6d9] text-[#5fa6d9] rounded-full text-[13px] font-semibold shadow-sm whitespace-nowrap transition-all">
-                {filter.label}
-                <button 
-                  onClick={() => handleRemoveFilter(filter)} 
-                  className="opacity-90 hover:opacity-100 hover:text-red-500 rounded-full p-0.5 transition-all cursor-pointer focus:outline-none flex items-center justify-center text-[#5fa6d9]"
+              <span
+                key={`${filter.type}-${filter.value}-${idx}`}
+                className="inline-flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-slate-900 border border-[#ff6b00] text-[#ff6b00] rounded-[6px] text-[13px] font-medium whitespace-nowrap transition-colors hover:bg-orange-50/40 dark:hover:bg-orange-500/10"
+              >
+                <span>{filter.label}</span>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveFilter(filter)}
+                  aria-label={`Remove ${filter.label} filter`}
+                  className="text-[#ff6b00] hover:text-[#d95800] p-0.5 transition-colors cursor-pointer focus:outline-none flex items-center justify-center"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3.5 h-3.5" strokeWidth={2} />
                 </button>
               </span>
             ))}
@@ -1213,36 +1242,31 @@ export default function Bookings() {
         );
       })()}
 
-      {/* Tabs list with all booking statuses */}
-      <div className="border-b border-slate-200 dark:border-slate-800 mb-6 overflow-x-auto scrollbar-none">
-        <div className="flex gap-6 min-w-max -mb-px">
-          {['all', 'pending', 'confirmed', 'completed', 'cancelled', 'rejected'].map((tab) => {
-            const label = tab === 'all' ? 'ALL ORDERS' : tab.toUpperCase();
-            const count = tab === 'all' ? bookings.length : bookings.filter(b => b.status === tab).length;
-            const isActive = selectedStatusTab === tab;
+      {/* Clean Minimal Tabs: Orders | Old System Orders */}
+      <div className="border-b border-slate-200 dark:border-slate-800 mb-6 overflow-x-auto scrollbar-none pt-1">
+        <div className="flex gap-7 min-w-max -mb-px">
+          {[
+            { id: 'orders' as const, label: 'Orders' },
+            { id: 'old_system' as const, label: 'Old System Orders' },
+          ].map((tab) => {
+            const isActive = selectedOrderSystemTab === tab.id;
             return (
               <button
-                key={tab}
-                onClick={() => setSelectedStatusTab(tab as any)}
-                className={`relative pb-3 text-[11px] font-black tracking-wider uppercase flex items-center gap-2 transition-colors cursor-pointer ${
+                key={tab.id}
+                type="button"
+                onClick={() => setSelectedOrderSystemTab(tab.id)}
+                className={`relative pb-2.5 text-[14px] transition-colors cursor-pointer ${
                   isActive
-                    ? 'text-[#5fa6d9]'
-                    : 'text-slate-400 dark:text-slate-500 hover:text-slate-600'
+                    ? 'text-slate-900 dark:text-white font-semibold'
+                    : 'text-slate-500 dark:text-slate-400 font-normal hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
-                {label}
-                <span className={`px-2 py-0.5 rounded text-[10px] font-black tabular-nums transition-colors ${
-                  isActive
-                    ? 'bg-[#5fa6d9]/10 text-[#5fa6d9]'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                }`}>
-                  {count}
-                </span>
+                {tab.label}
                 {isActive && (
                   <motion.span
-                    layoutId="bookings-status-tab-indicator"
-                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute left-0 right-0 bottom-0 h-0.5 bg-[#5fa6d9] rounded-full"
+                    layoutId="bookings-orders-tab-indicator"
+                    transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                    className="absolute left-0 right-0 bottom-0 h-[2px] bg-slate-900 dark:bg-white"
                   />
                 )}
               </button>
@@ -1492,10 +1516,34 @@ export default function Bookings() {
           ) : (
             <div className="py-24 px-6 text-center flex flex-col items-center justify-center">
               <Ticket className="w-12 h-12 text-slate-300 dark:text-slate-600 mb-4" />
-              <p className="text-slate-700 dark:text-slate-300 font-semibold text-[15px]">No matching orders found</p>
-              <p className="text-[13px] text-slate-400 dark:text-slate-500 mt-2 max-w-sm">
-                Try updating your search query or selecting a different status/destination filter.
+              <p className="text-slate-700 dark:text-slate-300 font-semibold text-[15px]">
+                {selectedOrderSystemTab === 'old_system'
+                  ? 'No old system orders found'
+                  : 'No matching orders found'}
               </p>
+              <p className="text-[13px] text-slate-400 dark:text-slate-500 mt-2 max-w-sm">
+                Try updating your search query or clearing active filters to view all orders.
+              </p>
+              {(appliedDrawerStatuses.length > 0 || searchQuery.trim() !== '' || cityFilter !== 'All') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setCityFilter('All');
+                    setDrawerStatuses([]);
+                    setAppliedDrawerStatuses([]);
+                    setDrawerTypes([]);
+                    setAppliedDrawerTypes([]);
+                    setDrawerSources([]);
+                    setAppliedDrawerSources([]);
+                    setDrawerReviews([]);
+                    setAppliedDrawerReviews([]);
+                  }}
+                  className="mt-4 px-4 py-2 text-xs font-semibold text-[#ff6b00] border border-[#ff6b00] hover:bg-orange-50/50 dark:hover:bg-orange-500/10 rounded-[6px] transition-colors cursor-pointer"
+                >
+                  View All Orders
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -1656,11 +1704,12 @@ export default function Bookings() {
                     {['Owned', 'Resold via Partner', 'Resold via Us'].map(t => (
                       <button 
                         key={t} 
+                        type="button"
                         onClick={() => toggleArrayItem(drawerTypes, setDrawerTypes, t)}
-                        className={`px-3 py-1.5 text-[10px] font-semibold border rounded transition-colors ${
+                        className={`px-3 py-1.5 text-[11px] font-medium border rounded-[6px] transition-colors cursor-pointer ${
                           drawerTypes.includes(t)
-                            ? 'border-[#5fa6d9] bg-[#5fa6d9]/10 text-[#5fa6d9]'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#5fa6d9] hover:text-[#5fa6d9]'
+                            ? 'border-[#ff6b00] bg-orange-50/60 dark:bg-orange-500/10 text-[#ff6b00]'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#ff6b00] hover:text-[#ff6b00]'
                         }`}
                       >
                         {t}
@@ -1676,11 +1725,12 @@ export default function Bookings() {
                     {['Cart Abandoned', 'Payment Due', 'Confirmed', 'Completed', 'Confirmation Pending', 'Cancelled', 'Rejected', 'Partial Paid', 'Will Be Cart Abandoned'].map(t => (
                       <button 
                         key={t} 
+                        type="button"
                         onClick={() => toggleArrayItem(drawerStatuses, setDrawerStatuses, t)}
-                        className={`px-3 py-1.5 text-[10px] font-semibold border rounded transition-colors ${
+                        className={`px-3 py-1.5 text-[11px] font-medium border rounded-[6px] transition-colors cursor-pointer ${
                           drawerStatuses.includes(t)
-                            ? 'border-[#5fa6d9] bg-[#5fa6d9]/10 text-[#5fa6d9]'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#5fa6d9] hover:text-[#5fa6d9]'
+                            ? 'border-[#ff6b00] bg-orange-50/60 dark:bg-orange-500/10 text-[#ff6b00]'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#ff6b00] hover:text-[#ff6b00]'
                         }`}
                       >
                         {t}
@@ -1696,11 +1746,12 @@ export default function Bookings() {
                     {['Direct Booking', 'Quotation Booking', 'Offline Booking', 'Custom Booking', 'Pay At Venue Booking', 'Agent Booking'].map(t => (
                       <button 
                         key={t} 
+                        type="button"
                         onClick={() => toggleArrayItem(drawerSources, setDrawerSources, t)}
-                        className={`px-3 py-1.5 text-[10px] font-semibold border rounded transition-colors ${
+                        className={`px-3 py-1.5 text-[11px] font-medium border rounded-[6px] transition-colors cursor-pointer ${
                           drawerSources.includes(t)
-                            ? 'border-[#5fa6d9] bg-[#5fa6d9]/10 text-[#5fa6d9]'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#5fa6d9] hover:text-[#5fa6d9]'
+                            ? 'border-[#ff6b00] bg-orange-50/60 dark:bg-orange-500/10 text-[#ff6b00]'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#ff6b00] hover:text-[#ff6b00]'
                         }`}
                       >
                         {t}
@@ -1716,11 +1767,12 @@ export default function Bookings() {
                     {['With Review', 'Without Review'].map(t => (
                       <button 
                         key={t} 
+                        type="button"
                         onClick={() => toggleArrayItem(drawerReviews, setDrawerReviews, t)}
-                        className={`px-3 py-1.5 text-[10px] font-semibold border rounded transition-colors ${
+                        className={`px-3 py-1.5 text-[11px] font-medium border rounded-[6px] transition-colors cursor-pointer ${
                           drawerReviews.includes(t)
-                            ? 'border-[#5fa6d9] bg-[#5fa6d9]/10 text-[#5fa6d9]'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#5fa6d9] hover:text-[#5fa6d9]'
+                            ? 'border-[#ff6b00] bg-orange-50/60 dark:bg-orange-500/10 text-[#ff6b00]'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#ff6b00] hover:text-[#ff6b00]'
                         }`}
                       >
                         {t}
@@ -1737,7 +1789,6 @@ export default function Bookings() {
                   type="button"
                   onClick={() => {
                     setCityFilter('All');
-                    setSelectedStatusTab('all');
                     setDrawerTypes([]);
                     setDrawerStatuses([]);
                     setDrawerSources([]);
@@ -1759,7 +1810,7 @@ export default function Bookings() {
                     setAppliedTravelStart('');
                     setAppliedTravelEnd('');
                   }}
-                  className="flex-1 sm:flex-none min-h-[40px] px-5 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="flex-1 sm:flex-none min-h-[40px] px-5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-[6px] hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   Clear All
                 </button>
@@ -1778,7 +1829,7 @@ export default function Bookings() {
                     setAppliedTravelEnd(drawerTravelEnd);
                     setShowFilters(false);
                   }}
-                  className="flex-1 sm:flex-none min-h-[40px] px-5 py-2 text-xs font-bold text-white bg-[#5fa6d9] hover:bg-[#4ea0d6]/90 rounded-md transition-colors shadow-sm cursor-pointer"
+                  className="flex-1 sm:flex-none min-h-[40px] px-5 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-[#ff6b00] dark:hover:bg-[#e56000] rounded-[6px] transition-colors shadow-sm cursor-pointer"
                 >
                   Apply
                 </button>
