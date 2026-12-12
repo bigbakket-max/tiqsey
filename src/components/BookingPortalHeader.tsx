@@ -78,7 +78,6 @@ export default function BookingPortalHeader({
     languages,
   } = useSettings();
 
-  const [scrolled, setScrolled] = useState(false);
   const [currDropdownOpen, setCurrDropdownOpen] = useState(false);
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
@@ -92,13 +91,6 @@ export default function BookingPortalHeader({
   const currDropdownRef = useRef<HTMLDivElement>(null);
   const langDropdownRef = useRef<HTMLDivElement>(null);
   const userDropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
 
   useEffect(() => {
     const handlePointerDown = (e: MouseEvent) => {
@@ -192,13 +184,9 @@ export default function BookingPortalHeader({
     <>
       <header
         id="booking-portal-header"
-        className={`sticky top-0 left-0 right-0 z-50 backdrop-blur-xl backdrop-saturate-150 border-b transition-all duration-300 ${
-          scrolled
-            ? "bg-white/70 dark:bg-slate-900/70 border-white/70 dark:border-white/10 shadow-[0_8px_30px_-8px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)]"
-            : "bg-gradient-to-b from-white/75 via-white/60 to-white/50 dark:from-slate-900/75 dark:via-slate-900/65 dark:to-slate-900/55 border-slate-200/50 dark:border-white/10 shadow-[0_4px_20px_-6px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_4px_20px_-6px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.06)]"
-        }`}
+        className="relative z-40 w-full bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800"
       >
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 h-[60px] sm:h-[68px] flex items-center justify-between gap-2 sm:gap-4">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 h-[56px] sm:h-[64px] flex items-center justify-between gap-2 sm:gap-4">
           {/* 1. Official Tiqsey Logo (Left) */}
           <a
             href="/"

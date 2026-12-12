@@ -2900,7 +2900,7 @@ export default function AttractionDetailModal({
               </div>
               
               {/* RIGHT COLUMN: Interactive Checkout Pane */}
-              <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-[88px] z-10 self-start">
+              <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-6 z-10 self-start">
                 
                 {/* Dynamic Checkout Box matching screenshot */}
                 <div id="booking-checkout-box" className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-6 shadow-xs select-none space-y-4">
