@@ -23,6 +23,8 @@ import {
   Coins,
   CheckCircle2,
   AlertTriangle,
+  Send,
+  XCircle,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
@@ -49,6 +51,51 @@ export type AdminSettingsSection = 'general' | 'users' | 'security' | 'notificat
 interface AdminSettingsProps {
   section?: AdminSettingsSection;
 }
+
+interface ResendEmailSenderStatus {
+  provider: 'Resend';
+  senderName: string;
+  senderEmail: string;
+  fromHeader: string;
+  configuredFromEnv: string;
+  hasApiKey: boolean;
+  keySource: 'env' | 'vault' | 'none';
+  isVerified: boolean;
+  verifiedAt: string | null;
+  verifiedResendEmailId: string | null;
+  verifiedFromHeader: string | null;
+  configError: string | null;
+}
+
+interface ResendEmailDeliveryLog {
+  id: string;
+  provider: 'resend';
+  resendEmailId: string;
+  templateType: string;
+  bookingId: string;
+  fromHeader: string;
+  verifiedFromHeader: string;
+  recipientEmail: string;
+  recipientName: string;
+  subject: string;
+  deliveryStatus: 'sent' | 'failed' | 'unconfigured';
+  httpStatus: number | null;
+  errorMessage: string;
+  senderVerified: boolean;
+  createdAt: string;
+}
+
+const EMAIL_TEMPLATE_LABELS: Record<string, string> = {
+  booking_confirmed: 'Booking Confirmed',
+  booking_rejected: 'Booking Rejected',
+  booking_cancelled: 'Booking Cancelled',
+  voucher_delivery: 'Ticket Voucher',
+  payment_notification: 'Payment Notice',
+  refund_notification: 'Refund Notice',
+  account_verification: 'Account Verification',
+  password_reset: 'Password Reset',
+  test_email: 'Sender Test',
+};
 
 const PROTECTED_SUPER_ADMIN_EMAILS = new Set([
   'admin@tiqsey.com',
@@ -209,6 +256,19 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
   const [fxRefreshing, setFxRefreshing] = useState(false);
   const [currencySearch, setCurrencySearch] = useState('');
 
+  // Centralized Resend Transactional Email status & delivery logs in Notifications
+  const [emailStatus, setEmailStatus] = useState<ResendEmailSenderStatus | null>(null);
+  const [emailLogs, setEmailLogs] = useState<ResendEmailDeliveryLog[]>([]);
+  const [emailStatusLoading, setEmailStatusLoading] = useState(false);
+  const [testEmailRecipient, setTestEmailRecipient] = useState('');
+  const [testEmailSending, setTestEmailSending] = useState(false);
+  const [lastTestFeedback, setLastTestFeedback] = useState<{
+    ok: boolean;
+    message: string;
+    verifiedFrom?: string;
+    resendEmailId?: string;
+  } | null>(null);
+
   useEffect(() => {
     let active = true;
     (async () => {
@@ -246,6 +306,79 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
       active = false;
     };
   }, [section]);
+
+  const loadEmailSenderStatus = async () => {
+    setEmailStatusLoading(true);
+    const headers: Record<string, string> = {};
+    if (user?.email) headers['x-admin-email'] = user.email;
+    const res = await fetchJsonSafely<{
+      success?: boolean;
+      status?: ResendEmailSenderStatus;
+      recentLogs?: ResendEmailDeliveryLog[];
+    }>('/api/admin/email/status', { method: 'GET', headers });
+    setEmailStatusLoading(false);
+    if (res.ok && res.data?.success) {
+      if (res.data.status) setEmailStatus(res.data.status);
+      if (Array.isArray(res.data.recentLogs)) setEmailLogs(res.data.recentLogs);
+    }
+  };
+
+  useEffect(() => {
+    if (section !== 'notifications') return;
+    void loadEmailSenderStatus();
+    setTestEmailRecipient((prev) => prev || user?.email || '');
+  }, [section, user?.email]);
+
+  const handleSendResendTestEmail = async () => {
+    const target = testEmailRecipient.trim();
+    if (!target || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) {
+      notify('warning', 'Enter a valid recipient email address to run the Resend sender verification test.');
+      return;
+    }
+    setTestEmailSending(true);
+    setLastTestFeedback(null);
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (user?.email) headers['x-admin-email'] = user.email;
+
+    const res = await fetchJsonSafely<{
+      success?: boolean;
+      delivery?: ResendEmailDeliveryLog;
+      status?: ResendEmailSenderStatus;
+      recentLogs?: ResendEmailDeliveryLog[];
+      error?: string;
+    }>('/api/admin/email/test', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ to: target }),
+    });
+    setTestEmailSending(false);
+
+    if (res.data?.status) setEmailStatus(res.data.status);
+    if (Array.isArray(res.data?.recentLogs)) setEmailLogs(res.data.recentLogs);
+
+    if (res.ok && res.data?.success && res.data.delivery?.senderVerified) {
+      const verifiedFrom = res.data.delivery.verifiedFromHeader || res.data.delivery.fromHeader;
+      setLastTestFeedback({
+        ok: true,
+        message: `Test email sent and verified via Resend.`,
+        verifiedFrom,
+        resendEmailId: res.data.delivery.resendEmailId,
+      });
+      notify('success', `Resend confirmed sender ${verifiedFrom}.`);
+    } else {
+      const errMsg =
+        res.data?.error ||
+        res.data?.delivery?.errorMessage ||
+        'Test email did not confirm support@tiqsey.com in Resend.';
+      setLastTestFeedback({
+        ok: false,
+        message: errMsg,
+        verifiedFrom: res.data?.delivery?.verifiedFromHeader || undefined,
+        resendEmailId: res.data?.delivery?.resendEmailId || undefined,
+      });
+      notify('error', errMsg);
+    }
+  };
 
   const isDirty = savedSnapshot !== '' && JSON.stringify(config) !== savedSnapshot;
   const adminDirectory = config.adminDirectory || [];
@@ -1372,6 +1505,224 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
       {section === 'notifications' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
+            {/* Centralized Resend Transactional Email Provider & Verification */}
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Resend Transactional Email Provider
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Backend-only sender identity enforced via EMAIL_FROM_ADDRESS across all customer and admin emails.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 self-start sm:self-auto">
+                  {emailStatus?.isVerified ? (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-400 text-xs font-semibold">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Verified via Resend
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-800/60 text-amber-700 dark:text-amber-400 text-xs font-semibold">
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      Pending Resend Verification
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void loadEmailSenderStatus()}
+                    disabled={emailStatusLoading}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${emailStatusLoading ? 'animate-spin' : ''}`} />
+                    Refresh
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 space-y-1">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    Mandatory From Header
+                  </span>
+                  <p className="font-mono font-bold text-slate-900 dark:text-white break-all">
+                    {emailStatus?.fromHeader || 'Tiqsey Support <support@tiqsey.com>'}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Provider: Resend · No sandbox fallback allowed
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 space-y-1">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    Backend Resend API Key
+                  </span>
+                  <p className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    {emailStatus?.hasApiKey ? (
+                      <>
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span>
+                          Configured ({emailStatus.keySource === 'env' ? 'RESEND_API_KEY env' : 'Encrypted Vault'})
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                        <span className="text-rose-600 dark:text-rose-400">Not Configured on Server</span>
+                      </>
+                    )}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {emailStatus?.hasApiKey
+                      ? 'Key is kept strictly on the backend and never exposed to the browser.'
+                      : 'Add RESEND_API_KEY in server secrets or configure Resend in API Integrations.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 text-xs space-y-1">
+                <p className="font-semibold text-slate-700 dark:text-slate-200">
+                  Covered Transactional Flows
+                </p>
+                <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Booking confirmations, booking rejections, cancellations, digital vouchers, payment receipts, refund notices, account verification, and password resets.
+                </p>
+              </div>
+
+              {/* Live Test Email & Resend From-Header Verification */}
+              <div className="space-y-2.5 pt-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Send Live Test Email &amp; Verify From Header in Resend
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    type="email"
+                    value={testEmailRecipient}
+                    onChange={(e) => setTestEmailRecipient(e.target.value)}
+                    placeholder="recipient@tiqsey.com"
+                    className="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 font-mono text-xs text-slate-900 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleSendResendTestEmail()}
+                    disabled={testEmailSending}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500 text-white cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    {testEmailSending ? 'Sending & Verifying...' : 'Send & Verify Test Email'}
+                  </button>
+                </div>
+
+                {lastTestFeedback && (
+                  <div
+                    className={`p-3 rounded-xl border text-xs space-y-1 ${
+                      lastTestFeedback.ok
+                        ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+                        : 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-300'
+                    }`}
+                  >
+                    <p className="font-semibold">{lastTestFeedback.message}</p>
+                    {lastTestFeedback.verifiedFrom && (
+                      <p className="font-mono text-[11px]">
+                        Verified Resend From Header: {lastTestFeedback.verifiedFrom}
+                      </p>
+                    )}
+                    {lastTestFeedback.resendEmailId && (
+                      <p className="font-mono text-[11px] opacity-80">
+                        Resend Email ID: {lastTestFeedback.resendEmailId}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {emailStatus?.verifiedFromHeader && !lastTestFeedback && (
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-mono">
+                    Last verified in Resend: {emailStatus.verifiedFromHeader}
+                    {emailStatus.verifiedAt ? ` (${new Date(emailStatus.verifiedAt).toLocaleString()})` : ''}
+                  </p>
+                )}
+              </div>
+
+              {/* Recent Transactional Delivery Logs */}
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                    Recent Email Delivery Logs
+                  </h3>
+                  <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                    {emailLogs.length} recent
+                  </span>
+                </div>
+                {emailLogs.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 py-3">
+                    No transactional emails have been dispatched yet. Send a test email above to verify delivery.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto border border-slate-200/80 dark:border-slate-800 rounded-xl">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 dark:bg-slate-800/60 text-[11px] text-slate-500 dark:text-slate-400">
+                        <tr>
+                          <th className="px-3 py-2 font-semibold">Type</th>
+                          <th className="px-3 py-2 font-semibold">Recipient</th>
+                          <th className="px-3 py-2 font-semibold">From</th>
+                          <th className="px-3 py-2 font-semibold">Status</th>
+                          <th className="px-3 py-2 font-semibold text-right">Time</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {emailLogs.slice(0, 10).map((log) => (
+                          <tr key={log.id} className="align-top">
+                            <td className="px-3 py-2 font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                              {EMAIL_TEMPLATE_LABELS[log.templateType] || log.templateType}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                              <div className="truncate max-w-[160px]">{log.recipientEmail}</div>
+                              {log.errorMessage && (
+                                <div className="text-[10px] font-sans text-rose-600 dark:text-rose-400 mt-0.5 max-w-[220px]">
+                                  {log.errorMessage}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                              {log.verifiedFromHeader || log.fromHeader}
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                                  log.deliveryStatus === 'sent'
+                                    ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                                    : log.deliveryStatus === 'unconfigured'
+                                    ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400'
+                                    : 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400'
+                                }`}
+                              >
+                                {log.deliveryStatus === 'sent'
+                                  ? log.senderVerified
+                                    ? 'Sent & Verified'
+                                    : 'Sent'
+                                  : log.deliveryStatus === 'unconfigured'
+                                  ? 'Key Needed'
+                                  : 'Failed'}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono text-[11px] text-slate-400 whitespace-nowrap tabular-nums">
+                              {new Date(log.createdAt).toLocaleTimeString([], {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </section>
+
             <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
               <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
                 <Mail className="w-4 h-4 text-blue-600 dark:text-sky-400" />
@@ -1497,6 +1848,26 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
               </div>
               <div className="space-y-3 text-xs">
                 <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500 dark:text-slate-400">Email Provider</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">Resend</span>
+                </div>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500 dark:text-slate-400">Sender Address</span>
+                  <span className="font-mono text-slate-700 dark:text-slate-200">support@tiqsey.com</span>
+                </div>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500 dark:text-slate-400">Resend Verification</span>
+                  <span
+                    className={`font-semibold ${
+                      emailStatus?.isVerified
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                    }`}
+                  >
+                    {emailStatus?.isVerified ? 'Verified' : 'Pending Test'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
                   <span className="text-slate-500 dark:text-slate-400">Active Triggers</span>
                   <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
                     {enabledAlertsCount} / 6
@@ -1515,6 +1886,13 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                   </span>
                 </div>
               </div>
+              <Link
+                to="/integrations"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-sky-400 hover:underline pt-1"
+              >
+                Manage Resend credentials in API Integrations
+                <ArrowUpRight className="w-3 h-3" />
+              </Link>
             </section>
           </div>
         </div>

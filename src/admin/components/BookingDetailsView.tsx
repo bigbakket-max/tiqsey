@@ -10,7 +10,14 @@ import { EurToInrTooltip } from './EurToInrTooltip';
 import { AllocateVendorModal, VendorAllocationPayload } from './AllocateVendorModal';
 import RejectBookingPage, { RejectBookingPayload } from './RejectBookingPage';
 import ConfirmBookingModal from './ConfirmBookingModal';
+import CancelBookingModal, { CancelBookingPayload } from './CancelBookingModal';
 import { downloadTicketVoucher } from '../../utils/ticketDownloader';
+import {
+  getBookingPermissions,
+  formatBookingStatusLabel,
+  normalizeBookingStatus,
+  type BookingWorkflowAction,
+} from '../../shared/bookingWorkflow';
 
 interface Passenger {
   name: string;
@@ -58,10 +65,72 @@ interface AdminBooking {
   paymentSymbol?: string;
 }
 
+export interface BookingTransitionRequest {
+  action: BookingWorkflowAction;
+  targetStatus?: string;
+  reason?: string;
+  comment?: string;
+  refundMethod?: string;
+  refundMethodLabel?: string;
+  refundAmount?: number;
+  refundCurrency?: string;
+  attachedVouchers?: string[];
+}
+
+export interface PersistedActivityLogItem {
+  id: string;
+  action?: string;
+  previousStatus?: string;
+  newStatus?: string;
+  reason?: string;
+  comment?: string;
+  refundMethod?: string;
+  refundAmount?: number | null;
+  refundCurrency?: string;
+  policyApplied?: string;
+  actorName?: string;
+  actorEmail?: string;
+  actorRole?: string;
+  emailSent?: boolean;
+  emailRecipient?: string;
+  createdAt?: string;
+}
+
+export interface BookingTransitionResponse {
+  ok: boolean;
+  status?: string;
+  notes?: string;
+  error?: string;
+  activityLog?: PersistedActivityLogItem;
+  emailNotification?: {
+    recipientEmail?: string;
+    subject?: string;
+    deliveryStatus?: string;
+  } | null;
+}
+
+interface AuditLogEntry {
+  id: string;
+  title: string;
+  time: string;
+  color: string;
+  previousStatus?: string;
+  newStatus?: string;
+  reason?: string;
+  actorName?: string;
+  actorEmail?: string;
+  actorRole?: string;
+  policyApplied?: string;
+  refundSummary?: string;
+  emailSent?: boolean;
+  emailRecipient?: string;
+}
+
 interface BookingDetailsViewProps {
   booking: AdminBooking;
   onBack: () => void;
   onUpdateStatus: (id: string, status: string) => void;
+  onTransitionStatus?: (id: string, request: BookingTransitionRequest) => Promise<BookingTransitionResponse>;
   onUpdateBooking: (updated: AdminBooking) => void;
 }
 
@@ -69,6 +138,7 @@ export default function BookingDetailsView({
   booking, 
   onBack, 
   onUpdateStatus, 
+  onTransitionStatus,
   onUpdateBooking 
 }: BookingDetailsViewProps) {
   // Collapsible sections state
@@ -100,6 +170,7 @@ export default function BookingDetailsView({
   const [escalationReason, setEscalationReason] = useState('');
   const [showRejectPage, setShowRejectPage] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [isSubmittingTransition, setIsSubmittingTransition] = useState(false);
   const [showModifyModal, setShowModifyModal] = useState(false);
   const [modifyDate, setModifyDate] = useState(booking.bookingDate || '');
   const [modifyTimeSlot, setModifyTimeSlot] = useState(booking.timeslot || '11:30 AM');
@@ -107,9 +178,14 @@ export default function BookingDetailsView({
   const [modifyVariant, setModifyVariant] = useState(booking.variant || '');
   const [adminNotes, setAdminNotes] = useState(booking.notes || '');
   const [isSavingNotes, setIsSavingNotes] = useState(false);
-  const [auditLogs, setAuditLogs] = useState<Array<{ id: string; title: string; time: string; color: string }>>([
-    { id: '1', title: 'Booking Created & Confirmed', time: booking.createdAt || '25 Jul 2026 02:45 PM', color: 'bg-emerald-500' },
-    { id: '2', title: `Status synced: ${booking.status.toUpperCase()}`, time: 'Just now', color: 'bg-blue-500' }
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([
+    {
+      id: 'initial-created',
+      title: 'Booking Created',
+      time: booking.createdAt || 'Recorded',
+      color: 'bg-emerald-500',
+      newStatus: normalizeBookingStatus(booking.status),
+    },
   ]);
   const [showAllHistory, setShowAllHistory] = useState(true);
 
@@ -198,6 +274,48 @@ export default function BookingDetailsView({
     }
   };
 
+  const [isSendingVoucher, setIsSendingVoucher] = useState(false);
+
+  const handleSendVoucherEmail = async () => {
+    if (isSendingVoucher) return;
+    setIsSendingVoucher(true);
+    try {
+      const { fetchJsonSafely } = await import('../../utils/safeFetch');
+      const res = await fetchJsonSafely<{
+        success?: boolean;
+        emailNotification?: { deliveryStatus?: string; recipientEmail?: string; errorMessage?: string };
+        activityLog?: PersistedActivityLogItem;
+        error?: string;
+      }>(`/api/bookings/${encodeURIComponent(booking.id)}/send-voucher`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ recipientEmail: booking.customerEmail }),
+      });
+
+      if (res.data?.activityLog) {
+        setAuditLogs((prev) => [mapServerActivityToEntry(res.data!.activityLog!), ...prev]);
+      }
+
+      if (res.ok && res.data?.success) {
+        triggerToast(
+          `Voucher email sent via Resend to ${res.data.emailNotification?.recipientEmail || booking.customerEmail}.`,
+          'success'
+        );
+      } else {
+        triggerToast(
+          res.data?.emailNotification?.errorMessage ||
+            res.data?.error ||
+            'Voucher email logged, awaiting live Resend API key configuration.',
+          'info'
+        );
+      }
+    } catch {
+      triggerToast('Unable to send voucher email right now.', 'error');
+    } finally {
+      setIsSendingVoucher(false);
+    }
+  };
+
   const toggleCollapse = (section: keyof typeof sectionsCollapsed) => {
     setSectionsCollapsed(prev => ({
       ...prev,
@@ -230,12 +348,92 @@ export default function BookingDetailsView({
     setTimeSlot(booking.timeslot || 'Flexible');
   }, [booking.id, booking.timeslot, booking.passengers]);
 
+  const formatAuditTimestamp = (isoOrStr?: string): string => {
+    if (!isoOrStr) return new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const parsed = new Date(isoOrStr);
+    if (Number.isNaN(parsed.getTime())) return isoOrStr;
+    return parsed.toLocaleString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
+  const mapServerActivityToEntry = (item: PersistedActivityLogItem): AuditLogEntry => {
+    const nextNorm = normalizeBookingStatus(item.newStatus);
+    const color =
+      nextNorm === 'confirmed'
+        ? 'bg-emerald-500'
+        : nextNorm === 'rejected' || nextNorm === 'cancelled'
+        ? 'bg-rose-500'
+        : nextNorm === 'completed'
+        ? 'bg-sky-500'
+        : 'bg-blue-500';
+    const actionLabel =
+      item.action === 'confirm' || nextNorm === 'confirmed'
+        ? 'Booking Confirmed'
+        : item.action === 'reject' || nextNorm === 'rejected'
+        ? 'Booking Rejected'
+        : item.action === 'cancel' || nextNorm === 'cancelled'
+        ? 'Booking Cancelled'
+        : `Status Updated (${formatBookingStatusLabel(item.newStatus)})`;
+
+    const refundSummary =
+      item.refundAmount && item.refundAmount > 0
+        ? `${item.refundCurrency || 'USD'} ${item.refundAmount}${item.refundMethod ? ` via ${item.refundMethod}` : ''}`
+        : undefined;
+
+    return {
+      id: item.id || `act-${Date.now()}`,
+      title: actionLabel,
+      time: formatAuditTimestamp(item.createdAt),
+      color,
+      previousStatus: item.previousStatus,
+      newStatus: item.newStatus,
+      reason: item.reason,
+      actorName: item.actorName,
+      actorEmail: item.actorEmail,
+      actorRole: item.actorRole,
+      policyApplied: item.policyApplied,
+      refundSummary,
+      emailSent: item.emailSent,
+      emailRecipient: item.emailRecipient,
+    };
+  };
+
   React.useEffect(() => {
     setAdminNotes(booking.notes || '');
-    setAuditLogs([
-      { id: '1', title: 'Booking Created & Confirmed', time: booking.createdAt || '25 Jul 2026 02:45 PM', color: 'bg-emerald-500' },
-      { id: '2', title: `Status synced: ${(booking.status || 'confirmed').toUpperCase()}`, time: 'Just now', color: 'bg-blue-500' }
-    ]);
+    setShowRejectPage(false);
+    const baseCreated: AuditLogEntry = {
+      id: 'initial-created',
+      title: 'Booking Created',
+      time: booking.createdAt || 'Recorded',
+      color: 'bg-emerald-500',
+      newStatus: normalizeBookingStatus(booking.status),
+    };
+    setAuditLogs([baseCreated]);
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const { fetchJsonSafely } = await import('../../utils/safeFetch');
+        const res = await fetchJsonSafely<{ success?: boolean; activities?: PersistedActivityLogItem[] }>(
+          `/api/bookings/${encodeURIComponent(booking.id)}/activity`
+        );
+        if (!cancelled && res.isJson && res.ok && Array.isArray(res.data?.activities) && res.data.activities.length > 0) {
+          const mapped = res.data.activities.map(mapServerActivityToEntry);
+          setAuditLogs([...mapped, baseCreated]);
+        }
+      } catch {
+        // Offline / static preview fallback keeps initial entry cleanly
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [booking.id]);
 
   React.useEffect(() => {
@@ -244,74 +442,157 @@ export default function BookingDetailsView({
     }
   }, [booking.notes]);
 
+  const permissions = getBookingPermissions({
+    status: booking.status,
+    bookingDate: booking.bookingDate,
+    totalPrice: booking.totalPrice,
+    collectedAmount: booking.collectedAmount,
+    paymentPrice: booking.paymentPrice,
+    paymentCurrency: booking.paymentCurrency,
+  });
+
+  const executeWorkflowTransition = async (
+    request: BookingTransitionRequest,
+    successToast: string
+  ): Promise<boolean> => {
+    setIsSubmittingTransition(true);
+    try {
+      if (onTransitionStatus) {
+        const result = await onTransitionStatus(booking.id, request);
+        if (!result.ok) {
+          triggerToast(result.error || 'Booking action was not permitted.', 'error');
+          return false;
+        }
+        if (typeof result.notes === 'string') {
+          setAdminNotes(result.notes);
+        }
+        if (result.activityLog) {
+          setAuditLogs((prev) => [mapServerActivityToEntry(result.activityLog!), ...prev]);
+        } else {
+          const nextStatus = result.status || request.targetStatus || booking.status;
+          setAuditLogs((prev) => [
+            {
+              id: `local-${Date.now()}`,
+              title:
+                request.action === 'confirm'
+                  ? 'Booking Confirmed'
+                  : request.action === 'reject'
+                  ? 'Booking Rejected'
+                  : 'Booking Cancelled',
+              time: formatAuditTimestamp(new Date().toISOString()),
+              color: request.action === 'confirm' ? 'bg-emerald-500' : 'bg-rose-500',
+              previousStatus: normalizeBookingStatus(booking.status),
+              newStatus: normalizeBookingStatus(nextStatus),
+              reason: request.reason,
+              actorName: 'Admin',
+              actorRole: 'admin',
+              refundSummary:
+                request.refundAmount && request.refundAmount > 0
+                  ? `${request.refundCurrency || booking.paymentCurrency || 'USD'} ${request.refundAmount}${
+                      request.refundMethodLabel ? ` via ${request.refundMethodLabel}` : ''
+                    }`
+                  : undefined,
+              emailSent: Boolean(booking.customerEmail),
+              emailRecipient: booking.customerEmail || '',
+            },
+            ...prev,
+          ]);
+        }
+        const emailRecipient = result.emailNotification?.recipientEmail || booking.customerEmail;
+        triggerToast(
+          emailRecipient ? `${successToast} Customer notified (${emailRecipient}).` : successToast,
+          request.action === 'confirm' ? 'success' : 'info'
+        );
+        return true;
+      }
+
+      const fallbackStatus =
+        request.targetStatus ||
+        (request.action === 'confirm' ? 'confirmed' : request.action === 'reject' ? 'rejected' : 'cancelled');
+      onUpdateStatus(booking.id, fallbackStatus);
+      triggerToast(successToast, request.action === 'confirm' ? 'success' : 'info');
+      return true;
+    } finally {
+      setIsSubmittingTransition(false);
+    }
+  };
+
   const StatusBadge = ({ status }: { status: string }) => {
-    switch (status) {
+    const norm = normalizeBookingStatus(status);
+    switch (norm) {
       case 'confirmed':
         return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-emerald-500/10 text-emerald-600 border border-emerald-200/50 uppercase tracking-wider">CONFIRMED</span>;
       case 'pending':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-orange-500/10 text-orange-600 border border-orange-200/50 uppercase tracking-wider">PENDING</span>;
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-orange-500/10 text-orange-600 border border-orange-200/50 uppercase tracking-wider">CONFIRMATION PENDING</span>;
       case 'completed':
         return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-sky-500/10 text-sky-600 border border-sky-200/50 uppercase tracking-wider">COMPLETED</span>;
       case 'cancelled':
         return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-red-500/10 text-red-600 border border-red-200/50 uppercase tracking-wider">CANCELLED</span>;
       case 'rejected':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-500/10 text-slate-500 border border-slate-200/50 uppercase tracking-wider">REJECTED</span>;
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-rose-500/10 text-rose-600 border border-rose-200/50 uppercase tracking-wider">REJECTED</span>;
+      case 'voucher_sent':
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-indigo-500/10 text-indigo-600 border border-indigo-200/60 uppercase tracking-wider">VOUCHER SENT</span>;
+      case 'refund_processing':
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-amber-500/10 text-amber-600 border border-amber-200/60 uppercase tracking-wider">REFUND PROCESSING</span>;
+      case 'refunded':
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-purple-500/10 text-purple-600 border border-purple-200/60 uppercase tracking-wider">REFUNDED</span>;
       case 'payment_due':
         return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-amber-500/10 text-amber-600 border border-amber-200/60 uppercase tracking-wider">PAYMENT DUE</span>;
       default:
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-500/10 text-slate-600 border border-slate-200/50 uppercase tracking-wider">{status.replace(/_/g, ' ').toUpperCase()}</span>;
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-500/10 text-slate-600 border border-slate-200/50 uppercase tracking-wider">{formatBookingStatusLabel(status).toUpperCase()}</span>;
     }
   };
 
+  const normBookingStatus = permissions.normalizedStatus;
   const statusColors = {
-    borderColor: booking.status === 'confirmed' ? 'border-emerald-500' 
-      : booking.status === 'completed' ? 'border-sky-500'
-      : booking.status === 'cancelled' ? 'border-red-500'
-      : booking.status === 'rejected' ? 'border-slate-400'
+    borderColor: normBookingStatus === 'confirmed' ? 'border-emerald-500' 
+      : normBookingStatus === 'completed' ? 'border-sky-500'
+      : normBookingStatus === 'cancelled' || normBookingStatus === 'rejected' ? 'border-rose-500'
+      : normBookingStatus === 'voucher_sent' ? 'border-indigo-500'
+      : normBookingStatus === 'refunded' ? 'border-purple-500'
       : 'border-[#ff9500]',
-    bgColor: booking.status === 'confirmed' ? 'bg-emerald-500' 
-      : booking.status === 'completed' ? 'bg-sky-500'
-      : booking.status === 'cancelled' ? 'bg-red-500'
-      : booking.status === 'rejected' ? 'bg-slate-400'
+    bgColor: normBookingStatus === 'confirmed' ? 'bg-emerald-500' 
+      : normBookingStatus === 'completed' ? 'bg-sky-500'
+      : normBookingStatus === 'cancelled' || normBookingStatus === 'rejected' ? 'bg-rose-500'
+      : normBookingStatus === 'voucher_sent' ? 'bg-indigo-500'
+      : normBookingStatus === 'refunded' ? 'bg-purple-500'
       : 'bg-[#ff9500]',
-    shadowColor: booking.status === 'confirmed' ? 'shadow-emerald-500/10' 
-      : booking.status === 'completed' ? 'shadow-sky-500/10'
-      : booking.status === 'cancelled' ? 'shadow-red-500/10'
-      : booking.status === 'rejected' ? 'shadow-slate-400/10'
+    shadowColor: normBookingStatus === 'confirmed' ? 'shadow-emerald-500/10' 
+      : normBookingStatus === 'completed' ? 'shadow-sky-500/10'
+      : normBookingStatus === 'cancelled' || normBookingStatus === 'rejected' ? 'shadow-rose-500/10'
+      : normBookingStatus === 'voucher_sent' ? 'shadow-indigo-500/10'
+      : normBookingStatus === 'refunded' ? 'shadow-purple-500/10'
       : 'shadow-orange-500/10',
     icon: <Lightbulb className="w-5 h-5 text-white" />
   };
 
-  if (showRejectPage) {
+  if (showRejectPage && permissions.canReject) {
     return (
       <RejectBookingPage
         booking={booking}
         onBack={() => setShowRejectPage(false)}
-        onConfirmReject={(payload: RejectBookingPayload) => {
-          onUpdateStatus(booking.id, 'rejected');
+        onConfirmReject={async (payload: RejectBookingPayload) => {
           const refundSummary =
             payload.refundMethod === 'partial'
               ? `Partial Refund (${payload.currency} ${payload.realCashAmount} Real Cash + ${payload.currency} ${payload.thrillcashAmount} Thrillcash+)`
-              : `${payload.refundMethodLabel} (${payload.currency} ${payload.refundAmount})`;
-          const rejectNote = `[REJECTED] Reason: ${payload.reason} | Refund: ${refundSummary}${
-            payload.comment ? ` | Note: ${payload.comment}` : ''
-          }`;
-          const mergedNotes = adminNotes.trim()
-            ? `${adminNotes.trim()}\n${rejectNote}`
-            : rejectNote;
-          setAdminNotes(mergedNotes);
-          onUpdateBooking({ ...booking, status: 'rejected', notes: mergedNotes });
-          setAuditLogs(prev => [
+              : payload.refundMethodLabel;
+
+          const ok = await executeWorkflowTransition(
             {
-              id: Date.now().toString(),
-              title: `Booking rejected (${payload.reason}) — ${refundSummary}`,
-              time: 'Just now',
-              color: 'bg-rose-500',
+              action: 'reject',
+              targetStatus: 'rejected',
+              reason: payload.reason,
+              comment: payload.comment,
+              refundMethod: payload.refundMethod,
+              refundMethodLabel: refundSummary,
+              refundAmount: payload.refundAmount,
+              refundCurrency: payload.currency,
             },
-            ...prev,
-          ]);
-          setShowRejectPage(false);
-          triggerToast(`Booking ${payload.pnrConfirmed} rejected and refund initiated.`, 'info');
+            `Booking ${payload.pnrConfirmed} rejected.`
+          );
+          if (ok) {
+            setShowRejectPage(false);
+          }
         }}
       />
     );
@@ -596,20 +877,40 @@ export default function BookingDetailsView({
               </div>
             </div>
 
-            {/* Actions buttons Row */}
+            {/* Actions buttons Row — Strictly Driven by Booking Status & Policy Permissions */}
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              {booking.status !== 'confirmed' ? (
+              {/* Rule 1 (Confirmation Pending): Primary Confirm Booking CTA */}
+              {permissions.showConfirmButton && permissions.canConfirm && (
                 <button
                   type="button"
+                  disabled={isSubmittingTransition}
                   onClick={() => setShowConfirmModal(true)}
-                  className="h-[40px] px-4 rounded-[11px] bg-[#ff5a00] hover:bg-[#e85200] active:scale-[0.98] text-white text-[13px] font-bold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap shadow-xs transition-all cursor-pointer"
+                  className="h-[40px] px-4 rounded-[11px] bg-[#ff5a00] hover:bg-[#e85200] active:scale-[0.98] disabled:opacity-60 text-white text-[13px] font-bold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap shadow-xs transition-all cursor-pointer"
                 >
                   Confirm Booking
                 </button>
-              ) : (
-                <span className="h-[40px] px-3.5 rounded-[11px] bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 text-[13px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap select-none">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  Confirmed
+              )}
+
+              {/* Rule 2 (Confirmed) & Rule 3 (Completed when policy permits): Primary Cancel Booking CTA */}
+              {permissions.showCancelAction && permissions.canCancel && (
+                <button
+                  type="button"
+                  disabled={isSubmittingTransition}
+                  onClick={() => setShowCancelConfirm(true)}
+                  className="h-[40px] px-4 rounded-[11px] bg-rose-600 hover:bg-rose-700 active:scale-[0.98] disabled:opacity-60 text-white text-[13px] font-bold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap shadow-xs transition-all cursor-pointer"
+                >
+                  Cancel Booking
+                </button>
+              )}
+
+              {/* Rule 3 (Completed when policy blocks cancellation): Subtle Policy Notice */}
+              {permissions.normalizedStatus === 'completed' && !permissions.canCancel && (
+                <span
+                  title={permissions.cancelBlockedReason}
+                  className="h-[40px] px-3.5 rounded-[11px] bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap select-none"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  Cancellation Closed by Policy
                 </span>
               )}
 
@@ -651,141 +952,95 @@ export default function BookingDetailsView({
                       transition={{ duration: 0.14, ease: 'easeOut' }}
                       className="absolute right-0 top-full mt-2 w-[256px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 shadow-[0_14px_40px_-6px_rgba(15,23,42,0.16)] p-2 z-40"
                     >
-                      {(() => {
-                        const isPending = booking.status === 'pending';
-                        const isCancelled = booking.status === 'cancelled';
-                        const isRejected = booking.status === 'rejected';
-                        const canReject = !isRejected && !isCancelled;
-                        const canCancel = !isPending && !isCancelled;
-                        const canMoveToPaymentDue =
-                          !isPending &&
-                          booking.status !== 'payment_due' &&
-                          !isCancelled &&
-                          !isRejected;
+                      <div className="flex flex-col gap-0.5">
+                        {/* Rule 1: Reject Booking is ONLY shown for Confirmation Pending */}
+                        {permissions.showRejectAction && permissions.canReject && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setShowActionMenu(false);
+                              setShowRejectPage(true);
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                            className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          >
+                            Reject Booking
+                          </button>
+                        )}
 
-                        return (
-                          <div className="flex flex-col gap-0.5">
-                            <button
-                              type="button"
-                              role="menuitem"
-                              disabled={!canReject}
-                              onClick={() => {
-                                setShowActionMenu(false);
-                                setShowRejectPage(true);
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                              }}
-                              className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold transition-colors ${
-                                canReject
-                                  ? 'text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 cursor-pointer'
-                                  : 'text-slate-400 dark:text-slate-500 cursor-not-allowed'
-                              }`}
-                            >
-                              Reject Booking
-                            </button>
+                        {/* Modify booking is available for active (pending / confirmed) bookings */}
+                        {(permissions.normalizedStatus === 'pending' || permissions.normalizedStatus === 'confirmed') && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setShowActionMenu(false);
+                              setModifyDate(booking.bookingDate || '');
+                              setModifyTimeSlot(booking.timeslot || timeSlot || '');
+                              setModifyTravelers(booking.travelers || 1);
+                              setModifyVariant(booking.variant || '');
+                              setShowModifyModal(true);
+                            }}
+                            className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          >
+                            Modify booking
+                          </button>
+                        )}
 
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                setShowActionMenu(false);
-                                setModifyDate(booking.bookingDate || '');
-                                setModifyTimeSlot(booking.timeslot || timeSlot || '');
-                                setModifyTravelers(booking.travelers || 1);
-                                setModifyVariant(booking.variant || '');
-                                setShowModifyModal(true);
-                              }}
-                              className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                            >
-                              Modify booking
-                            </button>
+                        {/* Rule 1: Disabled hint only for Confirmation Pending (never displays Cancel on terminal statuses) */}
+                        {permissions.showCancelDisabledHint && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled
+                            className="w-full text-left px-3.5 py-2.5 rounded-xl cursor-not-allowed"
+                          >
+                            <span className="block text-[14px] font-bold text-slate-400 dark:text-slate-500">
+                              Cancel booking
+                            </span>
+                            <span className="block text-[12px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                              {permissions.cancelBlockedReason || 'not for confirmation pending bookings'}
+                            </span>
+                          </button>
+                        )}
 
-                            <button
-                              type="button"
-                              role="menuitem"
-                              disabled={!canCancel}
-                              onClick={() => {
-                                if (!canCancel) return;
-                                setShowActionMenu(false);
-                                setShowCancelConfirm(true);
-                              }}
-                              className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-colors ${
-                                canCancel
-                                  ? 'hover:bg-slate-100/80 dark:hover:bg-slate-800 cursor-pointer'
-                                  : 'cursor-not-allowed'
-                              }`}
-                            >
-                              <span
-                                className={`block text-[14px] font-bold ${
-                                  canCancel
-                                    ? 'text-slate-900 dark:text-slate-100'
-                                    : 'text-slate-400 dark:text-slate-500'
-                                }`}
-                              >
-                                Cancel booking
-                              </span>
-                              {isPending && (
-                                <span className="block text-[12px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
-                                  not for confirmation pending bookings
-                                </span>
-                              )}
-                              {isCancelled && (
-                                <span className="block text-[12px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
-                                  booking already cancelled
-                                </span>
-                              )}
-                            </button>
+                        {/* Rule 2 & 3: Cancel booking menu option for Confirmed / Policy-Permitted Completed */}
+                        {permissions.showCancelAction && permissions.canCancel && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setShowActionMenu(false);
+                              setShowCancelConfirm(true);
+                            }}
+                            className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                          >
+                            Cancel booking
+                          </button>
+                        )}
 
-                            <button
-                              type="button"
-                              role="menuitem"
-                              disabled={!canMoveToPaymentDue}
-                              onClick={() => {
-                                if (!canMoveToPaymentDue) return;
-                                setShowActionMenu(false);
-                                onUpdateStatus(booking.id, 'payment_due');
-                                setAuditLogs(prev => [
-                                  {
-                                    id: Date.now().toString(),
-                                    title: `Moved to Payment Due (${booking.bookingRef})`,
-                                    time: 'Just now',
-                                    color: 'bg-amber-500',
-                                  },
-                                  ...prev,
-                                ]);
-                                triggerToast('Booking moved to Payment Due.', 'info');
-                              }}
-                              className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold transition-colors ${
-                                canMoveToPaymentDue
-                                  ? 'text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 cursor-pointer'
-                                  : 'text-slate-400 dark:text-slate-500 cursor-not-allowed'
-                              }`}
-                            >
-                              Move to Payment Due
-                            </button>
-
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                setShowActionMenu(false);
-                                setAuditLogs(prev => [
-                                  {
-                                    id: Date.now().toString(),
-                                    title: `TMS sync retriggered for ${booking.bookingRef}`,
-                                    time: 'Just now',
-                                    color: 'bg-sky-500',
-                                  },
-                                  ...prev,
-                                ]);
-                                triggerToast(`TMS retriggered for ${booking.bookingRef}.`, 'info');
-                              }}
-                              className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                            >
-                              Retrigger TMS
-                            </button>
-                          </div>
-                        );
-                      })()}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowActionMenu(false);
+                            setAuditLogs(prev => [
+                              {
+                                id: Date.now().toString(),
+                                title: `TMS sync retriggered for ${booking.bookingRef}`,
+                                time: formatAuditTimestamp(new Date().toISOString()),
+                                color: 'bg-sky-500',
+                              },
+                              ...prev,
+                            ]);
+                            triggerToast(`TMS retriggered for ${booking.bookingRef}.`, 'info');
+                          }}
+                          className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          Retrigger TMS
+                        </button>
+                      </div>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -1923,14 +2178,25 @@ export default function BookingDetailsView({
               <p className="text-xs text-slate-400">Ready for gate validation and traveler presentation</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => handleDownload(booking as any)}
-            className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs"
-          >
-            <Download className="w-4 h-4" />
-            Download Voucher PDF
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleSendVoucherEmail()}
+              disabled={isSendingVoucher}
+              className="flex items-center gap-1.5 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs disabled:opacity-50"
+            >
+              <Mail className="w-4 h-4" />
+              {isSendingVoucher ? 'Sending Voucher...' : 'Email Voucher'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDownload(booking as any)}
+              className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs"
+            >
+              <Download className="w-4 h-4" />
+              Download Voucher PDF
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-center">
@@ -2138,19 +2404,64 @@ export default function BookingDetailsView({
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           exit={{ opacity: 0, scale: 0.95 }}
                           transition={{ duration: 0.25, delay: idx * 0.03 }}
-                          className="relative pl-7 flex items-center justify-between p-3 rounded-xl bg-slate-50/90 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800/80 hover:border-brand/40 transition-all group shadow-xs"
+                          className="relative pl-7 flex flex-col gap-1.5 p-3 rounded-xl bg-slate-50/90 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800/80 hover:border-brand/40 transition-all group shadow-xs"
                         >
                           {/* Timeline dot / icon */}
-                          <span className={`absolute left-2.5 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full ${log.color} ring-4 ring-white dark:ring-slate-900 shadow-xs z-10`}></span>
+                          <span className={`absolute left-2.5 top-4 w-2.5 h-2.5 rounded-full ${log.color} ring-4 ring-white dark:ring-slate-900 shadow-xs z-10`}></span>
 
-                          <div className="flex items-center gap-2.5 min-w-0 pr-2">
-                            <span className="font-bold text-slate-800 dark:text-slate-200 truncate group-hover:text-brand transition-colors">
-                              {log.title}
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                              <span className="font-bold text-slate-800 dark:text-slate-200 group-hover:text-brand transition-colors">
+                                {log.title}
+                              </span>
+                              {log.previousStatus && log.newStatus && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase">
+                                  <span>{formatBookingStatusLabel(log.previousStatus)}</span>
+                                  <span className="text-slate-400">→</span>
+                                  <span className="text-slate-900 dark:text-white">{formatBookingStatusLabel(log.newStatus)}</span>
+                                </span>
+                              )}
+                              {log.emailSent && (
+                                <span
+                                  title={log.emailRecipient ? `Email notification logged for ${log.emailRecipient}` : 'Customer email triggered'}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-500/30 text-[10px] font-bold text-blue-700 dark:text-blue-300"
+                                >
+                                  <Mail className="w-3 h-3" />
+                                  Customer Emailed
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] text-slate-400 font-mono shrink-0 bg-white dark:bg-slate-900 px-2 py-0.5 rounded border border-slate-100 dark:border-slate-800">
+                              {log.time}
                             </span>
                           </div>
-                          <span className="text-[11px] text-slate-400 font-mono shrink-0 bg-white dark:bg-slate-900 px-2 py-0.5 rounded border border-slate-100 dark:border-slate-800">
-                            {log.time}
-                          </span>
+
+                          {(log.reason || log.policyApplied || log.refundSummary || log.actorName) && (
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                              {log.reason && (
+                                <span>
+                                  <strong className="font-semibold text-slate-700 dark:text-slate-300">Reason:</strong> {log.reason}
+                                </span>
+                              )}
+                              {log.refundSummary && (
+                                <span>
+                                  <strong className="font-semibold text-slate-700 dark:text-slate-300">Refund:</strong> {log.refundSummary}
+                                </span>
+                              )}
+                              {log.policyApplied && (
+                                <span>
+                                  <strong className="font-semibold text-slate-700 dark:text-slate-300">Policy:</strong> {log.policyApplied}
+                                </span>
+                              )}
+                              {log.actorName && (
+                                <span>
+                                  <strong className="font-semibold text-slate-700 dark:text-slate-300">By:</strong> {log.actorName}
+                                  {log.actorRole ? ` (${log.actorRole})` : ''}
+                                  {log.actorEmail ? ` · ${log.actorEmail}` : ''}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </motion.div>
                       ))}
                     </AnimatePresence>
@@ -2245,67 +2556,31 @@ export default function BookingDetailsView({
         </AnimatePresence>
       </div>
 
-      {/* Cancel Confirmation Modal (replaces window.confirm) */}
-      <AnimatePresence>
-        {showCancelConfirm && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-sm w-full max-h-[90dvh] flex flex-col overflow-hidden"
-            >
-              <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400">
-                    <AlertTriangle className="w-4 h-4" />
-                  </span>
-                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Cancel Booking?</h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowCancelConfirm(false)}
-                  className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="p-5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                Are you sure you want to cancel booking <strong className="font-bold text-slate-900 dark:text-white">{booking.bookingRef}</strong> for <strong className="font-bold text-slate-900 dark:text-white">{booking.customerName}</strong>?
-              </div>
-              <div className="p-4 bg-slate-50 dark:bg-slate-950/50 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setShowCancelConfirm(false)}
-                  className="min-h-[38px] px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  Keep Booking
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onUpdateStatus(booking.id, 'cancelled');
-                    setAuditLogs(prev => [
-                      {
-                        id: Date.now().toString(),
-                        title: `Booking cancelled (${booking.bookingRef})`,
-                        time: 'Just now',
-                        color: 'bg-rose-500',
-                      },
-                      ...prev,
-                    ]);
-                    setShowCancelConfirm(false);
-                    triggerToast("Booking marked as CANCELLED.", "info");
-                  }}
-                  className="min-h-[38px] px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg cursor-pointer shadow-xs"
-                >
-                  Yes, Cancel Booking
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {/* Policy-Aware Cancel Booking Modal */}
+      <CancelBookingModal
+        isOpen={showCancelConfirm}
+        booking={booking}
+        isSubmitting={isSubmittingTransition}
+        onClose={() => setShowCancelConfirm(false)}
+        onConfirmCancel={async (payload: CancelBookingPayload) => {
+          const ok = await executeWorkflowTransition(
+            {
+              action: 'cancel',
+              targetStatus: 'cancelled',
+              reason: payload.reason,
+              comment: payload.comment,
+              refundMethod: payload.refundMethod,
+              refundMethodLabel: payload.refundMethodLabel,
+              refundAmount: payload.refundAmount,
+              refundCurrency: payload.refundCurrency,
+            },
+            `Booking ${booking.pnr_number || booking.bookingRef} cancelled.`
+          );
+          if (ok) {
+            setShowCancelConfirm(false);
+          }
+        }}
+      />
 
       {/* Raise Escalation Modal */}
       <AnimatePresence>
@@ -2550,36 +2825,21 @@ export default function BookingDetailsView({
         booking={booking}
         timeSlot={timeSlot}
         onClose={() => setShowConfirmModal(false)}
-        onConfirm={(attachedFiles) => {
-          onUpdateStatus(booking.id, 'confirmed');
-          if (attachedFiles.length > 0) {
-            const voucherList = attachedFiles.map((f) => f.name).join(', ');
-            const voucherNote = `[CONFIRMED] Attached vouchers: ${voucherList}`;
-            const mergedNotes = adminNotes.trim()
-              ? `${adminNotes.trim()}\n${voucherNote}`
-              : voucherNote;
-            setAdminNotes(mergedNotes);
-            onUpdateBooking({ ...booking, status: 'confirmed', notes: mergedNotes });
-          }
-          setAuditLogs(prev => [
+        onConfirm={async (attachedFiles) => {
+          const ok = await executeWorkflowTransition(
             {
-              id: Date.now().toString(),
-              title:
-                attachedFiles.length > 0
-                  ? `Booking confirmed (${booking.bookingRef}) with ${attachedFiles.length} voucher${attachedFiles.length > 1 ? 's' : ''} attached`
-                  : `Booking confirmed (${booking.bookingRef})`,
-              time: 'Just now',
-              color: 'bg-emerald-500',
+              action: 'confirm',
+              targetStatus: 'confirmed',
+              reason: 'Confirmed by operations',
+              attachedVouchers: attachedFiles.map((f) => f.name),
             },
-            ...prev,
-          ]);
-          setShowConfirmModal(false);
-          triggerToast(
             attachedFiles.length > 0
               ? `Booking confirmed with ${attachedFiles.length} voucher${attachedFiles.length > 1 ? 's' : ''} attached!`
-              : 'Booking confirmed successfully!',
-            'success'
+              : 'Booking confirmed successfully!'
           );
+          if (ok) {
+            setShowConfirmModal(false);
+          }
         }}
       />
 

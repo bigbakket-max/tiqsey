@@ -301,29 +301,34 @@ const BUILT_IN_PROVIDERS: BuiltInProviderDef[] = [
   {
     id: 'int-email-smtp',
     slug: 'email-smtp',
-    name: 'Email / SMTP API',
+    name: 'Resend Transactional Email API',
     category: 'email_currency',
-    description: 'Transactional booking confirmations, digital ticket delivery, and admin security alert emails.',
+    description: 'Centralized Resend transactional email delivery for booking confirmations, rejections, cancellations, vouchers, payment receipts, refunds, account verification, and password resets using Tiqsey Support <support@tiqsey.com>.',
     supportsPublicKey: false,
-    apiKeyLabel: 'SMTP Username / API Key',
-    apiSecretLabel: 'SMTP Password / API Secret',
-    publicKeyLabel: 'Sender Address',
-    endpointLabel: 'SMTP Host or Email API URL',
-    defaultDevEndpoint: 'smtp.mailtrap.io',
-    defaultProdEndpoint: 'smtp.hostinger.com',
-    requiresSecret: true,
+    apiKeyLabel: 'Resend API Key (RESEND_API_KEY)',
+    apiSecretLabel: 'Optional Secondary Key',
+    publicKeyLabel: 'Sender Address (EMAIL_FROM_ADDRESS)',
+    endpointLabel: 'Resend API Endpoint',
+    defaultDevEndpoint: 'https://api.resend.com/emails',
+    defaultProdEndpoint: 'https://api.resend.com/emails',
+    requiresSecret: false,
     envFallback: () => {
-      const host = (process.env.SMTP_HOST || '').trim();
-      const user = (process.env.SMTP_USER || '').trim();
-      const pass = (process.env.SMTP_PASS || '').trim();
-      const port = (process.env.SMTP_PORT || '587').trim();
-      const fromEmail = (process.env.SMTP_FROM_EMAIL || 'support@tiqsey.com').trim();
+      const apiKey = (process.env.RESEND_API_KEY || '').trim();
+      const rawFrom = (process.env.EMAIL_FROM_ADDRESS || 'Tiqsey Support <support@tiqsey.com>').trim();
+      const safeFrom = /onboarding@resend\.dev/i.test(rawFrom)
+        ? 'Tiqsey Support <support@tiqsey.com>'
+        : rawFrom;
       return {
-        endpointUrl: host,
-        apiKey: user,
-        apiSecret: pass,
-        extraConfig: { port, fromEmail, fromName: 'Tiqsey Tickets' },
-        hint: host || user ? 'SMTP_HOST / SMTP_USER' : undefined,
+        endpointUrl: 'https://api.resend.com/emails',
+        apiKey,
+        apiSecret: '',
+        extraConfig: {
+          provider: 'Resend',
+          fromEmail: 'support@tiqsey.com',
+          fromName: 'Tiqsey Support',
+          fromHeader: safeFrom,
+        },
+        hint: apiKey ? 'RESEND_API_KEY / EMAIL_FROM_ADDRESS' : undefined,
       };
     },
   },
@@ -1434,16 +1439,20 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
         }
         try {
           const headers: Record<string, string> = {};
-          const token = effective.apiSecret || effective.apiKey;
+          const token = effective.apiKey || effective.apiSecret;
           if (token) headers['Authorization'] = `Bearer ${token}`;
-          const { response, latencyMs } = await fetchWithTimeout(check.url.toString(), { method: 'GET', headers });
+          const probeUrl =
+            check.url.hostname.toLowerCase() === 'api.resend.com'
+              ? 'https://api.resend.com/domains'
+              : check.url.toString();
+          const { response, latencyMs } = await fetchWithTimeout(probeUrl, { method: 'GET', headers });
           if (response.status === 401) {
             return makeResult({
               ok: false,
               status: 'error',
               errorCategory: 'auth_failure',
-              message: 'Email API rejected authentication credentials (HTTP 401).',
-              troubleshooting: 'Verify your Email API key/secret for this environment and rotate if recently revoked.',
+              message: 'Resend API rejected authentication credentials (HTTP 401).',
+              troubleshooting: 'Verify RESEND_API_KEY for this environment and ensure tiqsey.com is verified in Resend.',
               httpStatus: 401,
               latencyMs,
             });

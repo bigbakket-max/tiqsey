@@ -45,9 +45,14 @@ import {
 } from 'lucide-react';
 import { downloadTicketVoucher } from '../../utils/ticketDownloader';
 import { motion, AnimatePresence } from 'motion/react';
-import BookingDetailsView from '../components/BookingDetailsView';
+import BookingDetailsView, { BookingTransitionRequest, BookingTransitionResponse } from '../components/BookingDetailsView';
 import { TableSkeleton, ADMIN_EASE } from '../components/AdminMotion';
 import { useAdminToast } from '../contexts/AdminToastContext';
+import {
+  validateBookingStatusTransition,
+  normalizeBookingStatus,
+  formatBookingStatusLabel,
+} from '../../shared/bookingWorkflow';
 
 function OrderThumbnail({ src, alt }: { src?: string; alt: string }) {
   const [hasError, setHasError] = useState(false);
@@ -790,8 +795,7 @@ export default function Bookings() {
                   changed = true;
                   return {
                     ...b,
-                    // Map client status. Client doesn't have "pending" state in typical options, or does. Let's keep it in sync.
-                    status: updatedBooking.status === 'pending' ? 'confirmed' : updatedBooking.status,
+                    status: updatedBooking.status,
                     bookingDate: updatedBooking.bookingDate,
                     ticketsCount: updatedBooking.travelers,
                     totalPrice: updatedBooking.totalPrice
@@ -812,28 +816,157 @@ export default function Bookings() {
     }
   };
 
-  // Save/Update operations
-  const updateBookingStatus = (id: string, newStatus: string) => {
-    const updated = bookings.map((b) => {
-      if (b.id === id) {
-        const up = { ...b, status: newStatus };
-        // Sync to Customer localStorage
-        syncToCustomerStorage(up);
-        // Sync to Backend Database
-        saveBookingToBackend(up);
-        // If modal is showing this, update selected booking details too
-        if (selectedBooking?.id === id) {
-          setSelectedBooking(up);
-        }
-        return up;
-      }
-      return b;
+  // Authoritative Booking Status Transition handler (Confirm / Reject / Cancel)
+  const transitionBookingStatus = async (
+    id: string,
+    request: BookingTransitionRequest
+  ): Promise<BookingTransitionResponse> => {
+    const targetBooking = bookings.find((b) => b.id === id) || (selectedBooking?.id === id ? selectedBooking : null);
+    if (!targetBooking) {
+      triggerToast('Booking record could not be found.', 'error');
+      return { ok: false, error: 'Booking not found.' };
+    }
+
+    const targetStatus =
+      request.targetStatus ||
+      (request.action === 'confirm'
+        ? 'confirmed'
+        : request.action === 'reject'
+        ? 'rejected'
+        : 'cancelled');
+
+    // Frontend state-machine & policy pre-validation
+    const localValidation = validateBookingStatusTransition({
+      currentStatus: targetBooking.status,
+      targetStatus,
+      reason: request.reason || '',
+      booking: {
+        status: targetBooking.status,
+        bookingDate: targetBooking.bookingDate,
+        totalPrice: targetBooking.totalPrice,
+        collectedAmount: targetBooking.collectedAmount,
+        paymentPrice: targetBooking.paymentPrice,
+        paymentCurrency: targetBooking.paymentCurrency,
+      },
     });
-    setBookings(updated);
+
+    if (!localValidation.valid) {
+      const msg = localValidation.error || 'This booking status transition is not permitted.';
+      triggerToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+
+    let apiActivityLog: BookingTransitionResponse['activityLog'] = undefined;
+    let apiEmailNotification: BookingTransitionResponse['emailNotification'] = undefined;
+    let mergedNotes = targetBooking.notes || '';
+    let resolvedStatus: string = localValidation.nextStatus;
+
     try {
-      localStorage.setItem('tiqsey_admin_bookings', JSON.stringify(updated));
+      const { fetchJsonSafely } = await import('../../utils/safeFetch');
+      const res = await fetchJsonSafely<any>(
+        `/api/bookings/${encodeURIComponent(targetBooking.id)}/transition`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: request.action,
+            targetStatus: localValidation.nextStatus,
+            reason: request.reason || '',
+            comment: request.comment || '',
+            refundMethod: request.refundMethod || '',
+            refundMethodLabel: request.refundMethodLabel || '',
+            refundAmount: request.refundAmount,
+            refundCurrency: request.refundCurrency || targetBooking.paymentCurrency || 'USD',
+            attachedVouchers: request.attachedVouchers || [],
+          }),
+        }
+      );
+
+      if (res.isJson) {
+        if (!res.ok) {
+          const serverError =
+            res.data?.error || 'Unauthorized or invalid booking status transition blocked by server.';
+          triggerToast(serverError, 'error');
+          return { ok: false, error: serverError };
+        }
+        resolvedStatus = res.data?.status || localValidation.nextStatus;
+        if (typeof res.data?.notes === 'string') {
+          mergedNotes = res.data.notes;
+        }
+        apiActivityLog = res.data?.activityLog;
+        apiEmailNotification = res.data?.emailNotification;
+      } else {
+        // Static/offline preview fallback: keep strict local state & sync directly to Supabase
+        const fallbackNote = `[${resolvedStatus.toUpperCase()}]${
+          request.reason ? ` Reason: ${request.reason}` : ''
+        }${request.comment ? ` | Note: ${request.comment}` : ''}`;
+        mergedNotes = mergedNotes.trim() ? `${mergedNotes.trim()}\n${fallbackNote}` : fallbackNote;
+      }
+    } catch {
+      const fallbackNote = `[${resolvedStatus.toUpperCase()}]${
+        request.reason ? ` Reason: ${request.reason}` : ''
+      }${request.comment ? ` | Note: ${request.comment}` : ''}`;
+      mergedNotes = mergedNotes.trim() ? `${mergedNotes.trim()}\n${fallbackNote}` : fallbackNote;
+    }
+
+    const updatedRecord: AdminBooking = {
+      ...targetBooking,
+      status: resolvedStatus,
+      notes: mergedNotes,
+    };
+
+    const updatedList = bookings.map((b) => (b.id === id ? updatedRecord : b));
+    setBookings(updatedList);
+    if (selectedBooking?.id === id) {
+      setSelectedBooking(updatedRecord);
+    }
+    try {
+      localStorage.setItem('tiqsey_admin_bookings', JSON.stringify(updatedList));
     } catch (_) {}
-    triggerToast(`Booking status successfully marked as ${newStatus.toUpperCase()}`, 'success');
+    syncToCustomerStorage(updatedRecord);
+
+    if (!apiActivityLog) {
+      // Best-effort Supabase mirror when backend API is unavailable
+      saveBookingToBackend(updatedRecord);
+    }
+
+    return {
+      ok: true,
+      status: resolvedStatus,
+      notes: mergedNotes,
+      activityLog: apiActivityLog,
+      emailNotification: apiEmailNotification,
+    };
+  };
+
+  // Save/Update operations (still validates transitions via shared workflow rules)
+  const updateBookingStatus = (id: string, newStatus: string) => {
+    const targetBooking = bookings.find((b) => b.id === id);
+    if (!targetBooking) return;
+
+    const check = validateBookingStatusTransition({
+      currentStatus: targetBooking.status,
+      targetStatus: newStatus,
+      reason: newStatus === 'confirmed' ? 'Confirmed by admin' : '',
+      booking: {
+        status: targetBooking.status,
+        bookingDate: targetBooking.bookingDate,
+        totalPrice: targetBooking.totalPrice,
+        collectedAmount: targetBooking.collectedAmount,
+        paymentPrice: targetBooking.paymentPrice,
+        paymentCurrency: targetBooking.paymentCurrency,
+      },
+    });
+    if (!check.valid) {
+      triggerToast(check.error || 'Status transition not allowed.', 'error');
+      return;
+    }
+
+    void transitionBookingStatus(id, {
+      action: check.action || 'confirm',
+      targetStatus: check.nextStatus,
+      reason: newStatus === 'confirmed' ? 'Confirmed by admin' : '',
+    });
   };
 
   const updateBookingDetails = (updatedBooking: AdminBooking) => {
@@ -852,11 +985,20 @@ export default function Bookings() {
   };
 
   const handleCancel = async (id: string) => {
+    if (!cancellationReason.trim()) {
+      triggerToast('A cancellation reason is required.', 'error');
+      return;
+    }
     showLoader();
-    await new Promise(resolve => setTimeout(resolve, 400));
-    updateBookingStatus(id, 'cancelled');
-    setIsCancelling(false);
-    setCancellationReason('');
+    const res = await transitionBookingStatus(id, {
+      action: 'cancel',
+      targetStatus: 'cancelled',
+      reason: cancellationReason.trim(),
+    });
+    if (res.ok) {
+      setIsCancelling(false);
+      setCancellationReason('');
+    }
     hideLoader();
   };
 
@@ -1129,6 +1271,7 @@ export default function Bookings() {
             setIsCancelling(false);
           }}
           onUpdateStatus={updateBookingStatus}
+          onTransitionStatus={transitionBookingStatus}
           onUpdateBooking={updateBookingDetails}
         />
       </div>
@@ -1578,21 +1721,33 @@ export default function Bookings() {
 
                     {/* Booking Status Badge + External Link */}
                     <div className="flex items-center gap-1.5">
-                      <span
-                        className={`flex-1 min-w-0 h-[34px] px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider inline-flex items-center justify-center whitespace-nowrap select-none ${
-                          booking.status === 'pending'
+                      {(() => {
+                        const normStatus = normalizeBookingStatus(booking.status);
+                        const statusStyle =
+                          normStatus === 'pending'
                             ? 'bg-[#fff2d6] dark:bg-amber-500/15 text-[#d97706] dark:text-amber-300 border border-[#fde0a3] dark:border-amber-500/30'
-                            : booking.status === 'confirmed'
+                            : normStatus === 'confirmed'
                             ? 'bg-[#e5f7ec] dark:bg-emerald-500/15 text-[#15803d] dark:text-emerald-300 border border-[#bce9cd] dark:border-emerald-500/30'
-                            : booking.status === 'completed'
+                            : normStatus === 'completed'
                             ? 'bg-[#e8f3ff] dark:bg-sky-500/15 text-[#0369a1] dark:text-sky-300 border border-[#c2e0ff] dark:border-sky-500/30'
-                            : booking.status === 'cancelled'
+                            : normStatus === 'voucher_sent'
+                            ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30'
+                            : normStatus === 'refund_processing'
+                            ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30'
+                            : normStatus === 'refunded'
+                            ? 'bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30'
+                            : normStatus === 'cancelled' || normStatus === 'rejected'
                             ? 'bg-[#feecef] dark:bg-rose-500/15 text-[#be123c] dark:text-rose-300 border border-[#fecdd3] dark:border-rose-500/30'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
-                        }`}
-                      >
-                        {(booking.status || 'pending').replace(/_/g, ' ')}
-                      </span>
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700';
+                        return (
+                          <span
+                            className={`flex-1 min-w-0 h-[34px] px-2.5 rounded-lg text-[10.5px] font-bold uppercase tracking-wider inline-flex items-center justify-center whitespace-nowrap truncate select-none ${statusStyle}`}
+                            title={formatBookingStatusLabel(booking.status)}
+                          >
+                            {normStatus === 'pending' ? 'PENDING' : formatBookingStatusLabel(booking.status)}
+                          </span>
+                        );
+                      })()}
 
                       <a
                         href={buildAdminUrl(`/bookings?orderId=${encodeURIComponent(booking.orderId)}`)}

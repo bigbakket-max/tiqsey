@@ -40,14 +40,24 @@ export default function SignInPage({
     }
   };
 
-  const handleForgotPassword = () => {
-    if (!email) {
+  const handleForgotPassword = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       setError(t('enterEmailFirst', 'Please enter your email address first, then click Forgot password.'));
       return;
     }
-    setForgotSent(true);
     setError('');
-    setTimeout(() => setForgotSent(false), 5000);
+    try {
+      await fetch('/api/auth/password-reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: trimmedEmail }),
+      });
+      setForgotSent(true);
+      setTimeout(() => setForgotSent(false), 6000);
+    } catch {
+      setError(t('resetRequestFailed', 'Unable to send reset instructions right now. Please try again.'));
+    }
   };
 
   return (

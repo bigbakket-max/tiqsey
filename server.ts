@@ -11,6 +11,24 @@ import {
   type ApiIntegrationsRuntimeService,
 } from './server/apiIntegrations';
 import { createPayPalService } from './server/paypalService';
+import {
+  validateBookingStatusTransition,
+  normalizeBookingStatus,
+  formatBookingStatusLabel,
+  getBookingPermissions,
+  evaluateCancellationPolicy,
+} from './src/shared/bookingWorkflow';
+import {
+  dispatchBookingCustomerEmail,
+  type BookingEmailTemplateType,
+} from './server/bookingEmailService';
+import {
+  ensureEmailDeliverySchema,
+  sendTransactionalEmail,
+  getEmailSenderConfigStatus,
+  listRecentEmailDeliveryLogs,
+  MANDATORY_FROM_HEADER,
+} from './server/emailService';
 
 dotenv.config();
 
@@ -956,6 +974,43 @@ db.exec(`
   CREATE UNIQUE INDEX IF NOT EXISTS idx_order_number ON bookings(order_number);
   CREATE UNIQUE INDEX IF NOT EXISTS idx_pnr_number ON bookings(pnr_number);
 
+  CREATE TABLE IF NOT EXISTS booking_activity_logs (
+    id TEXT PRIMARY KEY,
+    booking_id TEXT NOT NULL,
+    order_number TEXT,
+    pnr_number TEXT,
+    action TEXT NOT NULL,
+    previous_status TEXT,
+    new_status TEXT,
+    reason TEXT,
+    comment TEXT,
+    refund_method TEXT,
+    refund_amount REAL,
+    refund_currency TEXT,
+    policy_applied TEXT,
+    actor_name TEXT NOT NULL,
+    actor_email TEXT NOT NULL,
+    actor_role TEXT NOT NULL,
+    email_sent INTEGER DEFAULT 0,
+    email_recipient TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_booking_activity_booking_id ON booking_activity_logs(booking_id);
+
+  CREATE TABLE IF NOT EXISTS booking_email_notifications (
+    id TEXT PRIMARY KEY,
+    booking_id TEXT NOT NULL,
+    recipient_email TEXT NOT NULL,
+    recipient_name TEXT,
+    template_type TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body_text TEXT NOT NULL,
+    delivery_status TEXT NOT NULL,
+    provider_info TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_booking_emails_booking_id ON booking_email_notifications(booking_id);
+
   CREATE TABLE IF NOT EXISTS reviews (
     id TEXT PRIMARY KEY,
     booking_id TEXT UNIQUE NOT NULL,
@@ -1127,6 +1182,9 @@ try {
 } catch (err) {
   console.warn('[Database] Optional media_assets column migration skipped:', err);
 }
+
+// Ensure centralized Resend email delivery logging table exists
+ensureEmailDeliverySchema(db);
 
 // Seed default favicon in site_settings if not set
 try {
@@ -1614,6 +1672,141 @@ async function startServer() {
       }
     }
     return false;
+  };
+
+  interface BookingStaffActor {
+    isAuthorized: boolean;
+    isAdmin: boolean;
+    name: string;
+    email: string;
+    role: string;
+  }
+
+  const ALLOWED_BOOKING_STAFF_ROLES = ['admin', 'super_admin', 'manager', 'agent', 'staff', 'employee', 'operations'];
+
+  const resolveBookingStaffActor = (req: express.Request): BookingStaffActor => {
+    const signedUser = getSignedSessionUser(req);
+    if (
+      signedUser &&
+      typeof signedUser.email === 'string' &&
+      (ADMIN_EMAILS.includes(signedUser.email.toLowerCase().trim()) ||
+        ALLOWED_BOOKING_STAFF_ROLES.some((r) => String(signedUser.role || '').toLowerCase().includes(r)))
+    ) {
+      const email = signedUser.email.trim();
+      const role = String(signedUser.role || 'admin').trim();
+      const name = String(signedUser.name || signedUser.full_name || email.split('@')[0] || 'Admin').trim();
+      const isAdmin = ADMIN_EMAILS.includes(email.toLowerCase()) || role.toLowerCase().includes('admin');
+      return { isAuthorized: true, isAdmin, name, email, role };
+    }
+
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.substring(7).trim();
+      if (token) {
+        const session = db.prepare("SELECT * FROM backend_sessions WHERE id = ?").get(token) as any;
+        if (session) {
+          if (session.expires_at && new Date() > new Date(session.expires_at)) {
+            db.prepare("DELETE FROM backend_sessions WHERE id = ?").run(token);
+          } else {
+            const beUser = db
+              .prepare("SELECT full_name, username, email, role, status FROM backend_users WHERE id = ?")
+              .get(session.user_id) as
+              | { full_name?: string; username?: string; email?: string; role?: string; status?: string }
+              | undefined;
+            if (beUser && beUser.status === 'Active') {
+              const roleLower = String(beUser.role || '').toLowerCase();
+              const emailLower = String(beUser.email || '').toLowerCase();
+              const isStaff =
+                ADMIN_EMAILS.includes(emailLower) ||
+                ALLOWED_BOOKING_STAFF_ROLES.some((r) => roleLower.includes(r));
+              if (isStaff) {
+                return {
+                  isAuthorized: true,
+                  isAdmin: roleLower.includes('admin') || ADMIN_EMAILS.includes(emailLower),
+                  name: String(beUser.full_name || beUser.username || beUser.email || 'Agent').trim(),
+                  email: String(beUser.email || `${beUser.username}@tiqsey.com`).trim(),
+                  role: String(beUser.role || 'agent').trim(),
+                };
+              }
+            }
+          }
+        }
+      }
+    }
+
+    return { isAuthorized: false, isAdmin: false, name: '', email: '', role: '' };
+  };
+
+  const recordBookingActivityLog = (entry: {
+    bookingId: string;
+    orderNumber?: string;
+    pnrNumber?: string;
+    action: string;
+    previousStatus?: string;
+    newStatus?: string;
+    reason?: string;
+    comment?: string;
+    refundMethod?: string;
+    refundAmount?: number | null;
+    refundCurrency?: string;
+    policyApplied?: string;
+    actorName: string;
+    actorEmail: string;
+    actorRole: string;
+    emailSent?: boolean;
+    emailRecipient?: string;
+  }) => {
+    const id = `act-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    const createdAt = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO booking_activity_logs (
+        id, booking_id, order_number, pnr_number, action, previous_status, new_status,
+        reason, comment, refund_method, refund_amount, refund_currency, policy_applied,
+        actor_name, actor_email, actor_role, email_sent, email_recipient, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      entry.bookingId,
+      entry.orderNumber || '',
+      entry.pnrNumber || '',
+      entry.action,
+      entry.previousStatus || '',
+      entry.newStatus || '',
+      entry.reason || '',
+      entry.comment || '',
+      entry.refundMethod || '',
+      entry.refundAmount !== undefined && entry.refundAmount !== null ? Number(entry.refundAmount) : null,
+      entry.refundCurrency || '',
+      entry.policyApplied || '',
+      entry.actorName,
+      entry.actorEmail,
+      entry.actorRole,
+      entry.emailSent ? 1 : 0,
+      entry.emailRecipient || '',
+      createdAt
+    );
+
+    return {
+      id,
+      bookingId: entry.bookingId,
+      orderNumber: entry.orderNumber || '',
+      pnrNumber: entry.pnrNumber || '',
+      action: entry.action,
+      previousStatus: entry.previousStatus || '',
+      newStatus: entry.newStatus || '',
+      reason: entry.reason || '',
+      comment: entry.comment || '',
+      refundMethod: entry.refundMethod || '',
+      refundAmount: entry.refundAmount ?? null,
+      refundCurrency: entry.refundCurrency || '',
+      policyApplied: entry.policyApplied || '',
+      actorName: entry.actorName,
+      actorEmail: entry.actorEmail,
+      actorRole: entry.actorRole,
+      emailSent: Boolean(entry.emailSent),
+      emailRecipient: entry.emailRecipient || '',
+      createdAt,
+    };
   };
 
   // Global admin API isolation & authentication guard (blocks all /api/admin/* on public-only deployments
@@ -5491,10 +5684,63 @@ async function startServer() {
 
       // Check if there is an existing row for this order_number or id
       const existing = (rawOrderNum
-        ? db.prepare('SELECT id FROM bookings WHERE id = ? OR order_number = ?').get(id, order_number)
-        : db.prepare('SELECT id FROM bookings WHERE id = ?').get(id)) as { id: string } | undefined;
+        ? db.prepare('SELECT * FROM bookings WHERE id = ? OR order_number = ?').get(id, order_number)
+        : db.prepare('SELECT * FROM bookings WHERE id = ?').get(id)) as any;
 
       if (existing) {
+        if (!isValidCsrfRequest(req)) {
+          return res.status(403).json({ error: "Invalid request origin" });
+        }
+        const staffActor = resolveBookingStaffActor(req);
+        if (!staffActor.isAuthorized) {
+          return res.status(403).json({ error: "Unauthorized: Admin or Agent sign-in required to modify existing bookings." });
+        }
+
+        const existingNormStatus = normalizeBookingStatus(existing.status);
+        const requestedNormStatus = booking.status !== undefined ? normalizeBookingStatus(status) : existingNormStatus;
+        let finalStatus = existing.status;
+
+        if (booking.status !== undefined && requestedNormStatus !== existingNormStatus) {
+          const transitionCheck = validateBookingStatusTransition({
+            currentStatus: existing.status,
+            targetStatus: status,
+            reason: String(booking.reason || booking.statusReason || booking.cancellationReason || booking.rejectionReason || ''),
+            booking: {
+              status: existing.status,
+              bookingDate: existing.booking_date,
+              totalPrice: existing.total_price,
+              collectedAmount: existing.total_price,
+              paymentPrice: existing.payment_price,
+              paymentCurrency: existing.payment_currency,
+            },
+          });
+
+          if (!transitionCheck.valid) {
+            return res.status(transitionCheck.httpStatus || 403).json({
+              error: transitionCheck.error,
+              code: transitionCheck.code,
+            });
+          }
+          finalStatus = transitionCheck.nextStatus;
+        }
+
+        // Preserve existing payment and customer records if omitted in payload
+        const safeGuestName = guest_name || existing.guest_name || '';
+        const safeGuestEmail = guest_email || existing.guest_email || '';
+        const safeGuestPhone = guest_phone || existing.guest_phone || '';
+        const safeCreatedAt = existing.created_at || created_at;
+        const safePaymentCurrency = existing.payment_currency || payment_currency;
+        const safePaymentPrice = existing.payment_price !== null && existing.payment_price !== undefined ? existing.payment_price : payment_price;
+        const safePaymentSymbol = existing.payment_symbol || payment_symbol;
+        const safePaymentMethod = existing.payment_method || payment_method;
+        const safePaymentProvider = existing.payment_provider || payment_provider;
+        const safePaymentStatus = existing.payment_status || payment_status;
+        const safePaypalOrderId = existing.paypal_order_id || paypal_order_id;
+        const safePaypalCaptureId = existing.paypal_capture_id || paypal_capture_id;
+        const safePayerEmail = existing.payer_email || payer_email;
+        const safeRefundId = refund_id || existing.refund_id || '';
+        const safeRefundedAt = refunded_at || existing.refunded_at || '';
+
         const stmt = db.prepare(`
           UPDATE bookings SET 
             id = ?,
@@ -5533,35 +5779,35 @@ async function startServer() {
           WHERE id = ?
         `);
         stmt.run(
-          id,
-          pnr_number,
-          attraction_id,
-          attraction_name,
-          attraction_image_url,
-          city,
-          booking_date,
-          tickets_count,
-          total_price,
-          status,
+          existing.id,
+          existing.pnr_number || pnr_number,
+          attraction_id || existing.attraction_id,
+          attraction_name || existing.attraction_name,
+          attraction_image_url || existing.attraction_image_url,
+          city || existing.city,
+          booking_date || existing.booking_date,
+          tickets_count || existing.tickets_count,
+          total_price || existing.total_price,
+          finalStatus,
           child_count,
-          guest_name,
-          guest_email,
-          guest_phone,
+          safeGuestName,
+          safeGuestEmail,
+          safeGuestPhone,
           passengers_json,
-          created_at,
+          safeCreatedAt,
           rating,
-          timeslot,
-          payment_currency,
-          payment_price,
-          payment_symbol,
-          payment_method,
-          payment_provider,
-          payment_status,
-          paypal_order_id,
-          paypal_capture_id,
-          payer_email,
-          refund_id,
-          refunded_at,
+          timeslot || existing.timeslot,
+          safePaymentCurrency,
+          safePaymentPrice,
+          safePaymentSymbol,
+          safePaymentMethod,
+          safePaymentProvider,
+          safePaymentStatus,
+          safePaypalOrderId,
+          safePaypalCaptureId,
+          safePayerEmail,
+          safeRefundId,
+          safeRefundedAt,
           notes,
           vendor_name,
           vendor_payable,
@@ -5661,21 +5907,487 @@ async function startServer() {
         console.log(`[Database] Booking synced successfully to Supabase for ID: ${id}`);
       }
 
-      res.json({ success: true, supabaseSynced: supabaseSuccess });
+      // Send payment/booking receipt notification via Resend for newly created bookings
+      let emailNotification = null;
+      if (!existing && guest_email) {
+        try {
+          const paidAmt = Number(payment_price ?? total_price ?? 0);
+          emailNotification = await dispatchBookingCustomerEmail(
+            db,
+            {
+              bookingId: id,
+              orderNumber: order_number,
+              pnrNumber: pnr_number,
+              customerName: guest_name || 'Traveler',
+              customerEmail: guest_email,
+              attractionName: attraction_name || 'Activity Booking',
+              bookingDate: booking_date || '',
+              timeslot: timeslot || '',
+              templateType: 'payment_notification',
+              paidAmount: Number.isFinite(paidAmt) && paidAmt > 0 ? paidAmt : undefined,
+              paidCurrency: payment_currency || 'EUR',
+              paymentMethod: payment_method || payment_provider || 'Online Payment',
+            },
+            apiIntegrationsRuntime
+          );
+        } catch (mailErr) {
+          console.warn('[EmailService] Non-blocking booking payment notification failed:', mailErr);
+        }
+      }
+
+      res.json({ success: true, supabaseSynced: supabaseSuccess, emailNotification });
     } catch (err: any) {
       console.error("[Database Error] Error saving/updating booking:", err);
       res.status(500).json({ error: "Failed to save booking to database", details: err.message });
     }
   });
 
-  // Patch/update specific booking fields (admin full update; signed-in owner may cancel their own booking)
+  // Authoritative Booking Status Transition API (Confirm / Reject / Cancel with strict policy, audit log & customer email)
+  app.post("/api/bookings/:id/transition", async (req, res) => {
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin" });
+    }
+    const staffActor = resolveBookingStaffActor(req);
+    if (!staffActor.isAuthorized) {
+      return res.status(401).json({ error: "Unauthorized: Admin or Agent sign-in required to change booking status." });
+    }
+
+    try {
+      const { id } = req.params;
+      const body = req.body || {};
+      const existing = db
+        .prepare('SELECT * FROM bookings WHERE id = ? OR order_number = ? OR pnr_number = ?')
+        .get(id, id, id) as any;
+
+      if (!existing) {
+        return res.status(404).json({ error: "Booking not found." });
+      }
+
+      const rawAction = String(body.action || '').trim().toLowerCase();
+      let targetStatus = String(body.targetStatus || body.status || '').trim().toLowerCase();
+      if (!targetStatus && rawAction) {
+        if (rawAction === 'confirm') targetStatus = 'confirmed';
+        else if (rawAction === 'reject') targetStatus = 'rejected';
+        else if (rawAction === 'cancel') targetStatus = 'cancelled';
+      }
+
+      const reason = String(body.reason || body.rejectionReason || body.cancellationReason || '').trim().slice(0, 500);
+      const comment = String(body.comment || '').trim().slice(0, 1000);
+      const refundMethod = String(body.refundMethod || '').trim().slice(0, 80);
+      const refundMethodLabel = String(body.refundMethodLabel || refundMethod || '').trim().slice(0, 120);
+      const attachedVouchers: string[] = Array.isArray(body.attachedVouchers)
+        ? body.attachedVouchers.map((v: any) => String(v || '').trim()).filter(Boolean).slice(0, 20)
+        : [];
+
+      const policyContext = {
+        status: existing.status,
+        bookingDate: existing.booking_date,
+        totalPrice: Number(existing.total_price || 0),
+        collectedAmount: Number(existing.total_price || 0),
+        paymentPrice: existing.payment_price !== null && existing.payment_price !== undefined ? Number(existing.payment_price) : undefined,
+        paymentCurrency: existing.payment_currency || 'USD',
+      };
+
+      const validation = validateBookingStatusTransition({
+        currentStatus: existing.status,
+        targetStatus,
+        reason,
+        booking: policyContext,
+      });
+
+      if (!validation.valid) {
+        return res.status(validation.httpStatus || 403).json({
+          error: validation.error,
+          code: validation.code,
+          previousStatus: validation.previousStatus,
+          attemptedStatus: validation.nextStatus,
+        });
+      }
+
+      const targetId = existing.id;
+      const previousStatus = validation.previousStatus;
+      const nextStatus = validation.nextStatus;
+      const policyEval = validation.cancellationPolicy || evaluateCancellationPolicy(policyContext);
+      const refundCurrency = String(body.refundCurrency || policyEval.currency || existing.payment_currency || 'USD').trim();
+
+      let computedRefundAmount = 0;
+      if (nextStatus === 'rejected') {
+        const requestedAmt = Number(body.refundAmount);
+        computedRefundAmount =
+          Number.isFinite(requestedAmt) && requestedAmt >= 0
+            ? Number(requestedAmt.toFixed(2))
+            : policyEval.paidAmount;
+      } else if (nextStatus === 'cancelled') {
+        computedRefundAmount = policyEval.refundableAmount;
+      }
+
+      let newRefundId = existing.refund_id || '';
+      let newRefundedAt = existing.refunded_at || '';
+      let newPaymentStatus = existing.payment_status || '';
+
+      // Process PayPal refund when applicable and configured (without blocking transition if offline)
+      if (
+        (nextStatus === 'cancelled' || nextStatus === 'rejected') &&
+        computedRefundAmount > 0
+      ) {
+        newPaymentStatus = 'refund_processing';
+        if (existing.paypal_capture_id && refundMethod !== 'thrillcash') {
+          try {
+            const refundRes = await paypalService.refundCapture({
+              captureId: existing.paypal_capture_id,
+              amountEur: computedRefundAmount,
+              reason: reason || `Booking ${nextStatus}`,
+              bookingRef: existing.pnr_number || existing.order_number || targetId,
+            });
+            if (refundRes?.refundId) {
+              newRefundId = refundRes.refundId;
+              newRefundedAt = refundRes.refundedAt || new Date().toISOString();
+              newPaymentStatus = 'refunded';
+            }
+          } catch (refundErr) {
+            console.warn('[Booking Transition] PayPal refund skipped/deferred:', refundErr);
+          }
+        }
+        if (!newRefundedAt) {
+          newRefundedAt = new Date().toISOString();
+        }
+      }
+
+      // Append structured audit note without discarding existing notes
+      const noteParts: string[] = [];
+      if (nextStatus === 'confirmed') {
+        noteParts.push(
+          `[CONFIRMED by ${staffActor.name}]${
+            attachedVouchers.length > 0 ? ` Attached vouchers: ${attachedVouchers.join(', ')}` : ''
+          }`
+        );
+      } else if (nextStatus === 'rejected') {
+        noteParts.push(
+          `[REJECTED by ${staffActor.name}] Reason: ${reason} | Refund: ${refundMethodLabel || 'Standard'} (${refundCurrency} ${computedRefundAmount})${
+            comment ? ` | Note: ${comment}` : ''
+          }`
+        );
+      } else if (nextStatus === 'cancelled') {
+        noteParts.push(
+          `[CANCELLED by ${staffActor.name}] Reason: ${reason} | Policy: ${policyEval.policyName} | Refund: ${refundCurrency} ${computedRefundAmount} (${refundMethodLabel || 'Original Payment Method'})${
+            comment ? ` | Note: ${comment}` : ''
+          }`
+        );
+      }
+
+      const existingNotes = String(existing.notes || '').trim();
+      const updatedNotes = existingNotes ? `${existingNotes}\n${noteParts.join(' ')}` : noteParts.join(' ');
+
+      // Preserve ALL existing booking fields, customer details, and payment columns — update ONLY status, refund tracking & notes
+      db.prepare(`
+        UPDATE bookings SET
+          status = ?,
+          payment_status = ?,
+          refund_id = ?,
+          refunded_at = ?,
+          notes = ?
+        WHERE id = ?
+      `).run(
+        nextStatus,
+        newPaymentStatus,
+        newRefundId,
+        newRefundedAt,
+        updatedNotes,
+        targetId
+      );
+
+      // Dispatch appropriate customer email notification
+      const templateType: BookingEmailTemplateType =
+        nextStatus === 'confirmed'
+          ? 'booking_confirmed'
+          : nextStatus === 'rejected'
+          ? 'booking_rejected'
+          : 'booking_cancelled';
+
+      const emailNotification = await dispatchBookingCustomerEmail(
+        db,
+        {
+          bookingId: targetId,
+          orderNumber: existing.order_number || targetId,
+          pnrNumber: existing.pnr_number || existing.order_number || targetId,
+          customerName: existing.guest_name || 'Traveler',
+          customerEmail: existing.guest_email || '',
+          attractionName: existing.attraction_name || 'Activity Booking',
+          bookingDate: existing.booking_date || '',
+          timeslot: existing.timeslot || '',
+          templateType,
+          reason,
+          comment,
+          refundAmount: computedRefundAmount,
+          refundCurrency,
+          refundMethodLabel: refundMethodLabel || (refundMethod === 'thrillcash' ? 'Thrillcash+' : 'Original Payment Method'),
+          policyName: nextStatus === 'cancelled' ? policyEval.policyName : undefined,
+          attachedVouchers,
+        },
+        apiIntegrationsRuntime
+      );
+
+      // Record complete booking activity log entry
+      const activityLog = recordBookingActivityLog({
+        bookingId: targetId,
+        orderNumber: existing.order_number || '',
+        pnrNumber: existing.pnr_number || '',
+        action: validation.action || nextStatus,
+        previousStatus,
+        newStatus: nextStatus,
+        reason: reason || (nextStatus === 'confirmed' ? 'Confirmed by operations' : ''),
+        comment,
+        refundMethod: refundMethodLabel || refundMethod,
+        refundAmount: computedRefundAmount > 0 ? computedRefundAmount : null,
+        refundCurrency: computedRefundAmount > 0 ? refundCurrency : '',
+        policyApplied: nextStatus === 'cancelled' ? policyEval.policyName : '',
+        actorName: staffActor.name,
+        actorEmail: staffActor.email,
+        actorRole: staffActor.role,
+        emailSent: Boolean(emailNotification),
+        emailRecipient: emailNotification?.recipientEmail || existing.guest_email || '',
+      });
+
+      // Sync updated row to Supabase while preserving all existing payment & customer data
+      const supabaseSynced = await saveToSupabase({
+        id: targetId,
+        order_number: existing.order_number,
+        pnr_number: existing.pnr_number,
+        attractionId: existing.attraction_id,
+        attractionName: existing.attraction_name,
+        attractionImageUrl: existing.attraction_image_url,
+        city: existing.city,
+        bookingDate: existing.booking_date,
+        ticketsCount: existing.tickets_count,
+        totalPrice: existing.total_price,
+        status: nextStatus,
+        childCount: existing.child_count,
+        guestInfo: {
+          name: existing.guest_name,
+          email: existing.guest_email,
+          phone: existing.guest_phone,
+        },
+        passengers_json: existing.passengers_json,
+        createdAt: existing.created_at,
+        rating: existing.rating,
+        timeslot: existing.timeslot,
+        paymentCurrency: existing.payment_currency,
+        paymentPrice: existing.payment_price,
+        paymentSymbol: existing.payment_symbol,
+        paymentMethod: existing.payment_method || "",
+        paymentProvider: existing.payment_provider || "",
+        paymentStatus: newPaymentStatus,
+        paypalOrderId: existing.paypal_order_id || "",
+        paypalCaptureId: existing.paypal_capture_id || "",
+        payerEmail: existing.payer_email || "",
+        refundId: newRefundId,
+        refundedAt: newRefundedAt,
+        notes: updatedNotes,
+        vendorName: existing.vendor_name || "",
+        vendorPayable: existing.vendor_payable,
+        vendorCurrency: existing.vendor_currency || "",
+      });
+
+      const updatedPermissions = getBookingPermissions({
+        ...policyContext,
+        status: nextStatus,
+      });
+
+      return res.json({
+        success: true,
+        id: targetId,
+        previousStatus,
+        status: nextStatus,
+        statusLabel: formatBookingStatusLabel(nextStatus),
+        notes: updatedNotes,
+        paymentStatus: newPaymentStatus,
+        refundId: newRefundId,
+        refundedAt: newRefundedAt,
+        permissions: updatedPermissions,
+        cancellationPolicy: policyEval,
+        activityLog,
+        emailNotification,
+        supabaseSynced,
+      });
+    } catch (err: any) {
+      console.error("[Database Error] Failed to transition booking status:", err);
+      return res.status(500).json({ error: "Failed to transition booking status", details: err.message });
+    }
+  });
+
+  // Send digital voucher email via Resend (Tiqsey Support <support@tiqsey.com>)
+  app.post("/api/bookings/:id/send-voucher", async (req, res) => {
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin" });
+    }
+    const staffActor = resolveBookingStaffActor(req);
+    if (!staffActor.isAuthorized) {
+      return res.status(401).json({ error: "Unauthorized: Admin or Agent sign-in required to send vouchers." });
+    }
+    try {
+      const { id } = req.params;
+      const existing = db
+        .prepare('SELECT * FROM bookings WHERE id = ? OR order_number = ? OR pnr_number = ?')
+        .get(id, id, id) as any;
+
+      if (!existing) {
+        return res.status(404).json({ error: "Booking not found." });
+      }
+
+      const recipientEmail = String(req.body?.recipientEmail || existing.guest_email || '').trim();
+      if (!recipientEmail || !recipientEmail.includes('@')) {
+        return res.status(400).json({ error: "Customer email address is missing or invalid." });
+      }
+
+      const attachedVouchers: string[] = Array.isArray(req.body?.attachedVouchers)
+        ? req.body.attachedVouchers.map((v: any) => String(v || '').trim()).filter(Boolean).slice(0, 10)
+        : [];
+
+      const emailNotification = await dispatchBookingCustomerEmail(
+        db,
+        {
+          bookingId: existing.id,
+          orderNumber: existing.order_number || existing.id,
+          pnrNumber: existing.pnr_number || existing.order_number || existing.id,
+          customerName: existing.guest_name || 'Traveler',
+          customerEmail: recipientEmail,
+          attractionName: existing.attraction_name || 'Activity Booking',
+          bookingDate: existing.booking_date || '',
+          timeslot: existing.timeslot || '',
+          templateType: 'voucher_delivery',
+          attachedVouchers,
+        },
+        apiIntegrationsRuntime
+      );
+
+      const activityLog = recordBookingActivityLog({
+        bookingId: existing.id,
+        orderNumber: existing.order_number || '',
+        pnrNumber: existing.pnr_number || '',
+        action: 'voucher_sent',
+        previousStatus: normalizeBookingStatus(existing.status),
+        newStatus: normalizeBookingStatus(existing.status),
+        reason: attachedVouchers.length > 0
+          ? `Voucher emailed (${attachedVouchers.join(', ')})`
+          : 'Digital ticket voucher emailed to customer',
+        actorName: staffActor.name,
+        actorEmail: staffActor.email,
+        actorRole: staffActor.role,
+        emailSent: emailNotification?.deliveryStatus === 'sent',
+        emailRecipient: recipientEmail,
+      });
+
+      return res.json({
+        success: emailNotification?.deliveryStatus === 'sent',
+        emailNotification,
+        activityLog,
+      });
+    } catch (err: any) {
+      console.error("[EmailService] Failed to send booking voucher:", err);
+      return res.status(500).json({ error: "Failed to dispatch voucher email", details: err.message });
+    }
+  });
+
+  // Get booking activity log & customer email notification history
+  app.get("/api/bookings/:id/activity", (req, res) => {
+    const staffActor = resolveBookingStaffActor(req);
+    const sessionUser = getSignedSessionUser(req);
+    if (!staffActor.isAuthorized && (!sessionUser || typeof sessionUser.email !== 'string')) {
+      return res.status(401).json({ error: "Authentication required to view booking activity." });
+    }
+
+    try {
+      const { id } = req.params;
+      const existing = db
+        .prepare('SELECT * FROM bookings WHERE id = ? OR order_number = ? OR pnr_number = ?')
+        .get(id, id, id) as any;
+
+      if (!existing) {
+        return res.status(404).json({ error: "Booking not found." });
+      }
+
+      if (!staffActor.isAuthorized) {
+        const callerEmail = String(sessionUser?.email || '').trim().toLowerCase();
+        const ownerEmail = String(existing.guest_email || '').trim().toLowerCase();
+        if (!ownerEmail || callerEmail !== ownerEmail) {
+          return res.status(403).json({ error: "You are not authorized to view this booking's activity log." });
+        }
+      }
+
+      const rawActivities = db
+        .prepare('SELECT * FROM booking_activity_logs WHERE booking_id = ? ORDER BY created_at DESC LIMIT 100')
+        .all(existing.id) as any[];
+
+      const rawNotifications = db
+        .prepare('SELECT * FROM booking_email_notifications WHERE booking_id = ? ORDER BY created_at DESC LIMIT 50')
+        .all(existing.id) as any[];
+
+      const activities = rawActivities.map((row) => ({
+        id: row.id,
+        bookingId: row.booking_id,
+        orderNumber: row.order_number || '',
+        pnrNumber: row.pnr_number || '',
+        action: row.action,
+        previousStatus: row.previous_status || '',
+        newStatus: row.new_status || '',
+        reason: row.reason || '',
+        comment: row.comment || '',
+        refundMethod: row.refund_method || '',
+        refundAmount: row.refund_amount ?? null,
+        refundCurrency: row.refund_currency || '',
+        policyApplied: row.policy_applied || '',
+        actorName: row.actor_name,
+        actorEmail: row.actor_email,
+        actorRole: row.actor_role,
+        emailSent: Boolean(row.email_sent),
+        emailRecipient: row.email_recipient || '',
+        createdAt: row.created_at,
+      }));
+
+      const notifications = rawNotifications.map((row) => ({
+        id: row.id,
+        bookingId: row.booking_id,
+        recipientEmail: row.recipient_email,
+        recipientName: row.recipient_name || '',
+        templateType: row.template_type,
+        subject: row.subject,
+        deliveryStatus: row.delivery_status,
+        providerInfo: row.provider_info || '',
+        createdAt: row.created_at,
+      }));
+
+      const permissions = getBookingPermissions({
+        status: existing.status,
+        bookingDate: existing.booking_date,
+        totalPrice: Number(existing.total_price || 0),
+        collectedAmount: Number(existing.total_price || 0),
+        paymentPrice: existing.payment_price !== null && existing.payment_price !== undefined ? Number(existing.payment_price) : undefined,
+        paymentCurrency: existing.payment_currency || 'USD',
+      });
+
+      return res.json({
+        success: true,
+        bookingId: existing.id,
+        status: existing.status,
+        permissions,
+        activities,
+        notifications,
+      });
+    } catch (err: any) {
+      console.error("[Database Error] Failed to fetch booking activity:", err);
+      return res.status(500).json({ error: "Failed to fetch booking activity log" });
+    }
+  });
+
+  // Patch/update specific booking fields (admin/agent update with strict status state-machine enforcement; signed-in owner may cancel their own confirmed booking)
   app.patch("/api/bookings/:id", async (req, res) => {
     if (!isValidCsrfRequest(req)) {
       return res.status(403).json({ error: "Invalid request origin" });
     }
-    const isAdmin = checkAdminAuth(req);
+    const staffActor = resolveBookingStaffActor(req);
+    const isStaff = staffActor.isAuthorized;
     const sessionUser = getSignedSessionUser(req);
-    if (!isAdmin && (!sessionUser || typeof sessionUser.email !== 'string')) {
+    if (!isStaff && (!sessionUser || typeof sessionUser.email !== 'string')) {
       return res.status(401).json({ error: "Authentication required to update booking." });
     }
     try {
@@ -5687,37 +6399,69 @@ async function startServer() {
         return res.status(404).json({ error: "Booking not found" });
       }
 
-      if (!isAdmin) {
+      if (!isStaff) {
         const callerEmail = String(sessionUser?.email || '').trim().toLowerCase();
         const ownerEmail = String(existing.guest_email || '').trim().toLowerCase();
         if (!ownerEmail || callerEmail !== ownerEmail) {
           return res.status(403).json({ error: "You are not authorized to modify this booking." });
         }
-        // Non-admin owners may only cancel their own booking
-        const requestedStatus = String(updates.status || '').toLowerCase().trim();
+        // Non-staff owners may only cancel their own confirmed booking
+        const requestedStatus = normalizeBookingStatus(updates.status);
         if (requestedStatus !== 'cancelled') {
-          return res.status(403).json({ error: "Only administrators can modify booking details." });
+          return res.status(403).json({ error: "Only administrators or agents can modify booking details." });
         }
       }
 
-      console.log(`[Database] Patching booking ${id}:`, isAdmin ? updates : { status: 'cancelled' });
-
       const targetId = existing.id;
-      const newStatus = isAdmin
-        ? (updates.status !== undefined ? updates.status : existing.status)
-        : 'cancelled';
-      const newBookingDate = isAdmin && updates.bookingDate !== undefined ? updates.bookingDate : existing.booking_date;
-      const newTimeslot = isAdmin && updates.timeslot !== undefined ? updates.timeslot : existing.timeslot;
-      const newGuestName = isAdmin && updates.customerName !== undefined ? updates.customerName : (isAdmin && updates.guestInfo?.name !== undefined ? updates.guestInfo.name : existing.guest_name);
-      const newGuestEmail = isAdmin && updates.customerEmail !== undefined ? updates.customerEmail : (isAdmin && updates.guestInfo?.email !== undefined ? updates.guestInfo.email : existing.guest_email);
-      const newGuestPhone = isAdmin && updates.customerPhone !== undefined ? updates.customerPhone : (isAdmin && updates.guestInfo?.phone !== undefined ? updates.guestInfo.phone : existing.guest_phone);
-      const newPassengers = isAdmin && updates.passengers !== undefined ? JSON.stringify(updates.passengers) : existing.passengers_json;
-      const newTotalPrice = isAdmin && updates.totalPrice !== undefined ? updates.totalPrice : existing.total_price;
-      const newTicketsCount = isAdmin && updates.travelers !== undefined ? updates.travelers : (isAdmin && updates.ticketsCount !== undefined ? updates.ticketsCount : existing.tickets_count);
-      const newNotes = isAdmin && updates.notes !== undefined ? String(updates.notes) : existing.notes;
-      const newVendorName = isAdmin && updates.vendorName !== undefined ? String(updates.vendorName) : existing.vendor_name;
-      const newVendorPayable = isAdmin && updates.vendorPayable !== undefined ? (updates.vendorPayable === null || updates.vendorPayable === '' ? null : Number(updates.vendorPayable)) : existing.vendor_payable;
-      const newVendorCurrency = isAdmin && updates.vendorCurrency !== undefined ? String(updates.vendorCurrency) : existing.vendor_currency;
+      const existingNormStatus = normalizeBookingStatus(existing.status);
+      const requestedStatusRaw = isStaff ? updates.status : 'cancelled';
+      let newStatus = existing.status;
+      let statusChanged = false;
+      const statusReason = String(
+        updates.reason || updates.cancellationReason || updates.rejectionReason || (!isStaff ? 'Customer requested cancellation' : '')
+      ).trim().slice(0, 500);
+
+      if (requestedStatusRaw !== undefined) {
+        const requestedNormStatus = normalizeBookingStatus(requestedStatusRaw);
+        if (requestedNormStatus !== existingNormStatus) {
+          const transitionCheck = validateBookingStatusTransition({
+            currentStatus: existing.status,
+            targetStatus: requestedStatusRaw,
+            reason: statusReason,
+            booking: {
+              status: existing.status,
+              bookingDate: existing.booking_date,
+              totalPrice: Number(existing.total_price || 0),
+              collectedAmount: Number(existing.total_price || 0),
+              paymentPrice: existing.payment_price !== null && existing.payment_price !== undefined ? Number(existing.payment_price) : undefined,
+              paymentCurrency: existing.payment_currency || 'USD',
+            },
+          });
+          if (!transitionCheck.valid) {
+            return res.status(transitionCheck.httpStatus || 403).json({
+              error: transitionCheck.error,
+              code: transitionCheck.code,
+            });
+          }
+          newStatus = transitionCheck.nextStatus;
+          statusChanged = true;
+        }
+      }
+
+      console.log(`[Database] Patching booking ${id}:`, isStaff ? { ...updates, status: newStatus } : { status: newStatus });
+
+      const newBookingDate = isStaff && updates.bookingDate !== undefined ? updates.bookingDate : existing.booking_date;
+      const newTimeslot = isStaff && updates.timeslot !== undefined ? updates.timeslot : existing.timeslot;
+      const newGuestName = isStaff && updates.customerName !== undefined ? updates.customerName : (isStaff && updates.guestInfo?.name !== undefined ? updates.guestInfo.name : existing.guest_name);
+      const newGuestEmail = isStaff && updates.customerEmail !== undefined ? updates.customerEmail : (isStaff && updates.guestInfo?.email !== undefined ? updates.guestInfo.email : existing.guest_email);
+      const newGuestPhone = isStaff && updates.customerPhone !== undefined ? updates.customerPhone : (isStaff && updates.guestInfo?.phone !== undefined ? updates.guestInfo.phone : existing.guest_phone);
+      const newPassengers = isStaff && updates.passengers !== undefined ? JSON.stringify(updates.passengers) : existing.passengers_json;
+      const newTotalPrice = isStaff && updates.totalPrice !== undefined ? updates.totalPrice : existing.total_price;
+      const newTicketsCount = isStaff && updates.travelers !== undefined ? updates.travelers : (isStaff && updates.ticketsCount !== undefined ? updates.ticketsCount : existing.tickets_count);
+      const newNotes = isStaff && updates.notes !== undefined ? String(updates.notes) : existing.notes;
+      const newVendorName = isStaff && updates.vendorName !== undefined ? String(updates.vendorName) : existing.vendor_name;
+      const newVendorPayable = isStaff && updates.vendorPayable !== undefined ? (updates.vendorPayable === null || updates.vendorPayable === '' ? null : Number(updates.vendorPayable)) : existing.vendor_payable;
+      const newVendorCurrency = isStaff && updates.vendorCurrency !== undefined ? String(updates.vendorCurrency) : existing.vendor_currency;
 
       db.prepare(`
         UPDATE bookings SET
@@ -5751,6 +6495,53 @@ async function startServer() {
         newVendorCurrency,
         targetId
       );
+
+      let activityLog = null;
+      let emailNotification = null;
+      if (statusChanged) {
+        const templateType: BookingEmailTemplateType | null =
+          newStatus === 'confirmed'
+            ? 'booking_confirmed'
+            : newStatus === 'rejected'
+            ? 'booking_rejected'
+            : newStatus === 'cancelled'
+            ? 'booking_cancelled'
+            : null;
+
+        if (templateType) {
+          emailNotification = await dispatchBookingCustomerEmail(
+            db,
+            {
+              bookingId: targetId,
+              orderNumber: existing.order_number || targetId,
+              pnrNumber: existing.pnr_number || existing.order_number || targetId,
+              customerName: newGuestName || 'Traveler',
+              customerEmail: newGuestEmail || '',
+              attractionName: existing.attraction_name || 'Activity Booking',
+              bookingDate: newBookingDate || '',
+              timeslot: newTimeslot || '',
+              templateType,
+              reason: statusReason,
+            },
+            apiIntegrationsRuntime
+          );
+        }
+
+        activityLog = recordBookingActivityLog({
+          bookingId: targetId,
+          orderNumber: existing.order_number || '',
+          pnrNumber: existing.pnr_number || '',
+          action: newStatus,
+          previousStatus: existingNormStatus,
+          newStatus,
+          reason: statusReason,
+          actorName: isStaff ? staffActor.name : String(sessionUser?.name || sessionUser?.email || 'Customer'),
+          actorEmail: isStaff ? staffActor.email : String(sessionUser?.email || ''),
+          actorRole: isStaff ? staffActor.role : 'customer',
+          emailSent: Boolean(emailNotification),
+          emailRecipient: emailNotification?.recipientEmail || newGuestEmail || '',
+        });
+      }
 
       // Sync full updated row to Supabase via upsert (creates row if missing, updates if present, with column fallback)
       const supabaseSynced = await saveToSupabase({
@@ -5788,7 +6579,7 @@ async function startServer() {
         vendorCurrency: newVendorCurrency,
       });
 
-      res.json({ success: true, id: targetId, status: newStatus, supabaseSynced });
+      res.json({ success: true, id: targetId, status: newStatus, activityLog, emailNotification, supabaseSynced });
     } catch (err: any) {
       console.error("[Database Error] Failed to patch booking:", err);
       res.status(500).json({ error: "Failed to update booking", details: err.message });
@@ -5918,6 +6709,30 @@ async function startServer() {
       }
 
       const capture = await paypalService.captureOrder(orderId);
+
+      // Dispatch payment confirmation notification via Resend if payer email is available
+      if (capture.payerEmail && capture.payerEmail.includes('@')) {
+        void sendTransactionalEmail(
+          db,
+          {
+            to: capture.payerEmail,
+            recipientName: capture.payerName || 'Traveler',
+            templateType: 'payment_notification',
+            subject: `Payment Confirmed — PayPal Order ${capture.orderId}`,
+            text: [
+              `Hi ${capture.payerName || 'Traveler'},`,
+              `Your PayPal payment of ${capture.currency || 'EUR'} ${Number(capture.amountEur || 0).toFixed(2)} has been captured successfully.`,
+              `PayPal Order ID: ${capture.orderId}\nCapture Reference: ${capture.captureId}`,
+              'Your booking details and digital voucher will follow shortly. For help, reply to support@tiqsey.com.',
+              'Warm regards,\nTiqsey Support',
+            ].join('\n\n'),
+          },
+          apiIntegrationsRuntime
+        ).catch((mailErr) => {
+          console.warn('[EmailService] Non-blocking PayPal payment email failed:', mailErr);
+        });
+      }
+
       return res.json({
         success: true,
         orderId: capture.orderId,
@@ -6011,15 +6826,115 @@ async function startServer() {
         passengers_json: updatedRow.passengers_json,
       });
 
+      // Dispatch refund confirmation email to customer via Resend
+      let emailNotification = null;
+      const refundRecipient = String(existing.guest_email || existing.payer_email || '').trim();
+      if (refundRecipient) {
+        try {
+          emailNotification = await dispatchBookingCustomerEmail(
+            db,
+            {
+              bookingId: existing.id,
+              orderNumber: existing.order_number || existing.id,
+              pnrNumber: existing.pnr_number || existing.order_number || existing.id,
+              customerName: existing.guest_name || 'Traveler',
+              customerEmail: refundRecipient,
+              attractionName: existing.attraction_name || 'Activity Booking',
+              bookingDate: existing.booking_date || '',
+              timeslot: existing.timeslot || '',
+              templateType: 'refund_notification',
+              reason,
+              refundAmount: Number(refundResult.amountEur || paidAmountEur || 0),
+              refundCurrency: existing.payment_currency || 'EUR',
+              refundId: refundResult.refundId,
+            },
+            apiIntegrationsRuntime
+          );
+        } catch (mailErr) {
+          console.warn('[EmailService] Non-blocking refund email failed:', mailErr);
+        }
+      }
+
       return res.json({
         success: true,
         refund: refundResult,
         booking: mappedBooking,
+        emailNotification,
         supabaseSynced,
       });
     } catch (err: any) {
       console.error("[PayPal Refund Error]:", err?.message || err);
       return res.status(400).json({ error: err?.message || "Failed to process PayPal refund." });
+    }
+  });
+
+  // Admin-only Resend Transactional Email status & delivery logs (never exposes RESEND_API_KEY)
+  app.get("/api/admin/email/status", (req, res) => {
+    if (!checkAdminAuth(req)) {
+      return res.status(401).json({ error: "Unauthorized: Administrator sign-in required." });
+    }
+    try {
+      const status = getEmailSenderConfigStatus(db, apiIntegrationsRuntime);
+      const recentLogs = listRecentEmailDeliveryLogs(db, 25);
+      return res.json({
+        success: true,
+        status,
+        recentLogs,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || "Failed to load email sender status." });
+    }
+  });
+
+  // Admin-only live Resend test email & From-header verification endpoint
+  app.post("/api/admin/email/test", async (req, res) => {
+    if (!checkAdminAuth(req)) {
+      return res.status(401).json({ error: "Unauthorized: Administrator sign-in required." });
+    }
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin" });
+    }
+    try {
+      const to = String(req.body?.to || '').trim();
+      if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+        return res.status(400).json({ error: "Please provide a valid recipient email address for the test email." });
+      }
+
+      const sentAt = new Date().toISOString();
+      const delivery = await sendTransactionalEmail(
+        db,
+        {
+          to,
+          recipientName: 'Tiqsey Administrator',
+          templateType: 'test_email',
+          subject: 'Tiqsey Transactional Email Verification — Resend Sender Check',
+          text: [
+            'Hello from Tiqsey,',
+            'This is a live transactional email verification sent via Resend to confirm the mandatory Tiqsey sender identity.',
+            `Configured From Header: ${MANDATORY_FROM_HEADER}\nSent At (UTC): ${sentAt}`,
+            'All booking confirmations, rejections, cancellations, vouchers, payment notifications, refunds, account verifications, and password resets are routed exclusively through this backend Resend service.',
+            'Warm regards,\nTiqsey Support',
+          ].join('\n\n'),
+          verifyWithResend: true,
+        },
+        apiIntegrationsRuntime
+      );
+
+      const status = getEmailSenderConfigStatus(db, apiIntegrationsRuntime);
+      const recentLogs = listRecentEmailDeliveryLogs(db, 25);
+
+      return res.status(delivery.deliveryStatus === 'sent' ? 200 : delivery.deliveryStatus === 'unconfigured' ? 503 : 502).json({
+        success: delivery.deliveryStatus === 'sent' && delivery.senderVerified,
+        delivery,
+        status,
+        recentLogs,
+        error:
+          delivery.deliveryStatus === 'sent' && delivery.senderVerified
+            ? undefined
+            : delivery.errorMessage || 'Sender verification via Resend did not confirm support@tiqsey.com.',
+      });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || "Failed to send Resend test email." });
     }
   });
 
@@ -6609,13 +7524,104 @@ async function startServer() {
     return res.json({ success: true });
   });
 
-  app.post("/api/auth/register", (req, res) => {
-    const { name, email, password } = req.body;
-    if (name && email && password) {
-      res.json({ success: true });
-    } else {
-      res.status(400).json({ error: "All fields are required" });
+  app.post("/api/auth/register", async (req, res) => {
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin" });
     }
+    const { name, email, password } = req.body || {};
+    const cleanName = String(name || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanName || !cleanEmail || !password) {
+      return res.status(400).json({ error: "All fields are required" });
+    }
+
+    const verificationCode = crypto.randomBytes(16).toString('hex');
+    const appOrigin = String(req.headers.origin || process.env.APP_URL || 'https://tiqsey.com').replace(/\/+$/, '');
+    const verificationLink = `${appOrigin}/?verify_account=${encodeURIComponent(verificationCode)}`;
+
+    let verificationEmail = null;
+    try {
+      verificationEmail = await sendTransactionalEmail(
+        db,
+        {
+          to: cleanEmail,
+          recipientName: cleanName,
+          templateType: 'account_verification',
+          subject: 'Verify your Tiqsey account',
+          text: [
+            `Hi ${cleanName},`,
+            'Welcome to Tiqsey! Please confirm your email address to activate your account and access your bookings and ticket vouchers.',
+            `Verification Link: ${verificationLink}`,
+            'If you did not create a Tiqsey account, you can safely ignore this message or contact support@tiqsey.com.',
+            'Warm regards,\nTiqsey Support',
+          ].join('\n\n'),
+        },
+        apiIntegrationsRuntime
+      );
+    } catch (mailErr) {
+      console.warn('[EmailService] Account verification email dispatch failed:', mailErr);
+    }
+
+    return res.json({
+      success: true,
+      verificationEmailStatus: verificationEmail?.deliveryStatus || 'unconfigured',
+    });
+  });
+
+  // Password Reset Request Rate Limiter & Resend Dispatcher
+  const passwordResetAttempts = new Map<string, { count: number; windowStart: number }>();
+
+  app.post("/api/auth/password-reset", async (req, res) => {
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin" });
+    }
+    const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: "Please enter a valid email address." });
+    }
+
+    const ip = String((req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+    const rateKey = `${ip}:${cleanEmail}`;
+    const now = Date.now();
+    const record = passwordResetAttempts.get(rateKey);
+    if (record && now - record.windowStart < 15 * 60 * 1000) {
+      if (record.count >= 5) {
+        return res.status(429).json({ error: "Too many password reset requests. Please try again in 15 minutes." });
+      }
+      record.count += 1;
+    } else {
+      passwordResetAttempts.set(rateKey, { count: 1, windowStart: now });
+    }
+
+    const resetToken = crypto.randomBytes(24).toString('hex');
+    const appOrigin = String(req.headers.origin || process.env.APP_URL || 'https://tiqsey.com').replace(/\/+$/, '');
+    const resetLink = `${appOrigin}/?reset_password=${encodeURIComponent(resetToken)}`;
+
+    try {
+      await sendTransactionalEmail(
+        db,
+        {
+          to: cleanEmail,
+          templateType: 'password_reset',
+          subject: 'Reset your Tiqsey password',
+          text: [
+            'Hi,',
+            'We received a request to reset the password for your Tiqsey account.',
+            `Password Reset Link: ${resetLink}`,
+            'This link will expire in 30 minutes. If you did not request a password reset, please ignore this email or reach out to support@tiqsey.com.',
+            'Warm regards,\nTiqsey Support',
+          ].join('\n\n'),
+        },
+        apiIntegrationsRuntime
+      );
+    } catch (mailErr) {
+      console.warn('[EmailService] Password reset email dispatch failed:', mailErr);
+    }
+
+    return res.json({
+      success: true,
+      message: "If an account exists for that email address, password reset instructions have been sent.",
+    });
   });
 
   // Login Rate Limiter In-Memory Store
