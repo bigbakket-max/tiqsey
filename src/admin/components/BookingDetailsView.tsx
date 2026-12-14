@@ -508,22 +508,21 @@ export default function BookingDetailsView({
 
       {/* 3. ACTIVE BOOKING CARD */}
       <div className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-6">
-        
-        {/* Left Status Tag Badge */}
-        <div className={`absolute right-full top-6 w-6 sm:w-9 lg:w-11 h-10 sm:h-12 lg:h-14 ${statusColors.bgColor} rounded-tl-2xl rounded-bl-2xl rounded-tr-none rounded-br-none flex items-center justify-center shadow-md ${statusColors.shadowColor} z-10 translate-x-[1px]`}>
-          {statusColors.icon}
-        </div>
-
         {/* Header warning & Status badges */}
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-            <div className="space-y-1">
-              <h2 className="text-base font-extrabold text-slate-900 dark:text-white leading-snug">
-                {booking.attractionName || 'Acropolis of Athens Entry Tickets | Skip-The-Line Admission Tickets'}
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
-                Variant: {booking.variant || 'Acropolis of Athens General Admission Tickets'}
-              </p>
+            <div className="flex items-start gap-3.5 min-w-0">
+              <div className={`w-10 h-10 rounded-xl ${statusColors.bgColor} flex items-center justify-center shadow-sm ${statusColors.shadowColor} shrink-0 mt-0.5`}>
+                {statusColors.icon}
+              </div>
+              <div className="space-y-1 min-w-0">
+                <h2 className="text-base font-extrabold text-slate-900 dark:text-white leading-snug">
+                  {booking.attractionName || 'Acropolis of Athens Entry Tickets | Skip-The-Line Admission Tickets'}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+                  Variant: {booking.variant || 'Acropolis of Athens General Admission Tickets'}
+                </p>
+              </div>
             </div>
 
             {/* Actions buttons Row */}
