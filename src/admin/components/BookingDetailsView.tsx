@@ -9,6 +9,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { EurToInrTooltip } from './EurToInrTooltip';
 import { AllocateVendorModal, VendorAllocationPayload } from './AllocateVendorModal';
 import RejectBookingPage, { RejectBookingPayload } from './RejectBookingPage';
+import ConfirmBookingModal from './ConfirmBookingModal';
 import { downloadTicketVoucher } from '../../utils/ticketDownloader';
 
 interface Passenger {
@@ -98,6 +99,7 @@ export default function BookingDetailsView({
   const [escalationPriority, setEscalationPriority] = useState<'Normal' | 'High' | 'Urgent'>('High');
   const [escalationReason, setEscalationReason] = useState('');
   const [showRejectPage, setShowRejectPage] = useState(false);
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [showModifyModal, setShowModifyModal] = useState(false);
   const [modifyDate, setModifyDate] = useState(booking.bookingDate || '');
   const [modifyTimeSlot, setModifyTimeSlot] = useState(booking.timeslot || '11:30 AM');
@@ -599,19 +601,7 @@ export default function BookingDetailsView({
               {booking.status !== 'confirmed' ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    onUpdateStatus(booking.id, 'confirmed');
-                    setAuditLogs(prev => [
-                      {
-                        id: Date.now().toString(),
-                        title: `Booking confirmed (${booking.bookingRef})`,
-                        time: 'Just now',
-                        color: 'bg-emerald-500',
-                      },
-                      ...prev,
-                    ]);
-                    triggerToast('Booking confirmed successfully!', 'success');
-                  }}
+                  onClick={() => setShowConfirmModal(true)}
                   className="h-[40px] px-4 rounded-[11px] bg-[#ff5a00] hover:bg-[#e85200] active:scale-[0.98] text-white text-[13px] font-bold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap shadow-xs transition-all cursor-pointer"
                 >
                   Confirm Booking
@@ -2554,6 +2544,44 @@ export default function BookingDetailsView({
           </div>
         )}
       </AnimatePresence>
+
+      <ConfirmBookingModal
+        isOpen={showConfirmModal}
+        booking={booking}
+        timeSlot={timeSlot}
+        onClose={() => setShowConfirmModal(false)}
+        onConfirm={(attachedFiles) => {
+          onUpdateStatus(booking.id, 'confirmed');
+          if (attachedFiles.length > 0) {
+            const voucherList = attachedFiles.map((f) => f.name).join(', ');
+            const voucherNote = `[CONFIRMED] Attached vouchers: ${voucherList}`;
+            const mergedNotes = adminNotes.trim()
+              ? `${adminNotes.trim()}\n${voucherNote}`
+              : voucherNote;
+            setAdminNotes(mergedNotes);
+            onUpdateBooking({ ...booking, status: 'confirmed', notes: mergedNotes });
+          }
+          setAuditLogs(prev => [
+            {
+              id: Date.now().toString(),
+              title:
+                attachedFiles.length > 0
+                  ? `Booking confirmed (${booking.bookingRef}) with ${attachedFiles.length} voucher${attachedFiles.length > 1 ? 's' : ''} attached`
+                  : `Booking confirmed (${booking.bookingRef})`,
+              time: 'Just now',
+              color: 'bg-emerald-500',
+            },
+            ...prev,
+          ]);
+          setShowConfirmModal(false);
+          triggerToast(
+            attachedFiles.length > 0
+              ? `Booking confirmed with ${attachedFiles.length} voucher${attachedFiles.length > 1 ? 's' : ''} attached!`
+              : 'Booking confirmed successfully!',
+            'success'
+          );
+        }}
+      />
 
       <AllocateVendorModal 
         isOpen={showAllocateVendorModal} 
