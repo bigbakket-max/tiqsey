@@ -527,21 +527,21 @@ export default function BookingDetailsView({
 
             {/* Actions buttons Row */}
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={booking.status}
-                onChange={(e) => {
-                  const newSt = e.target.value;
-                  onUpdateStatus(booking.id, newSt);
-                  triggerToast(`Booking status updated to ${newSt.toUpperCase()}`, "success");
-                }}
-                className="min-h-[38px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold rounded-xl px-3 py-1.5 focus:outline-none focus:border-brand cursor-pointer shadow-xs"
+              <span
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center whitespace-nowrap select-none ${
+                  booking.status === 'pending'
+                    ? 'bg-[#fff2d6] dark:bg-amber-500/15 text-[#d97706] dark:text-amber-300 border border-[#fde0a3] dark:border-amber-500/30'
+                    : booking.status === 'confirmed'
+                    ? 'bg-[#e5f7ec] dark:bg-emerald-500/15 text-[#15803d] dark:text-emerald-300 border border-[#bce9cd] dark:border-emerald-500/30'
+                    : booking.status === 'completed'
+                    ? 'bg-[#e8f3ff] dark:bg-sky-500/15 text-[#0369a1] dark:text-sky-300 border border-[#c2e0ff] dark:border-sky-500/30'
+                    : booking.status === 'cancelled'
+                    ? 'bg-[#feecef] dark:bg-rose-500/15 text-[#be123c] dark:text-rose-300 border border-[#fecdd3] dark:border-rose-500/30'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                }`}
               >
-                <option value="confirmed">Confirmed</option>
-                <option value="pending">Pending</option>
-                <option value="completed">Completed</option>
-                <option value="cancelled">Cancelled</option>
-                <option value="rejected">Rejected</option>
-              </select>
+                {(booking.status || 'pending').replace(/_/g, ' ')}
+              </span>
               {booking.status !== 'cancelled' && (
                 <button
                   type="button"
