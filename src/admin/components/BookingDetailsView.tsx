@@ -525,7 +525,12 @@ export default function BookingDetailsView({
       case 'pending':
         return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-orange-500/10 text-orange-600 border border-orange-200/50 uppercase tracking-wider">CONFIRMATION PENDING</span>;
       case 'completed':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-sky-500/10 text-sky-600 border border-sky-200/50 uppercase tracking-wider">COMPLETED</span>;
+        return (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[10px] font-black bg-emerald-500/10 text-[#1e7e4f] dark:text-emerald-400 border border-emerald-200/60 uppercase tracking-wider">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#1e7e4f] dark:bg-emerald-400" />
+            COMPLETED
+          </span>
+        );
       case 'cancelled':
         return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-red-500/10 text-red-600 border border-red-200/50 uppercase tracking-wider">CANCELLED</span>;
       case 'rejected':
@@ -546,19 +551,19 @@ export default function BookingDetailsView({
   const normBookingStatus = permissions.normalizedStatus;
   const statusColors = {
     borderColor: normBookingStatus === 'confirmed' ? 'border-emerald-500' 
-      : normBookingStatus === 'completed' ? 'border-sky-500'
+      : normBookingStatus === 'completed' ? 'border-[#1e7e4f]'
       : normBookingStatus === 'cancelled' || normBookingStatus === 'rejected' ? 'border-rose-500'
       : normBookingStatus === 'voucher_sent' ? 'border-indigo-500'
       : normBookingStatus === 'refunded' ? 'border-purple-500'
       : 'border-[#ff9500]',
     bgColor: normBookingStatus === 'confirmed' ? 'bg-emerald-500' 
-      : normBookingStatus === 'completed' ? 'bg-sky-500'
+      : normBookingStatus === 'completed' ? 'bg-[#1e7e4f]'
       : normBookingStatus === 'cancelled' || normBookingStatus === 'rejected' ? 'bg-rose-500'
       : normBookingStatus === 'voucher_sent' ? 'bg-indigo-500'
       : normBookingStatus === 'refunded' ? 'bg-purple-500'
       : 'bg-[#ff9500]',
     shadowColor: normBookingStatus === 'confirmed' ? 'shadow-emerald-500/10' 
-      : normBookingStatus === 'completed' ? 'shadow-sky-500/10'
+      : normBookingStatus === 'completed' ? 'shadow-emerald-600/10'
       : normBookingStatus === 'cancelled' || normBookingStatus === 'rejected' ? 'shadow-rose-500/10'
       : normBookingStatus === 'voucher_sent' ? 'shadow-indigo-500/10'
       : normBookingStatus === 'refunded' ? 'shadow-purple-500/10'
@@ -891,8 +896,8 @@ export default function BookingDetailsView({
                 </button>
               )}
 
-              {/* Rule 2 (Confirmed) & Rule 3 (Completed when policy permits): Primary Cancel Booking CTA */}
-              {permissions.showCancelAction && permissions.canCancel && (
+              {/* Rule 2 (Confirmed): Primary Cancel Booking CTA */}
+              {permissions.normalizedStatus === 'confirmed' && permissions.showCancelAction && permissions.canCancel && (
                 <button
                   type="button"
                   disabled={isSubmittingTransition}
@@ -901,17 +906,6 @@ export default function BookingDetailsView({
                 >
                   Cancel Booking
                 </button>
-              )}
-
-              {/* Rule 3 (Completed when policy blocks cancellation): Subtle Policy Notice */}
-              {permissions.normalizedStatus === 'completed' && !permissions.canCancel && (
-                <span
-                  title={permissions.cancelBlockedReason}
-                  className="h-[40px] px-3.5 rounded-[11px] bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap select-none"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                  Cancellation Closed by Policy
-                </span>
               )}
 
               <button
@@ -925,6 +919,23 @@ export default function BookingDetailsView({
               >
                 Raise escalation
               </button>
+
+              {/* Completed Bookings: Direct Modify booking button alongside Raise escalation */}
+              {permissions.normalizedStatus === 'completed' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModifyDate(booking.bookingDate || '');
+                    setModifyTimeSlot(booking.timeslot || timeSlot || '');
+                    setModifyTravelers(booking.travelers || 1);
+                    setModifyVariant(booking.variant || '');
+                    setShowModifyModal(true);
+                  }}
+                  className="h-[40px] px-4 rounded-[11px] bg-white dark:bg-slate-900 border border-slate-300/90 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-900 dark:text-slate-100 text-[13px] font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
+                >
+                  Modify booking
+                </button>
+              )}
 
               <div className="relative" ref={actionMenuRef}>
                 <button
@@ -969,7 +980,7 @@ export default function BookingDetailsView({
                           </button>
                         )}
 
-                        {/* Modify booking is available for active (pending / confirmed) bookings */}
+                        {/* Modify booking in dropdown for Pending / Confirmed (Completed displays it in top bar) */}
                         {(permissions.normalizedStatus === 'pending' || permissions.normalizedStatus === 'confirmed') && (
                           <button
                             type="button"
@@ -1014,9 +1025,38 @@ export default function BookingDetailsView({
                               setShowActionMenu(false);
                               setShowCancelConfirm(true);
                             }}
-                            className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                            className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-[#b83b2e] dark:text-rose-400 hover:bg-rose-50/80 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
                           >
                             Cancel booking
+                          </button>
+                        )}
+
+                        {/* Rule 3: Completed booking explicitly locked by non-refundable / business policy */}
+                        {permissions.normalizedStatus === 'completed' && !permissions.canCancel && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled
+                            className="w-full text-left px-3.5 py-2.5 rounded-xl cursor-not-allowed"
+                          >
+                            <span className="block text-[14px] font-bold text-slate-400 dark:text-slate-500">
+                              Cancel booking
+                            </span>
+                            <span className="block text-[12px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                              {permissions.cancelBlockedReason || 'not permitted by policy'}
+                            </span>
+                          </button>
+                        )}
+
+                        {/* Move to Payment Due (disabled) — shown for Completed & Confirmation Pending menus */}
+                        {(permissions.normalizedStatus === 'completed' || permissions.normalizedStatus === 'pending') && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled
+                            className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-slate-400 dark:text-slate-500 cursor-not-allowed"
+                          >
+                            Move to Payment Due
                           </button>
                         )}
 
@@ -1048,12 +1088,53 @@ export default function BookingDetailsView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <StatusBadge status={booking.status} />
-            <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80">
-              Direct Booking
-            </span>
-          </div>
+          {permissions.normalizedStatus === 'completed' ? (
+            <div className="flex flex-wrap items-end justify-between gap-4 pt-1">
+              <div className="space-y-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Status
+                </p>
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#1e7e4f] dark:bg-emerald-400 shrink-0" />
+                  <span className="text-xl font-extrabold text-[#1e7e4f] dark:text-emerald-400 leading-none tracking-tight">
+                    Completed
+                  </span>
+                </div>
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400 pt-0.5">
+                  Travelled{' '}
+                  {(() => {
+                    const raw = String(booking.bookingDate || '').trim();
+                    if (!raw) return 'Scheduled';
+                    const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+                    if (iso) {
+                      const d = new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]), 12));
+                      return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+                    }
+                    return raw;
+                  })()}
+                </p>
+              </div>
+
+              <div className="flex items-baseline gap-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Total
+                </span>
+                <span className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums">
+                  {booking.paymentCurrency || 'USD'}{' '}
+                  {Number(
+                    booking.paymentPrice !== undefined ? booking.paymentPrice : booking.totalPrice || 0
+                  ).toFixed(2)}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <StatusBadge status={booking.status} />
+              <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80">
+                Direct Booking
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Travel Specs Grid - Clean Responsive Tiles */}

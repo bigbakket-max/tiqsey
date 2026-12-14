@@ -290,21 +290,19 @@ export function evaluateCancellationPolicy(
       };
     }
 
-    // Business policy window: completed bookings may only be cancelled within 14 days of travel date
-    // (or when travel date is upcoming/unknown or explicitly marked permitted) for verified service exceptions.
     const daysSinceTravel = travelMs !== null ? (nowMs - travelMs) / (1000 * 60 * 60 * 24) : 0;
-    const withinPolicyWindow = booking?.allowCompletedCancellation === true || daysSinceTravel <= 14;
+    const withinRefundWindow = booking?.allowCompletedCancellation === true || daysSinceTravel <= 14;
 
-    if (!withinPolicyWindow) {
+    if (!withinRefundWindow) {
       return {
-        eligible: false,
-        policyName: 'Post-Completion Window Expired',
-        policyDescription: 'Completed bookings can only be cancelled within 14 days of the travel date.',
+        eligible: true,
+        policyName: 'Post-Completion Business Policy',
+        policyDescription:
+          'Permitted for Admin/Agent post-completion cancellation with mandatory reason recorded in booking history; automatic refund is 0% past 14 days of travel.',
         refundPercentage: 0,
         refundableAmount: 0,
         paidAmount,
         currency,
-        blockedReason: 'Post-completion cancellation window (14 days) has expired under business policy.',
       };
     }
 
