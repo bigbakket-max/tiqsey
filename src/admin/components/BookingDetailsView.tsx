@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   ArrowLeft, Copy, MoreVertical, AlertTriangle, User, Layers, Wallet, Receipt, Mail, Phone, MapPin, 
   Calendar, Clock, ChevronDown, ChevronUp, Plus, Ticket, Edit, CheckCircle2, 
@@ -8,6 +8,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { EurToInrTooltip } from './EurToInrTooltip';
 import { AllocateVendorModal, VendorAllocationPayload } from './AllocateVendorModal';
+import RejectBookingPage, { RejectBookingPayload } from './RejectBookingPage';
 import { downloadTicketVoucher } from '../../utils/ticketDownloader';
 
 interface Passenger {
@@ -91,6 +92,17 @@ export default function BookingDetailsView({
   const [newPassengerType, setNewPassengerType] = useState<'Adult' | 'Child'>('Adult');
   const [showAllocateVendorModal, setShowAllocateVendorModal] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [showActionMenu, setShowActionMenu] = useState(false);
+  const actionMenuRef = useRef<HTMLDivElement>(null);
+  const [showEscalationModal, setShowEscalationModal] = useState(false);
+  const [escalationPriority, setEscalationPriority] = useState<'Normal' | 'High' | 'Urgent'>('High');
+  const [escalationReason, setEscalationReason] = useState('');
+  const [showRejectPage, setShowRejectPage] = useState(false);
+  const [showModifyModal, setShowModifyModal] = useState(false);
+  const [modifyDate, setModifyDate] = useState(booking.bookingDate || '');
+  const [modifyTimeSlot, setModifyTimeSlot] = useState(booking.timeslot || '11:30 AM');
+  const [modifyTravelers, setModifyTravelers] = useState<number>(booking.travelers || 1);
+  const [modifyVariant, setModifyVariant] = useState(booking.variant || '');
   const [adminNotes, setAdminNotes] = useState(booking.notes || '');
   const [isSavingNotes, setIsSavingNotes] = useState(false);
   const [auditLogs, setAuditLogs] = useState<Array<{ id: string; title: string; time: string; color: string }>>([
@@ -98,6 +110,26 @@ export default function BookingDetailsView({
     { id: '2', title: `Status synced: ${booking.status.toUpperCase()}`, time: 'Just now', color: 'bg-blue-500' }
   ]);
   const [showAllHistory, setShowAllHistory] = useState(true);
+
+  useEffect(() => {
+    if (!showActionMenu) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (actionMenuRef.current && !actionMenuRef.current.contains(event.target as Node)) {
+        setShowActionMenu(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowActionMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showActionMenu]);
 
   const triggerToast = (message: string, type: 'success' | 'info' | 'error' = 'success') => {
     setToastMessage(message);
@@ -222,6 +254,8 @@ export default function BookingDetailsView({
         return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-red-500/10 text-red-600 border border-red-200/50 uppercase tracking-wider">CANCELLED</span>;
       case 'rejected':
         return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-500/10 text-slate-500 border border-slate-200/50 uppercase tracking-wider">REJECTED</span>;
+      case 'payment_due':
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-amber-500/10 text-amber-600 border border-amber-200/60 uppercase tracking-wider">PAYMENT DUE</span>;
       default:
         return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-500/10 text-slate-600 border border-slate-200/50 uppercase tracking-wider">{status.replace(/_/g, ' ').toUpperCase()}</span>;
     }
@@ -245,6 +279,41 @@ export default function BookingDetailsView({
       : 'shadow-orange-500/10',
     icon: <Lightbulb className="w-5 h-5 text-white" />
   };
+
+  if (showRejectPage) {
+    return (
+      <RejectBookingPage
+        booking={booking}
+        onBack={() => setShowRejectPage(false)}
+        onConfirmReject={(payload: RejectBookingPayload) => {
+          onUpdateStatus(booking.id, 'rejected');
+          const refundSummary =
+            payload.refundMethod === 'partial'
+              ? `Partial Refund (${payload.currency} ${payload.realCashAmount} Real Cash + ${payload.currency} ${payload.thrillcashAmount} Thrillcash+)`
+              : `${payload.refundMethodLabel} (${payload.currency} ${payload.refundAmount})`;
+          const rejectNote = `[REJECTED] Reason: ${payload.reason} | Refund: ${refundSummary}${
+            payload.comment ? ` | Note: ${payload.comment}` : ''
+          }`;
+          const mergedNotes = adminNotes.trim()
+            ? `${adminNotes.trim()}\n${rejectNote}`
+            : rejectNote;
+          setAdminNotes(mergedNotes);
+          onUpdateBooking({ ...booking, status: 'rejected', notes: mergedNotes });
+          setAuditLogs(prev => [
+            {
+              id: Date.now().toString(),
+              title: `Booking rejected (${payload.reason}) — ${refundSummary}`,
+              time: 'Just now',
+              color: 'bg-rose-500',
+            },
+            ...prev,
+          ]);
+          setShowRejectPage(false);
+          triggerToast(`Booking ${payload.pnrConfirmed} rejected and refund initiated.`, 'info');
+        }}
+      />
+    );
+  }
 
   return (
     <div 
@@ -526,43 +595,211 @@ export default function BookingDetailsView({
             </div>
 
             {/* Actions buttons Row */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center whitespace-nowrap select-none ${
-                  booking.status === 'pending'
-                    ? 'bg-[#fff2d6] dark:bg-amber-500/15 text-[#d97706] dark:text-amber-300 border border-[#fde0a3] dark:border-amber-500/30'
-                    : booking.status === 'confirmed'
-                    ? 'bg-[#e5f7ec] dark:bg-emerald-500/15 text-[#15803d] dark:text-emerald-300 border border-[#bce9cd] dark:border-emerald-500/30'
-                    : booking.status === 'completed'
-                    ? 'bg-[#e8f3ff] dark:bg-sky-500/15 text-[#0369a1] dark:text-sky-300 border border-[#c2e0ff] dark:border-sky-500/30'
-                    : booking.status === 'cancelled'
-                    ? 'bg-[#feecef] dark:bg-rose-500/15 text-[#be123c] dark:text-rose-300 border border-[#fecdd3] dark:border-rose-500/30'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
-                }`}
-              >
-                {(booking.status || 'pending').replace(/_/g, ' ')}
-              </span>
-              {booking.status !== 'cancelled' && (
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {booking.status !== 'confirmed' ? (
                 <button
-                  type="button"
-                  onClick={() => setShowCancelConfirm(true)}
-                  className="min-h-[38px] border border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 dark:text-rose-400 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
-                >
-                  Cancel
-                </button>
-              )}
-              {booking.status !== 'confirmed' && (
-                <button 
                   type="button"
                   onClick={() => {
                     onUpdateStatus(booking.id, 'confirmed');
-                    triggerToast("Booking marked as CONFIRMED successfully!", "success");
+                    setAuditLogs(prev => [
+                      {
+                        id: Date.now().toString(),
+                        title: `Booking confirmed (${booking.bookingRef})`,
+                        time: 'Just now',
+                        color: 'bg-emerald-500',
+                      },
+                      ...prev,
+                    ]);
+                    triggerToast('Booking confirmed successfully!', 'success');
                   }}
-                  className="min-h-[38px] bg-brand hover:opacity-90 text-white px-4 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer shadow-xs"
+                  className="h-[40px] px-4 rounded-[11px] bg-[#ff5a00] hover:bg-[#e85200] active:scale-[0.98] text-white text-[13px] font-bold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap shadow-xs transition-all cursor-pointer"
                 >
-                  Confirm
+                  Confirm Booking
                 </button>
+              ) : (
+                <span className="h-[40px] px-3.5 rounded-[11px] bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 text-[13px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap select-none">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  Confirmed
+                </span>
               )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setEscalationPriority('High');
+                  setEscalationReason('');
+                  setShowEscalationModal(true);
+                }}
+                className="h-[40px] px-4 rounded-[11px] bg-white dark:bg-slate-900 border border-slate-300/90 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-900 dark:text-slate-100 text-[13px] font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
+              >
+                Raise escalation
+              </button>
+
+              <div className="relative" ref={actionMenuRef}>
+                <button
+                  type="button"
+                  aria-label="More booking actions"
+                  aria-expanded={showActionMenu}
+                  aria-haspopup="menu"
+                  onClick={() => setShowActionMenu(prev => !prev)}
+                  className={`w-[40px] h-[40px] rounded-[11px] bg-white dark:bg-slate-900 border transition-colors inline-flex items-center justify-center cursor-pointer ${
+                    showActionMenu
+                      ? 'border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white'
+                      : 'border-slate-300/90 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  <MoreVertical className="w-4 h-4" />
+                </button>
+
+                <AnimatePresence>
+                  {showActionMenu && (
+                    <motion.div
+                      role="menu"
+                      initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                      transition={{ duration: 0.14, ease: 'easeOut' }}
+                      className="absolute right-0 top-full mt-2 w-[256px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 shadow-[0_14px_40px_-6px_rgba(15,23,42,0.16)] p-2 z-40"
+                    >
+                      {(() => {
+                        const isPending = booking.status === 'pending';
+                        const isCancelled = booking.status === 'cancelled';
+                        const isRejected = booking.status === 'rejected';
+                        const canReject = !isRejected && !isCancelled;
+                        const canCancel = !isPending && !isCancelled;
+                        const canMoveToPaymentDue =
+                          !isPending &&
+                          booking.status !== 'payment_due' &&
+                          !isCancelled &&
+                          !isRejected;
+
+                        return (
+                          <div className="flex flex-col gap-0.5">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={!canReject}
+                              onClick={() => {
+                                setShowActionMenu(false);
+                                setShowRejectPage(true);
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold transition-colors ${
+                                canReject
+                                  ? 'text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 cursor-pointer'
+                                  : 'text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                              }`}
+                            >
+                              Reject Booking
+                            </button>
+
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setShowActionMenu(false);
+                                setModifyDate(booking.bookingDate || '');
+                                setModifyTimeSlot(booking.timeslot || timeSlot || '');
+                                setModifyTravelers(booking.travelers || 1);
+                                setModifyVariant(booking.variant || '');
+                                setShowModifyModal(true);
+                              }}
+                              className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            >
+                              Modify booking
+                            </button>
+
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={!canCancel}
+                              onClick={() => {
+                                if (!canCancel) return;
+                                setShowActionMenu(false);
+                                setShowCancelConfirm(true);
+                              }}
+                              className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-colors ${
+                                canCancel
+                                  ? 'hover:bg-slate-100/80 dark:hover:bg-slate-800 cursor-pointer'
+                                  : 'cursor-not-allowed'
+                              }`}
+                            >
+                              <span
+                                className={`block text-[14px] font-bold ${
+                                  canCancel
+                                    ? 'text-slate-900 dark:text-slate-100'
+                                    : 'text-slate-400 dark:text-slate-500'
+                                }`}
+                              >
+                                Cancel booking
+                              </span>
+                              {isPending && (
+                                <span className="block text-[12px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                                  not for confirmation pending bookings
+                                </span>
+                              )}
+                              {isCancelled && (
+                                <span className="block text-[12px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                                  booking already cancelled
+                                </span>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={!canMoveToPaymentDue}
+                              onClick={() => {
+                                if (!canMoveToPaymentDue) return;
+                                setShowActionMenu(false);
+                                onUpdateStatus(booking.id, 'payment_due');
+                                setAuditLogs(prev => [
+                                  {
+                                    id: Date.now().toString(),
+                                    title: `Moved to Payment Due (${booking.bookingRef})`,
+                                    time: 'Just now',
+                                    color: 'bg-amber-500',
+                                  },
+                                  ...prev,
+                                ]);
+                                triggerToast('Booking moved to Payment Due.', 'info');
+                              }}
+                              className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold transition-colors ${
+                                canMoveToPaymentDue
+                                  ? 'text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 cursor-pointer'
+                                  : 'text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                              }`}
+                            >
+                              Move to Payment Due
+                            </button>
+
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setShowActionMenu(false);
+                                setAuditLogs(prev => [
+                                  {
+                                    id: Date.now().toString(),
+                                    title: `TMS sync retriggered for ${booking.bookingRef}`,
+                                    time: 'Just now',
+                                    color: 'bg-sky-500',
+                                  },
+                                  ...prev,
+                                ]);
+                                triggerToast(`TMS retriggered for ${booking.bookingRef}.`, 'info');
+                              }}
+                              className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            >
+                              Retrigger TMS
+                            </button>
+                          </div>
+                        );
+                      })()}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
           </div>
 
@@ -2058,12 +2295,259 @@ export default function BookingDetailsView({
                   type="button"
                   onClick={() => {
                     onUpdateStatus(booking.id, 'cancelled');
+                    setAuditLogs(prev => [
+                      {
+                        id: Date.now().toString(),
+                        title: `Booking cancelled (${booking.bookingRef})`,
+                        time: 'Just now',
+                        color: 'bg-rose-500',
+                      },
+                      ...prev,
+                    ]);
                     setShowCancelConfirm(false);
                     triggerToast("Booking marked as CANCELLED.", "info");
                   }}
                   className="min-h-[38px] px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg cursor-pointer shadow-xs"
                 >
                   Yes, Cancel Booking
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Raise Escalation Modal */}
+      <AnimatePresence>
+        {showEscalationModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full max-h-[90dvh] flex flex-col overflow-hidden"
+            >
+              <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
+                    <AlertTriangle className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Raise Escalation</h3>
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Ref: {booking.bookingRef}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowEscalationModal(false)}
+                  className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4 overflow-y-auto">
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Priority
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['Normal', 'High', 'Urgent'] as const).map((level) => (
+                      <button
+                        key={level}
+                        type="button"
+                        onClick={() => setEscalationPriority(level)}
+                        className={`h-[36px] rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                          escalationPriority === level
+                            ? level === 'Urgent'
+                              ? 'bg-rose-50 dark:bg-rose-500/15 border-rose-300 dark:border-rose-500/40 text-rose-700 dark:text-rose-300'
+                              : level === 'High'
+                              ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/40 text-amber-700 dark:text-amber-300'
+                              : 'bg-blue-50 dark:bg-blue-500/15 border-blue-300 dark:border-blue-500/40 text-blue-700 dark:text-blue-300'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {level}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Escalation Details
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={escalationReason}
+                    onChange={(e) => setEscalationReason(e.target.value)}
+                    placeholder="Describe the supplier issue, voucher delay, or customer request..."
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#ff5a00]/20 focus:border-[#ff5a00]"
+                  />
+                </div>
+              </div>
+
+              <div className="p-4 bg-slate-50 dark:bg-slate-950/50 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowEscalationModal(false)}
+                  className="min-h-[38px] px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const reasonText = escalationReason.trim() || 'Escalated for operations review';
+                    const escalationNote = `[ESCALATION - ${escalationPriority}] ${reasonText}`;
+                    const mergedNotes = adminNotes.trim()
+                      ? `${adminNotes.trim()}\n${escalationNote}`
+                      : escalationNote;
+                    setAdminNotes(mergedNotes);
+                    onUpdateBooking({ ...booking, notes: mergedNotes });
+                    setAuditLogs(prev => [
+                      {
+                        id: Date.now().toString(),
+                        title: `Escalation raised (${escalationPriority}): ${reasonText}`,
+                        time: 'Just now',
+                        color: 'bg-amber-500',
+                      },
+                      ...prev,
+                    ]);
+                    setShowEscalationModal(false);
+                    triggerToast(`${escalationPriority} priority escalation raised.`, 'success');
+                  }}
+                  className="min-h-[38px] px-4 py-2 text-xs font-bold text-white bg-[#ff5a00] hover:bg-[#e85200] rounded-xl cursor-pointer shadow-xs"
+                >
+                  Submit Escalation
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Modify Booking Modal */}
+      <AnimatePresence>
+        {showModifyModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full max-h-[90dvh] flex flex-col overflow-hidden"
+            >
+              <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
+                    <Edit className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Modify Booking</h3>
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Ref: {booking.bookingRef}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowModifyModal(false)}
+                  className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4 overflow-y-auto">
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Variant
+                  </label>
+                  <input
+                    type="text"
+                    value={modifyVariant}
+                    onChange={(e) => setModifyVariant(e.target.value)}
+                    className="w-full h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Date of Travel
+                    </label>
+                    <input
+                      type="text"
+                      value={modifyDate}
+                      onChange={(e) => setModifyDate(e.target.value)}
+                      placeholder="e.g. 30 Jun 2026"
+                      className="w-full h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Time Slot
+                    </label>
+                    <input
+                      type="text"
+                      value={modifyTimeSlot}
+                      onChange={(e) => setModifyTimeSlot(e.target.value)}
+                      placeholder="e.g. 11:30 AM"
+                      className="w-full h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Travelers
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    value={modifyTravelers}
+                    onChange={(e) => setModifyTravelers(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-full h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div className="p-4 bg-slate-50 dark:bg-slate-950/50 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowModifyModal(false)}
+                  className="min-h-[38px] px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const updatedDate = modifyDate.trim() || booking.bookingDate;
+                    const updatedSlot = modifyTimeSlot.trim() || timeSlot;
+                    const updatedVariant = modifyVariant.trim() || booking.variant;
+                    setTimeSlot(updatedSlot);
+                    onUpdateBooking({
+                      ...booking,
+                      bookingDate: updatedDate,
+                      timeslot: updatedSlot,
+                      travelers: modifyTravelers,
+                      variant: updatedVariant,
+                    });
+                    setAuditLogs(prev => [
+                      {
+                        id: Date.now().toString(),
+                        title: `Booking modified (${updatedDate}, ${updatedSlot}, ${modifyTravelers} travelers)`,
+                        time: 'Just now',
+                        color: 'bg-blue-500',
+                      },
+                      ...prev,
+                    ]);
+                    setShowModifyModal(false);
+                    triggerToast('Booking details updated successfully!', 'success');
+                  }}
+                  className="min-h-[38px] px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl cursor-pointer shadow-xs"
+                >
+                  Save Changes
                 </button>
               </div>
             </motion.div>

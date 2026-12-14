@@ -156,9 +156,15 @@ export default defineConfig(({ mode }) => {
       dedupe: ['react', 'react-dom'],
     },
 
+    esbuild: {
+      target: 'es2020',
+    },
     optimizeDeps: {
       entries: [entryHtml],
       include: ['react', 'react-dom', 'react-router-dom'],
+      esbuildOptions: {
+        target: 'es2020',
+      },
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
