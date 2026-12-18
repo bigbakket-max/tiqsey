@@ -41,6 +41,7 @@ import { TRAVEL_AVATARS } from '../utils/avatars';
 import { uploadAndOptimizeImage } from '../utils/imageUpload';
 import { downloadTicketVoucher } from '../utils/ticketDownloader';
 import AvatarCropperModal from './AvatarCropperModal';
+import UserAvatar from './UserAvatar';
 import { Theme, UserNotificationPreferences } from '../types';
 
 interface ProfilePageProps {
@@ -127,7 +128,7 @@ export default function ProfilePage({
 
   // Avatar studio & cropper state
   const [selectedAvatarUrl, setSelectedAvatarUrl] = useState<string>(
-    user?.avatarUrl || TRAVEL_AVATARS[0].url
+    user?.avatarUrl || ''
   );
   const [avatarSearch, setAvatarSearch] = useState('');
   const [avatarFilter, setAvatarFilter] = useState<AvatarCategoryFilter>('all');
@@ -178,7 +179,7 @@ export default function ProfilePage({
     setPhoneDraft(user.phone || '');
     setLocationDraft(user.location || '');
     setBioDraft(user.bio || '');
-    setSelectedAvatarUrl(user.avatarUrl || TRAVEL_AVATARS[0].url);
+    setSelectedAvatarUrl(user.avatarUrl || '');
     setNotifPrefs({
       ...DEFAULT_NOTIFICATIONS,
       ...(user.preferences || {}),
@@ -229,7 +230,7 @@ export default function ProfilePage({
   );
 
   const isAvatarDirty = Boolean(
-    user && selectedAvatarUrl !== (user.avatarUrl || TRAVEL_AVATARS[0].url)
+    user && selectedAvatarUrl !== (user.avatarUrl || '')
   );
 
   const isPrefsDirty = Boolean(
@@ -570,11 +571,11 @@ export default function ProfilePage({
   const activeAvatarSrc =
     activeTab === 'avatar'
       ? selectedAvatarUrl
-      : user.avatarUrl || selectedAvatarUrl || TRAVEL_AVATARS[0].url;
+      : user.avatarUrl || selectedAvatarUrl || '';
 
   return (
     <div className="min-h-[100dvh] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 py-6 sm:py-10 pb-24 lg:pb-12 px-4 sm:px-6 lg:px-8 transition-colors duration-200">
-      <div className="max-w-5xl mx-auto space-y-6">
+      <div className="max-w-6xl mx-auto space-y-6">
         {/* Back Navigation */}
         <div className="flex items-center justify-between gap-4">
           <button
@@ -600,12 +601,10 @@ export default function ProfilePage({
               {/* Avatar with quick studio edit button */}
               <div className="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0">
                 <div className="w-full h-full rounded-full p-0.5 ring-2 ring-[#E3000F]/80 bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                  <img
+                  <UserAvatar
                     src={activeAvatarSrc}
-                    alt={user.name}
-                    className="w-full h-full rounded-full object-cover"
-                    referrerPolicy="no-referrer"
-                    decoding="async"
+                    name={user.name}
+                    iconClassName="w-9 h-9 sm:w-10 sm:h-10"
                   />
                 </div>
                 <button
@@ -732,48 +731,48 @@ export default function ProfilePage({
           </div>
         </section>
 
-        {/* Horizontal Segmented Tab Bar */}
-        <nav
-          aria-label="Profile sections"
-          className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-2 sm:px-4 flex items-center gap-1 overflow-x-auto no-scrollbar"
-        >
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.id;
-            const showDirtyDot =
-              (tab.id === 'personal' && isPersonalDirty) ||
-              (tab.id === 'avatar' && isAvatarDirty) ||
-              (tab.id === 'preferences' && isPrefsDirty);
+        {/* Vertical Sidebar Navigation + Active Tab Workspace */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <nav
+            aria-label="Profile sections"
+            className="lg:col-span-3 lg:sticky lg:top-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-2 flex flex-col gap-1"
+          >
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.id;
+              const isDirty =
+                (tab.id === 'personal' && isPersonalDirty) ||
+                (tab.id === 'avatar' && isAvatarDirty) ||
+                (tab.id === 'preferences' && isPrefsDirty);
 
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                aria-current={isActive ? 'page' : undefined}
-                className={`relative min-h-[48px] px-3.5 sm:px-4 inline-flex items-center gap-2 text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
-                  isActive
-                    ? 'text-[#E3000F]'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-                }`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-                {showDirtyDot && (
-                  <span
-                    className="w-1.5 h-1.5 rounded-full bg-amber-500"
-                    title="Unsaved changes"
-                  />
-                )}
-                {isActive && (
-                  <span className="absolute bottom-0 left-3 right-3 h-0.5 bg-[#E3000F] rounded-t-full" />
-                )}
-              </button>
-            );
-          })}
-        </nav>
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-2 text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-rose-50/90 dark:bg-rose-950/35 text-[#E3000F]'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/50'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2.5 min-w-0">
+                    <span className="shrink-0">{tab.icon}</span>
+                    <span className="truncate">{tab.label}</span>
+                  </span>
+                  {isDirty && (
+                    <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400 shrink-0">
+                      Unsaved
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
 
-        {/* Active Tab Workspace */}
-        <AnimatePresence mode="wait">
+          <div className="lg:col-span-9 min-w-0">
+            {/* Active Tab Workspace */}
+            <AnimatePresence mode="wait">
           {activeTab === 'overview' && (
             <motion.div
               key="overview"
@@ -1238,11 +1237,10 @@ export default function ProfilePage({
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 pb-6 border-b border-slate-200 dark:border-slate-800">
                 <div className="flex items-center gap-4">
                   <div className="w-20 h-20 rounded-full ring-2 ring-[#E3000F] overflow-hidden bg-slate-100 dark:bg-slate-800 shrink-0">
-                    <img
+                    <UserAvatar
                       src={selectedAvatarUrl}
-                      alt="Selected avatar preview"
-                      className="w-full h-full object-cover"
-                      referrerPolicy="no-referrer"
+                      name="Selected avatar preview"
+                      iconClassName="w-8 h-8"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1250,7 +1248,7 @@ export default function ProfilePage({
                       Avatar Studio
                     </h2>
                     <p className="text-sm text-slate-500 dark:text-slate-400">
-                      Upload and crop your own portrait, or choose from 24 illustrated travel characters.
+                      Upload and crop your own portrait, choose an illustrated character, or keep the default profile icon.
                     </p>
                   </div>
                 </div>
@@ -1263,6 +1261,19 @@ export default function ProfilePage({
                     onChange={handleAvatarFileChosen}
                     className="hidden"
                   />
+                  {selectedAvatarUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedAvatarUrl('');
+                        setAvatarFeedback(null);
+                      }}
+                      className="min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                    >
+                      <UserIcon className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+                      <span>Use Profile Icon</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => avatarInputRef.current?.click()}
@@ -1894,7 +1905,9 @@ export default function ProfilePage({
               </div>
             </motion.div>
           )}
-        </AnimatePresence>
+            </AnimatePresence>
+          </div>
+        </div>
       </div>
 
       {/* Interactive Square / Circular-Safe Portrait Cropper */}

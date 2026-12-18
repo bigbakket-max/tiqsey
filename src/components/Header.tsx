@@ -29,6 +29,7 @@ import { useWishlist } from "../contexts/WishlistContext";
 import { Currency, Language } from "../types";
 import SettingsModal from "./SettingsModal";
 import SearchBar from "./SearchBar";
+import UserAvatar from "./UserAvatar";
 import { POPULAR_ATTRACTIONS } from "../data/mockData";
 import {
   getCurrencyFlag,
@@ -939,10 +940,10 @@ export default function Header({
                     className="flex items-center gap-2 px-2 py-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                   >
                     <div className="w-8 h-8 rounded-full border-2 border-brand p-[1px] bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden shrink-0">
-                      <img 
-                        src={user.avatarUrl} 
-                        alt={user.name} 
-                        className="w-full h-full rounded-full object-cover" 
+                      <UserAvatar
+                        src={user.avatarUrl}
+                        name={user.name}
+                        iconClassName="w-4 h-4"
                       />
                     </div>
                     <ChevronDown className="w-4 h-4 text-slate-500" />
@@ -1180,10 +1181,10 @@ export default function Header({
                       <div className="flex flex-col gap-2">
                         <div className="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-900 rounded-xl mb-2">
                           <div className="w-10 h-10 rounded-full border-2 border-brand p-[1px] bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden shrink-0">
-                            <img 
-                              src={user.avatarUrl} 
-                              alt={user.name} 
-                              className="w-full h-full rounded-full object-cover" 
+                            <UserAvatar
+                              src={user.avatarUrl}
+                              name={user.name}
+                              iconClassName="w-5 h-5"
                             />
                           </div>
                           <div className="flex flex-col flex-1 overflow-hidden text-start">

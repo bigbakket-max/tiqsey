@@ -13,6 +13,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { useSettings } from "../contexts/SettingsContext";
 import { useAuth } from "../contexts/AuthContext";
 import SettingsModal from "./SettingsModal";
+import UserAvatar from "./UserAvatar";
 import {
   getCurrencyFlag,
   getCurrencyCountryCode,
@@ -536,10 +537,10 @@ export default function BookingPortalHeader({
                   className="flex items-center gap-1.5 sm:gap-2 ps-1.5 pe-2.5 h-9 sm:h-10 rounded-full border border-slate-200/70 dark:border-white/15 bg-white/60 dark:bg-slate-800/55 backdrop-blur-md shadow-[0_2px_10px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-white/85 dark:hover:bg-slate-800/80 transition-all cursor-pointer shrink-0"
                 >
                   <div className="w-7 h-7 rounded-full border-2 border-brand p-[1px] bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden shrink-0">
-                    <img
+                    <UserAvatar
                       src={user.avatarUrl}
-                      alt={user.name}
-                      className="w-full h-full rounded-full object-cover"
+                      name={user.name}
+                      iconClassName="w-3.5 h-3.5"
                     />
                   </div>
                   <span className="hidden sm:inline text-xs font-bold text-slate-800 dark:text-slate-100 max-w-[96px] truncate">

@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, Booking, UserNotificationPreferences } from '../types';
-import { TRAVEL_AVATARS } from '../utils/avatars';
 import {
   APP_MODE,
   ADMIN_SITE_URL,
@@ -115,6 +114,25 @@ const safeStorageRemove = (storage: Storage | undefined, key: string): void => {
   }
 };
 
+const LEGACY_BROKEN_AVATAR_PREFIXES = [
+  'https://images.unsplash.com/photo-1534528741775',
+  'https://images.unsplash.com/photo-1535713875002',
+  'https://images.unsplash.com/photo-1472099645785',
+];
+
+const sanitizeAvatarField = (rawUrl?: unknown): string => {
+  if (typeof rawUrl !== 'string') return '';
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  if (
+    trimmed.includes('images.unsplash.com') ||
+    LEGACY_BROKEN_AVATAR_PREFIXES.some((prefix) => trimmed.startsWith(prefix))
+  ) {
+    return '';
+  }
+  return trimmed;
+};
+
 const sanitizeSessionUser = (raw: any): User | null => {
   if (!raw || typeof raw !== 'object' || typeof raw.email !== 'string' || !raw.email.trim()) {
     return null;
@@ -124,6 +142,7 @@ const sanitizeSessionUser = (raw: any): User | null => {
   const isAdmin = ADMIN_EMAILS.includes(normalizedEmail) || raw.role === 'admin';
   return {
     ...rest,
+    avatarUrl: sanitizeAvatarField(raw.avatarUrl),
     id: raw.id || (isAdmin ? (normalizedEmail === 'bigbakket@gmail.com' ? 'admin-user-bigbakket' : 'admin-user-456') : `user-${Date.now()}`),
     name: raw.name || deriveNameFromEmail(raw.email),
     email: raw.email.trim(),
@@ -297,7 +316,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           email: DEMO_EMAIL,
           password: DEMO_PASSWORD,
           bio: 'Adventurer, photographer, and world traveler. Always looking for the next historic landmark or nature hike.',
-          avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
+          avatarUrl: '',
           createdAt: new Date().toLocaleDateString(),
           role: 'user',
         },
@@ -556,7 +575,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             email: trimmedEmail,
             password: password,
             bio: 'New explorer on Tiqsey!',
-            avatarUrl: TRAVEL_AVATARS[0].url,
+            avatarUrl: '',
             createdAt: new Date().toLocaleDateString(),
             role: 'user',
           };
@@ -636,7 +655,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           email: trimmedEmail,
           password,
           bio: backendUser?.bio || 'New explorer on Tiqsey! Adventure is just a booking away.',
-          avatarUrl: backendUser?.avatarUrl || TRAVEL_AVATARS[Math.floor(Math.random() * TRAVEL_AVATARS.length)]?.url || TRAVEL_AVATARS[0].url,
+          avatarUrl: backendUser?.avatarUrl || '',
           preferences: backendUser?.preferences,
           hasPassword: true,
           createdAt: backendUser?.createdAt || new Date().toLocaleDateString(),
@@ -835,7 +854,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } else if (user.role !== 'admin') {
       users.push({
         ...mergedFields,
-        avatarUrl: mergedFields.avatarUrl || TRAVEL_AVATARS[0].url,
+        avatarUrl: mergedFields.avatarUrl || '',
         createdAt: mergedFields.createdAt || new Date().toLocaleDateString(),
       });
     }
