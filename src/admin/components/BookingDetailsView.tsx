@@ -12,6 +12,7 @@ import RejectBookingPage, { RejectBookingPayload } from './RejectBookingPage';
 import ConfirmBookingModal from './ConfirmBookingModal';
 import CancelBookingModal, { CancelBookingPayload } from './CancelBookingModal';
 import { downloadTicketVoucher } from '../../utils/ticketDownloader';
+import { useAdminPermission } from '../hooks/useAdminPermission';
 import {
   getBookingPermissions,
   formatBookingStatusLabel,
@@ -141,6 +142,10 @@ export default function BookingDetailsView({
   onTransitionStatus,
   onUpdateBooking 
 }: BookingDetailsViewProps) {
+  const { isSuperAdmin, canEdit: canEditBookings, canApprove: canApproveBookings } = useAdminPermission('bookings');
+  const allowApprove = isSuperAdmin || canApproveBookings;
+  const allowEdit = isSuperAdmin || canEditBookings;
+
   // Collapsible sections state
   const [sectionsCollapsed, setSectionsCollapsed] = useState({
     relatedBookings: false,
@@ -882,10 +887,10 @@ export default function BookingDetailsView({
               </div>
             </div>
 
-            {/* Actions buttons Row — Strictly Driven by Booking Status & Policy Permissions */}
+            {/* Actions buttons Row — Strictly Driven by Booking Status, Policy & RBAC Permissions */}
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               {/* Rule 1 (Confirmation Pending): Primary Confirm Booking CTA */}
-              {permissions.showConfirmButton && permissions.canConfirm && (
+              {allowApprove && permissions.showConfirmButton && permissions.canConfirm && (
                 <button
                   type="button"
                   disabled={isSubmittingTransition}
@@ -897,7 +902,7 @@ export default function BookingDetailsView({
               )}
 
               {/* Rule 2 (Confirmed): Primary Cancel Booking CTA */}
-              {permissions.normalizedStatus === 'confirmed' && permissions.showCancelAction && permissions.canCancel && (
+              {(allowApprove || allowEdit) && permissions.normalizedStatus === 'confirmed' && permissions.showCancelAction && permissions.canCancel && (
                 <button
                   type="button"
                   disabled={isSubmittingTransition}
@@ -921,7 +926,7 @@ export default function BookingDetailsView({
               </button>
 
               {/* Completed Bookings: Direct Modify booking button alongside Raise escalation */}
-              {permissions.normalizedStatus === 'completed' && (
+              {allowEdit && permissions.normalizedStatus === 'completed' && (
                 <button
                   type="button"
                   onClick={() => {
@@ -965,7 +970,7 @@ export default function BookingDetailsView({
                     >
                       <div className="flex flex-col gap-0.5">
                         {/* Rule 1: Reject Booking is ONLY shown for Confirmation Pending */}
-                        {permissions.showRejectAction && permissions.canReject && (
+                        {allowApprove && permissions.showRejectAction && permissions.canReject && (
                           <button
                             type="button"
                             role="menuitem"
@@ -981,7 +986,7 @@ export default function BookingDetailsView({
                         )}
 
                         {/* Modify booking in dropdown for Pending / Confirmed (Completed displays it in top bar) */}
-                        {(permissions.normalizedStatus === 'pending' || permissions.normalizedStatus === 'confirmed') && (
+                        {allowEdit && (permissions.normalizedStatus === 'pending' || permissions.normalizedStatus === 'confirmed') && (
                           <button
                             type="button"
                             role="menuitem"
@@ -1017,7 +1022,7 @@ export default function BookingDetailsView({
                         )}
 
                         {/* Rule 2 & 3: Cancel booking menu option for Confirmed / Policy-Permitted Completed */}
-                        {permissions.showCancelAction && permissions.canCancel && (
+                        {(allowApprove || allowEdit) && permissions.showCancelAction && permissions.canCancel && (
                           <button
                             type="button"
                             role="menuitem"
@@ -1183,9 +1188,11 @@ export default function BookingDetailsView({
               ) : (
                 <>
                   <span>{timeSlot}</span>
-                  <button type="button" onClick={() => setIsEditingTimeSlot(true)} className="text-brand hover:underline text-[10px] font-bold cursor-pointer">
-                    Edit
-                  </button>
+                  {allowEdit && (
+                    <button type="button" onClick={() => setIsEditingTimeSlot(true)} className="text-brand hover:underline text-[10px] font-bold cursor-pointer">
+                      Edit
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -1425,16 +1432,18 @@ export default function BookingDetailsView({
               <p className="text-[11px] text-slate-500 font-bold mt-0.5">Total Registered: {passengersList.length} Passengers</p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button 
-                type="button"
-                onClick={() => setIsAddingPassenger(true)}
-                className="flex items-center gap-1.5 bg-brand hover:opacity-90 text-white px-4 py-2 rounded-xl text-xs font-black transition-all shadow-xs cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                Add Passenger
-              </button>
-            </div>
+            {allowEdit && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button 
+                  type="button"
+                  onClick={() => setIsAddingPassenger(true)}
+                  className="flex items-center gap-1.5 bg-brand hover:opacity-90 text-white px-4 py-2 rounded-xl text-xs font-black transition-all shadow-xs cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  Add Passenger
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Add passenger inline modal */}
@@ -2045,13 +2054,15 @@ export default function BookingDetailsView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button 
-              type="button"
-              onClick={() => setShowAllocateVendorModal(true)}
-              className="min-h-[38px] border border-brand hover:bg-brand/10 px-4 py-2 rounded-xl text-xs font-bold text-brand transition-all cursor-pointer shadow-xs"
-            >
-              {booking.vendorName ? 'Update Vendor Allocation' : '+ Allocate New Vendor'}
-            </button>
+            {allowEdit && (
+              <button 
+                type="button"
+                onClick={() => setShowAllocateVendorModal(true)}
+                className="min-h-[38px] border border-brand hover:bg-brand/10 px-4 py-2 rounded-xl text-xs font-bold text-brand transition-all cursor-pointer shadow-xs"
+              >
+                {booking.vendorName ? 'Update Vendor Allocation' : '+ Allocate New Vendor'}
+              </button>
+            )}
             <button 
               type="button"
               disabled 
@@ -2420,33 +2431,35 @@ export default function BookingDetailsView({
             placeholder="Add internal staff notes regarding this booking (e.g. VIP guest, requested special seating, refunded via voucher)..."
             className="w-full text-xs p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-brand"
           />
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => {
-                if (!adminNotes.trim()) {
-                  triggerToast("Please enter note text before saving.", "error");
-                  return;
-                }
-                setIsSavingNotes(true);
-                setTimeout(() => {
-                  onUpdateBooking({ ...booking, notes: adminNotes });
-                  const summaryText = adminNotes.length > 40 ? adminNotes.substring(0, 40) + '...' : adminNotes;
-                  setAuditLogs(prev => [
-                    { id: Date.now().toString(), title: `Note added: "${summaryText}"`, time: 'Just now', color: 'bg-amber-500' },
-                    ...prev
-                  ]);
-                  setIsSavingNotes(false);
-                  triggerToast("Internal admin notes saved & recorded in audit history!", "success");
-                }, 300);
-              }}
-              disabled={isSavingNotes}
-              className="px-4 py-2 bg-brand text-white rounded-lg text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer shadow-xs flex items-center gap-1.5"
-            >
-              <Check className="w-3.5 h-3.5" />
-              {isSavingNotes ? 'Saving...' : 'Save Notes'}
-            </button>
-          </div>
+          {allowEdit && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!adminNotes.trim()) {
+                    triggerToast("Please enter note text before saving.", "error");
+                    return;
+                  }
+                  setIsSavingNotes(true);
+                  setTimeout(() => {
+                    onUpdateBooking({ ...booking, notes: adminNotes });
+                    const summaryText = adminNotes.length > 40 ? adminNotes.substring(0, 40) + '...' : adminNotes;
+                    setAuditLogs(prev => [
+                      { id: Date.now().toString(), title: `Note added: "${summaryText}"`, time: 'Just now', color: 'bg-amber-500' },
+                      ...prev
+                    ]);
+                    setIsSavingNotes(false);
+                    triggerToast("Internal admin notes saved & recorded in audit history!", "success");
+                  }, 300);
+                }}
+                disabled={isSavingNotes}
+                className="px-4 py-2 bg-brand text-white rounded-lg text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer shadow-xs flex items-center gap-1.5"
+              >
+                <Check className="w-3.5 h-3.5" />
+                {isSavingNotes ? 'Saving...' : 'Save Notes'}
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">

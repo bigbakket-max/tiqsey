@@ -62,12 +62,26 @@ function TiqseyWordmark({ inverted = false }: { inverted?: boolean }) {
 }
 
 export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
-  const { login, claimAdminSetup, user, logout } = useAuth();
+  const { login, claimAdminSetup, completeAgentInvite, user, logout } = useAuth();
+  const [inviteToken, setInviteToken] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    const params = new URLSearchParams(window.location.search);
+    return (params.get('invite') || params.get('reset') || '').trim();
+  });
+  const [inviteMeta, setInviteMeta] = useState<{
+    fullName: string;
+    email: string;
+    roleName: string;
+    jobTitle?: string;
+    purpose?: string;
+  } | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+
   const [email, setEmail] = useState(() => {
     try {
-      return window.localStorage.getItem(LAST_ADMIN_EMAIL_KEY) || 'bigbakket@gmail.com';
+      return window.localStorage.getItem(LAST_ADMIN_EMAIL_KEY) || '';
     } catch {
-      return 'bigbakket@gmail.com';
+      return '';
     }
   });
   const [password, setPassword] = useState('');
@@ -82,13 +96,49 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
   const [showForgotModal, setShowForgotModal] = useState(false);
 
   const passwordInputRef = useRef<HTMLInputElement>(null);
-  const isRegularUserLoggedIn = user && !ADMIN_EMAILS.includes(user.email.toLowerCase());
+  const isRegularUserLoggedIn = Boolean(
+    user &&
+      user.role !== 'admin' &&
+      !user.isSuperAdmin &&
+      !user.agentId &&
+      !ADMIN_EMAILS.includes(user.email.toLowerCase())
+  );
   const liveSiteUrl = getLiveSiteUrl();
   const dedicatedAdmin = isDedicatedAdminContext();
 
   useEffect(() => {
     let active = true;
     (async () => {
+      if (inviteToken) {
+        const inviteRes = await fetchJsonSafely<{
+          valid?: boolean;
+          error?: string;
+          agent?: {
+            fullName: string;
+            email: string;
+            roleName: string;
+            jobTitle?: string;
+            purpose?: string;
+          };
+        }>(`/api/auth/agent-invite/${encodeURIComponent(inviteToken)}`, {
+          method: 'GET',
+          credentials: 'include',
+        });
+        if (!active) return;
+        if (inviteRes.ok && inviteRes.data?.valid && inviteRes.data.agent) {
+          setInviteMeta(inviteRes.data.agent);
+          setEmail(inviteRes.data.agent.email);
+          setInviteError(null);
+        } else {
+          setInviteMeta(null);
+          setInviteError(
+            inviteRes.data?.error || 'This invitation or password reset link is invalid or has expired.'
+          );
+        }
+        setCheckingStatus(false);
+        return;
+      }
+
       const res = await fetchJsonSafely<{ configured?: boolean; source?: 'env' | 'claimed' | 'unclaimed' }>(
         '/api/auth/admin-setup-status',
         { method: 'GET', credentials: 'include' }
@@ -105,7 +155,7 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [inviteToken]);
 
   // Close recovery modal with Escape key
   useEffect(() => {
@@ -135,17 +185,59 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
     return trimmed;
   };
 
+  const clearInviteMode = () => {
+    setInviteToken('');
+    setInviteMeta(null);
+    setInviteError(null);
+    setError(null);
+    setPassword('');
+    setConfirmPassword('');
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('invite');
+      url.searchParams.delete('reset');
+      window.history.replaceState({}, '', url.toString());
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
+    if (inviteToken && inviteMeta) {
+      if (password.length < 8) {
+        setError('Please choose a password with at least 8 characters.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match. Please re-enter to confirm.');
+        return;
+      }
+
+      setIsLoading(true);
+      try {
+        try {
+          window.localStorage.setItem(LAST_ADMIN_EMAIL_KEY, inviteMeta.email);
+        } catch {
+          // Ignore storage restrictions
+        }
+        await completeAgentInvite(inviteToken, password);
+        if (onSuccess) onSuccess();
+      } catch (err: any) {
+        setError(err?.message || 'Unable to activate your employee account.');
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
     const emailToUse = resolveAdminEmail(email);
     if (!emailToUse) {
-      setError('Please enter your administrator email address.');
+      setError('Please enter your team email address.');
       return;
     }
     if (!password) {
-      setError('Please enter your administrator password.');
+      setError('Please enter your password.');
       return;
     }
 
@@ -157,7 +249,7 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
 
     if (needsSetup) {
       if (!ADMIN_EMAILS.includes(emailToUse.toLowerCase())) {
-        setError('Please enter an authorized administrator email address.');
+        setError('Please enter an authorized Super Admin email address.');
         return;
       }
       if (password.length < 8) {
@@ -185,10 +277,14 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
     try {
       const loggedUser = await login(emailToUse, password);
       const normalizedEmail = loggedUser.email.toLowerCase();
-      const hasAdminRights = ADMIN_EMAILS.includes(normalizedEmail) || loggedUser.role === 'admin';
+      const hasAdminRights =
+        ADMIN_EMAILS.includes(normalizedEmail) ||
+        Boolean(loggedUser.isSuperAdmin) ||
+        Boolean(loggedUser.agentId) ||
+        loggedUser.role === 'admin';
 
       if (!hasAdminRights) {
-        setError('Access denied: this account does not have administrator privileges.');
+        setError('Access denied: this account does not have admin or team agent privileges.');
         setIsLoading(false);
         return;
       }
@@ -201,7 +297,7 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
         setNeedsSetup(true);
         setSetupSource('unclaimed');
       }
-      setError(err?.message || 'Invalid administrator credentials. Please check your email and password.');
+      setError(err?.message || 'Invalid credentials. Please check your email and password.');
     } finally {
       setIsLoading(false);
     }
@@ -320,7 +416,7 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
             {/* Form Heading */}
             <div className="mb-8">
               <div className="flex items-center gap-2 text-xs text-slate-500 mb-2.5">
-                <span>Administrator Access</span>
+                <span>{inviteMeta ? 'Team Member Invitation' : 'Administrator & Team Access'}</span>
                 {dedicatedAdmin && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -332,12 +428,20 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
                 className="text-2xl sm:text-[28px] leading-tight font-bold tracking-tight text-slate-950"
                 style={{ textWrap: 'balance' }}
               >
-                {needsSetup ? 'Set up administrator access' : 'Sign in to your workspace'}
+                {inviteMeta
+                  ? inviteMeta.purpose === 'reset'
+                    ? 'Set your new password'
+                    : 'Activate your agent account'
+                  : needsSetup
+                  ? 'Set up administrator access'
+                  : 'Sign in to your workspace'}
               </h2>
               <p className="mt-2 text-sm text-slate-500 leading-relaxed">
-                {needsSetup
+                {inviteMeta
+                  ? `Welcome, ${inviteMeta.fullName}. Choose a personal password to sign in as ${inviteMeta.roleName}.`
+                  : needsSetup
                   ? 'Create your administrator password once to lock and activate the portal.'
-                  : 'Enter your authorized email and password to continue.'}
+                  : 'Enter your assigned team email and password to continue.'}
               </p>
             </div>
 
@@ -348,10 +452,40 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
                   Verifying portal security status...
                 </p>
               </div>
+            ) : inviteError ? (
+              <div className="space-y-4">
+                <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+                  <div className="leading-relaxed">
+                    <p className="font-semibold text-rose-900">Invitation Link Unavailable</p>
+                    <p className="mt-1">{inviteError}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={clearInviteMode}
+                  className="w-full min-h-[44px] py-2.5 px-4 bg-slate-950 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+                >
+                  Return to standard sign in
+                </button>
+              </div>
             ) : (
               <>
+                {/* Employee Invitation Info */}
+                {inviteMeta && (
+                  <div className="mb-6 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 flex items-start gap-3">
+                    <ShieldCheck className="w-4.5 h-4.5 shrink-0 text-slate-900 mt-0.5" />
+                    <div className="leading-relaxed min-w-0">
+                      <p className="font-semibold text-slate-900 truncate">
+                        {inviteMeta.fullName} · {inviteMeta.roleName}
+                      </p>
+                      <p className="text-slate-600 mt-0.5 truncate">{inviteMeta.email}</p>
+                    </div>
+                  </div>
+                )}
+
                 {/* First-Time Setup Guidance */}
-                {needsSetup && (
+                {needsSetup && !inviteMeta && (
                   <div className="mb-6 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 flex items-start gap-3">
                     <ShieldCheck className="w-4.5 h-4.5 shrink-0 text-slate-900 mt-0.5" />
                     <div className="leading-relaxed">
@@ -422,7 +556,8 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
                         }}
                         placeholder="name@tiqsey.com"
                         autoComplete="username"
-                        disabled={isLoading}
+                        disabled={isLoading || Boolean(inviteMeta)}
+                        readOnly={Boolean(inviteMeta)}
                         required
                         aria-invalid={Boolean(error)}
                         className="w-full min-h-[46px] pl-10 pr-4 py-2.5 bg-white border border-slate-300 hover:border-slate-400 rounded-xl text-sm font-medium text-slate-950 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900 transition-colors disabled:opacity-60 [&:-webkit-autofill]:shadow-[inset_0_0_0_1000px_#ffffff] [&:-webkit-autofill]:[-webkit-text-fill-color:#020617]"
@@ -437,9 +572,9 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
                         htmlFor="admin-password"
                         className="block text-[13px] font-semibold text-slate-800"
                       >
-                        {needsSetup ? 'Create password' : 'Password'}
+                        {needsSetup || inviteMeta ? 'Create password' : 'Password'}
                       </label>
-                      {!needsSetup && (
+                      {!needsSetup && !inviteMeta && (
                         <button
                           type="button"
                           onClick={() => setShowForgotModal(true)}
@@ -464,8 +599,8 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
                         }}
                         onKeyUp={handlePasswordKeyEvent}
                         onKeyDown={handlePasswordKeyEvent}
-                        placeholder={needsSetup ? 'Minimum 8 characters' : 'Enter your password'}
-                        autoComplete={needsSetup ? 'new-password' : 'current-password'}
+                        placeholder={needsSetup || inviteMeta ? 'Minimum 8 characters' : 'Enter your password'}
+                        autoComplete={needsSetup || inviteMeta ? 'new-password' : 'current-password'}
                         autoFocus={Boolean(email)}
                         disabled={isLoading}
                         required
@@ -493,8 +628,8 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
                     )}
                   </div>
 
-                  {/* Confirm Password (first-run setup only) */}
-                  {needsSetup && (
+                  {/* Confirm Password (first-run setup or employee invite) */}
+                  {(needsSetup || Boolean(inviteMeta)) && (
                     <div>
                       <label
                         htmlFor="admin-confirm-password"
@@ -525,7 +660,7 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
                   )}
 
                   {/* Primary Submit CTA */}
-                  <div className="pt-1">
+                  <div className="pt-1 space-y-2.5">
                     <button
                       type="submit"
                       disabled={isLoading}
@@ -536,16 +671,33 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
                           <DiamondDotsSpinner
                             size="xs"
                             tone="white"
-                            label={needsSetup ? 'Saving password' : 'Signing in'}
+                            label={inviteMeta ? 'Activating account' : needsSetup ? 'Saving password' : 'Signing in'}
                           />
-                          <span>{needsSetup ? 'Setting Up Admin...' : 'Signing In...'}</span>
+                          <span>
+                            {inviteMeta
+                              ? 'Activating Account...'
+                              : needsSetup
+                              ? 'Setting Up Admin...'
+                              : 'Signing In...'}
+                          </span>
                         </>
+                      ) : inviteMeta ? (
+                        <span>Set Password & Sign In</span>
                       ) : needsSetup ? (
                         <span>Set Password & Sign In</span>
                       ) : (
                         <span>Sign In</span>
                       )}
                     </button>
+                    {inviteMeta && (
+                      <button
+                        type="button"
+                        onClick={clearInviteMode}
+                        className="w-full py-2 text-xs font-medium text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                      >
+                        Use a different account instead
+                      </button>
+                    )}
                   </div>
                 </form>
 
@@ -612,8 +764,8 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
 
               <p className="text-sm text-slate-600 leading-relaxed mb-5">
                 {setupSource === 'env'
-                  ? 'Your administrator password is controlled by the server ADMIN_PASSWORD environment variable. Update it in your hosting dashboard and redeploy to reset access.'
-                  : 'To reset your administrator password, set or update the ADMIN_PASSWORD environment variable on your server and restart the application.'}
+                  ? 'Team employees can request a password reset link from a Super Admin in Agents Management. Super Admin credentials are managed via the server ADMIN_PASSWORD environment variable.'
+                  : 'Team employees can ask a Super Admin to send a fresh password reset link from Agents Management. Super Admin recovery can also be configured via ADMIN_PASSWORD on the server.'}
               </p>
 
               <button

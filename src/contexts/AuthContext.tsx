@@ -24,6 +24,7 @@ interface AuthContextType {
   setAuthModalOpen: (isOpen: boolean) => void;
   login: (email: string, password: string) => Promise<User>;
   claimAdminSetup: (email: string, password: string) => Promise<User>;
+  completeAgentInvite: (token: string, password: string) => Promise<User>;
   register: (name: string, email: string, password: string) => Promise<User>;
   loginWithGoogle: (email: string, name: string, avatarUrl: string) => Promise<User>;
   logout: () => void;
@@ -139,14 +140,25 @@ const sanitizeSessionUser = (raw: any): User | null => {
   }
   const { password: _removed, ...rest } = raw;
   const normalizedEmail = raw.email.trim().toLowerCase();
-  const isAdmin = ADMIN_EMAILS.includes(normalizedEmail) || raw.role === 'admin';
+  const isAdmin =
+    ADMIN_EMAILS.includes(normalizedEmail) ||
+    Boolean(raw.isSuperAdmin) ||
+    Boolean(raw.agentId) ||
+    raw.role === 'admin';
   return {
     ...rest,
     avatarUrl: sanitizeAvatarField(raw.avatarUrl),
-    id: raw.id || (isAdmin ? (normalizedEmail === 'bigbakket@gmail.com' ? 'admin-user-bigbakket' : 'admin-user-456') : `user-${Date.now()}`),
+    id:
+      raw.id ||
+      (isAdmin
+        ? normalizedEmail === 'bigbakket@gmail.com'
+          ? 'admin-user-bigbakket'
+          : 'admin-user-456'
+        : `user-${Date.now()}`),
     name: raw.name || deriveNameFromEmail(raw.email),
     email: raw.email.trim(),
-    role: isAdmin ? 'admin' : (raw.role || 'user'),
+    role: isAdmin ? 'admin' : raw.role || 'user',
+    isSuperAdmin: ADMIN_EMAILS.includes(normalizedEmail) || Boolean(raw.isSuperAdmin),
   } as User;
 };
 
@@ -181,8 +193,14 @@ const persistStoredSession = (sessionUser: User | null): void => {
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(() => {
     const initial = readStoredSession();
-    // Never trust an unverified cached admin session on initial paint before /api/auth/session confirms the HttpOnly cookie
-    if (initial && (initial.role === 'admin' || ADMIN_EMAILS.includes(initial.email.toLowerCase()))) {
+    // Never trust an unverified cached admin or employee session before /api/auth/session confirms the HttpOnly cookie
+    if (
+      initial &&
+      (initial.role === 'admin' ||
+        Boolean(initial.agentId) ||
+        Boolean(initial.isSuperAdmin) ||
+        ADMIN_EMAILS.includes(initial.email.toLowerCase()))
+    ) {
       return null;
     }
     return initial;
@@ -190,7 +208,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isAuthReady, setIsAuthReady] = useState<boolean>(() => {
     const initial = readStoredSession();
     if (!initial) return false;
-    if (initial.role === 'admin' || ADMIN_EMAILS.includes(initial.email.toLowerCase())) {
+    if (
+      initial.role === 'admin' ||
+      Boolean(initial.agentId) ||
+      Boolean(initial.isSuperAdmin) ||
+      ADMIN_EMAILS.includes(initial.email.toLowerCase())
+    ) {
       return false;
     }
     return true;
@@ -338,7 +361,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const storedUser = readStoredSession();
     const storedIsAdmin = Boolean(
-      storedUser && (storedUser.role === 'admin' || ADMIN_EMAILS.includes(storedUser.email.toLowerCase()))
+      storedUser &&
+        (storedUser.role === 'admin' ||
+          Boolean(storedUser.agentId) ||
+          Boolean(storedUser.isSuperAdmin) ||
+          ADMIN_EMAILS.includes(storedUser.email.toLowerCase()))
     );
 
     const isAdminContext =
@@ -482,6 +509,52 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return userSession;
   };
 
+  const completeAgentInvite = async (token: string, password: string): Promise<User> => {
+    const cleanToken = String(token || '').trim();
+    if (!cleanToken) {
+      throw new Error('Missing invitation token.');
+    }
+    if (!password || password.length < 8) {
+      throw new Error('Please choose a password with at least 8 characters.');
+    }
+
+    const response = await fetch(resolveApiUrl('/api/auth/agent-invite/complete'), {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({ token: cleanToken, password }),
+    });
+
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      throw new Error('Invitation activation requires the backend server to be running.');
+    }
+
+    const data = await response.json();
+    if (!response.ok || !data?.success || !data?.user) {
+      throw new Error(data?.error || 'Could not activate employee account.');
+    }
+
+    const userSession = sanitizeSessionUser({
+      ...data.user,
+      bio: data.user.bio || (data.user.agentRoleName ? `${data.user.agentRoleName} · Tiqsey Team` : 'Tiqsey Team Member'),
+      createdAt: data.user.createdAt || new Date().toLocaleDateString(),
+      role: 'admin',
+    });
+    if (!userSession) {
+      throw new Error('Invalid employee session returned by server.');
+    }
+
+    persistStoredSession(userSession);
+    setUser(userSession);
+    setIsAuthReady(true);
+    hydrateUserBookings(userSession);
+    return userSession;
+  };
+
   const login = async (email: string, password: string): Promise<User> => {
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !password) {
@@ -490,6 +563,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const normalizedEmail = trimmedEmail.toLowerCase();
     const isAdmin = ADMIN_EMAILS.includes(normalizedEmail);
+    const isAdminPortalContext =
+      typeof window !== 'undefined' &&
+      (APP_MODE === 'admin' ||
+        window.location.hostname.toLowerCase().startsWith('admin.') ||
+        window.location.pathname.startsWith('/secure-panel'));
 
     if (isAdmin && (APP_MODE === 'public' || isPublicProductionHost())) {
       throw new Error(`Administrator sign-in is only available at ${ADMIN_SITE_URL}.`);
@@ -510,11 +588,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (contentType.includes('application/json')) {
         const data = await response.json();
         if (response.ok && data?.success && data?.user) {
+          const resolvedRole = isAdmin ? 'admin' : data.user.role || 'user';
           const userSession = sanitizeSessionUser({
             ...data.user,
-            bio: isAdmin ? 'Super Administrator.' : 'Explorer on Tiqsey',
-            createdAt: new Date().toLocaleDateString(),
-            role: isAdmin ? 'admin' : data.user.role || 'user',
+            bio:
+              data.user.bio ||
+              (isAdmin
+                ? 'Super Administrator.'
+                : data.user.agentRoleName
+                ? `${data.user.agentRoleName} · Tiqsey Team`
+                : 'Explorer on Tiqsey'),
+            createdAt: data.user.createdAt || new Date().toLocaleDateString(),
+            role: resolvedRole,
           });
           if (userSession) {
             persistStoredSession(userSession);
@@ -524,21 +609,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return userSession;
           }
         }
-        if (isAdmin) {
+        const serverMessage = String(data?.error || '');
+        const isStaffOrStrictRejection =
+          isAdmin ||
+          isAdminPortalContext ||
+          response.status === 403 ||
+          Boolean(data?.needsSetup) ||
+          /employee|agent|suspended|inactive|invitation|administrator/i.test(serverMessage);
+        if (isStaffOrStrictRejection) {
           const err: any = new Error(
-            data?.error || 'Incorrect administrator password. Please check your credentials.'
+            serverMessage || 'Incorrect email or password. Please check your credentials.'
           );
           if (data?.needsSetup) err.needsSetup = true;
+          err.fromAuthServer = true;
           throw err;
         }
-      } else if (isAdmin) {
-        throw new Error('Administrator sign-in requires the backend server to verify credentials.');
+      } else if (isAdmin || isAdminPortalContext) {
+        const err: any = new Error('Administrator sign-in requires the backend server to verify credentials.');
+        err.fromAuthServer = true;
+        throw err;
       }
     } catch (err: any) {
-      if (isAdmin) {
+      if (isAdmin || isAdminPortalContext || err?.fromAuthServer) {
         throw err instanceof Error
           ? err
-          : new Error('Unable to verify administrator credentials.');
+          : new Error('Unable to verify credentials.');
       }
       // For standard customer accounts on static hosting, fall back seamlessly to local preview session
     }
@@ -1298,6 +1393,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAuthModalOpen, 
       login,
       claimAdminSetup,
+      completeAgentInvite,
       register, 
       loginWithGoogle,
       logout, 

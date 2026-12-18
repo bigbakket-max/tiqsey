@@ -18,6 +18,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
+import { useAdminPermission } from '../hooks/useAdminPermission';
 import { AdminModalShell, AdminStatusBadge, TableSkeleton } from '../components/AdminMotion';
 import { resolveApiUrl } from '../../utils/appConfig';
 import {
@@ -73,6 +74,7 @@ function derivePaymentState(status: string, paymentStatus?: string): PaymentStat
 export default function Payments() {
   const { user } = useAuth();
   const { notify } = useAdminToast();
+  const { isSuperAdmin, canExport, canApprove, canManage } = useAdminPermission('payments');
   const navigate = useNavigate();
 
   const [bookings, setBookings] = useState<LiveBookingRecord[]>([]);
@@ -281,15 +283,17 @@ export default function Payments() {
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             Refresh
           </button>
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={filteredTransactions.length === 0}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer disabled:opacity-50"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export Ledger
-          </button>
+          {(isSuperAdmin || canExport) && (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={filteredTransactions.length === 0}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer disabled:opacity-50"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export Ledger
+            </button>
+          )}
         </div>
       </div>
 
@@ -601,7 +605,7 @@ export default function Payments() {
               </dl>
 
               {/* Inline PayPal Refund Confirmation Box */}
-              {selectedTx.isPayPal && selectedTx.paypalCaptureId && selectedTx.state !== 'refunded' && !selectedTx.refundId && (
+              {(isSuperAdmin || canApprove || canManage) && selectedTx.isPayPal && selectedTx.paypalCaptureId && selectedTx.state !== 'refunded' && !selectedTx.refundId && (
                 <div className="pt-2">
                   {!refundConfirmOpen ? (
                     <button

@@ -29,6 +29,17 @@ import {
   listRecentEmailDeliveryLogs,
   MANDATORY_FROM_HEADER,
 } from './server/emailService';
+import {
+  initAgentsService,
+  verifyAgentPassword,
+  hashAgentPassword,
+} from './server/agentsService';
+import {
+  createEmptyPermissionMatrix,
+  mapAdminConfigSectionToModule,
+  type RbacActionId,
+  type RbacModuleId,
+} from './src/shared/rbac';
 
 dotenv.config();
 
@@ -1661,8 +1672,12 @@ async function startServer() {
     return Boolean(req.headers['x-requested-with']);
   };
 
+  let agentsRuntime: ReturnType<typeof initAgentsService> | null = null;
+
   const checkAdminAuth = (req: express.Request): boolean => {
-    // 1. Cryptographically verified HttpOnly signed admin session cookie
+    if (agentsRuntime) {
+      return agentsRuntime.resolveStaffContext(req).isAuthenticated;
+    }
     const signedUser = getSignedSessionUser(req);
     if (
       signedUser &&
@@ -1671,90 +1686,62 @@ async function startServer() {
     ) {
       return true;
     }
-    // 2. Valid non-expired Bearer session token in backend_sessions belonging to an active admin user
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.substring(7).trim();
-      if (!token) return false;
-      const session = db.prepare("SELECT * FROM backend_sessions WHERE id = ?").get(token) as any;
-      if (session) {
-        if (session.expires_at && new Date() > new Date(session.expires_at)) {
-          db.prepare("DELETE FROM backend_sessions WHERE id = ?").run(token);
-          return false;
-        }
-        const beUser = db
-          .prepare("SELECT email, role, status FROM backend_users WHERE id = ?")
-          .get(session.user_id) as { email?: string; role?: string; status?: string } | undefined;
-        if (!beUser || beUser.status !== 'Active') return false;
-        const roleLower = String(beUser.role || '').toLowerCase();
-        const emailLower = String(beUser.email || '').toLowerCase();
-        return roleLower.includes('admin') || ADMIN_EMAILS.includes(emailLower);
-      }
-    }
     return false;
+  };
+
+  const requireAdminPermission = (
+    req: express.Request,
+    res: express.Response,
+    moduleId: RbacModuleId,
+    actionId: RbacActionId = 'view',
+    options?: { superAdminOnly?: boolean; message?: string }
+  ): ReturnType<ReturnType<typeof initAgentsService>['resolveStaffContext']> | null => {
+    if (!agentsRuntime) {
+      res.status(503).json({ error: 'Authorization service initializing.' });
+      return null;
+    }
+    const ctx = agentsRuntime.resolveStaffContext(req);
+    if (!ctx.isAuthenticated) {
+      res.status(401).json({ error: ctx.reason || 'Unauthorized: Staff sign-in required.' });
+      return null;
+    }
+    if (options?.superAdminOnly && !ctx.isSuperAdmin) {
+      res.status(403).json({ error: options.message || 'Only the Super Admin can perform this action.' });
+      return null;
+    }
+    if (!agentsRuntime.canAccessModule(ctx, moduleId, actionId)) {
+      res.status(403).json({
+        error: options?.message || `Permission denied: requires "${moduleId}.${actionId}" access.`,
+      });
+      return null;
+    }
+    return ctx;
   };
 
   interface BookingStaffActor {
     isAuthorized: boolean;
     isAdmin: boolean;
+    agentId: string;
     name: string;
     email: string;
     role: string;
   }
 
-  const ALLOWED_BOOKING_STAFF_ROLES = ['admin', 'super_admin', 'manager', 'agent', 'staff', 'employee', 'operations'];
-
   const resolveBookingStaffActor = (req: express.Request): BookingStaffActor => {
-    const signedUser = getSignedSessionUser(req);
-    if (
-      signedUser &&
-      typeof signedUser.email === 'string' &&
-      (ADMIN_EMAILS.includes(signedUser.email.toLowerCase().trim()) ||
-        ALLOWED_BOOKING_STAFF_ROLES.some((r) => String(signedUser.role || '').toLowerCase().includes(r)))
-    ) {
-      const email = signedUser.email.trim();
-      const role = String(signedUser.role || 'admin').trim();
-      const name = String(signedUser.name || signedUser.full_name || email.split('@')[0] || 'Admin').trim();
-      const isAdmin = ADMIN_EMAILS.includes(email.toLowerCase()) || role.toLowerCase().includes('admin');
-      return { isAuthorized: true, isAdmin, name, email, role };
-    }
-
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.substring(7).trim();
-      if (token) {
-        const session = db.prepare("SELECT * FROM backend_sessions WHERE id = ?").get(token) as any;
-        if (session) {
-          if (session.expires_at && new Date() > new Date(session.expires_at)) {
-            db.prepare("DELETE FROM backend_sessions WHERE id = ?").run(token);
-          } else {
-            const beUser = db
-              .prepare("SELECT full_name, username, email, role, status FROM backend_users WHERE id = ?")
-              .get(session.user_id) as
-              | { full_name?: string; username?: string; email?: string; role?: string; status?: string }
-              | undefined;
-            if (beUser && beUser.status === 'Active') {
-              const roleLower = String(beUser.role || '').toLowerCase();
-              const emailLower = String(beUser.email || '').toLowerCase();
-              const isStaff =
-                ADMIN_EMAILS.includes(emailLower) ||
-                ALLOWED_BOOKING_STAFF_ROLES.some((r) => roleLower.includes(r));
-              if (isStaff) {
-                return {
-                  isAuthorized: true,
-                  isAdmin: roleLower.includes('admin') || ADMIN_EMAILS.includes(emailLower),
-                  name: String(beUser.full_name || beUser.username || beUser.email || 'Agent').trim(),
-                  email: String(beUser.email || `${beUser.username}@tiqsey.com`).trim(),
-                  role: String(beUser.role || 'agent').trim(),
-                };
-              }
-            }
-          }
-        }
+    if (agentsRuntime) {
+      const ctx = agentsRuntime.resolveStaffContext(req);
+      if (ctx.isAuthenticated) {
+        return {
+          isAuthorized: true,
+          isAdmin: ctx.isSuperAdmin,
+          agentId: ctx.agentId || ctx.userId,
+          name: ctx.name,
+          email: ctx.email,
+          role: ctx.roleSlug || (ctx.isSuperAdmin ? 'super_admin' : 'agent'),
+        };
       }
     }
-
-    return { isAuthorized: false, isAdmin: false, name: '', email: '', role: '' };
+    return { isAuthorized: false, isAdmin: false, agentId: '', name: '', email: '', role: '' };
   };
 
   const recordBookingActivityLog = (entry: {
@@ -1829,18 +1816,61 @@ async function startServer() {
     };
   };
 
-  // Global admin API isolation & authentication guard (blocks all /api/admin/* on public-only deployments
-  // and enforces verified admin sessions + CSRF checks across every admin endpoint)
+  // Global admin API isolation, live RBAC session check, and route-level prefix permission guard
   app.use('/api/admin', (req, res, next) => {
     if (APP_MODE === 'public') {
       return res.status(404).json({ error: 'API endpoint not found' });
     }
-    if (!checkAdminAuth(req)) {
-      return res.status(401).json({ error: 'Unauthorized: Administrator sign-in required.' });
+    const ctx = agentsRuntime ? agentsRuntime.resolveStaffContext(req) : null;
+    if (!ctx || !ctx.isAuthenticated) {
+      return res.status(401).json({
+        error: ctx?.reason || 'Unauthorized: Administrator or active Agent sign-in required.',
+      });
     }
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase()) && !isValidCsrfRequest(req)) {
+    const methodUpper = req.method.toUpperCase();
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(methodUpper) && !isValidCsrfRequest(req)) {
       return res.status(403).json({ error: 'Invalid request origin' });
     }
+
+    // Coarse route-namespace RBAC gate (fine-grained action checks run inside each handler)
+    const p = (req.path || '').toLowerCase();
+    const actionForMethod: RbacActionId =
+      methodUpper === 'DELETE'
+        ? 'delete'
+        : methodUpper === 'POST' || methodUpper === 'PUT' || methodUpper === 'PATCH'
+        ? 'edit'
+        : 'view';
+
+    if (!ctx.isSuperAdmin && agentsRuntime) {
+      if (p.startsWith('/integrations') || p.startsWith('/exchange-rates')) {
+        if (!agentsRuntime.canAccessModule(ctx, 'settings', methodUpper === 'GET' ? 'view' : 'manage')) {
+          return res.status(403).json({ error: 'Permission denied for platform integrations settings.' });
+        }
+      } else if (p.startsWith('/instagram')) {
+        if (!agentsRuntime.canAccessModule(ctx, 'marketing', actionForMethod)) {
+          return res.status(403).json({ error: 'Permission denied for Marketing social tools.' });
+        }
+      } else if (p.startsWith('/email')) {
+        if (!agentsRuntime.canAccessModule(ctx, 'settings', methodUpper === 'GET' ? 'view' : 'manage')) {
+          return res.status(403).json({ error: 'Permission denied for email settings.' });
+        }
+      } else if (p.startsWith('/storage')) {
+        const storageAction: RbacActionId =
+          p.includes('/delete') || methodUpper === 'DELETE'
+            ? 'delete'
+            : methodUpper === 'GET'
+            ? 'view'
+            : 'edit';
+        if (!agentsRuntime.canAccessModule(ctx, 'content', storageAction)) {
+          return res.status(403).json({ error: 'Permission denied for media library storage.' });
+        }
+      } else if (p.startsWith('/favicon')) {
+        if (!agentsRuntime.canAccessModule(ctx, 'appearance', actionForMethod)) {
+          return res.status(403).json({ error: 'Permission denied for website appearance.' });
+        }
+      }
+    }
+
     return next();
   });
 
@@ -2341,6 +2371,30 @@ async function startServer() {
     },
   });
 
+  // Mount Agents Management, Granular RBAC Roles & Permissions, and Activity Audit Logging service
+  agentsRuntime = initAgentsService({
+    app,
+    db,
+    getSignedSessionUser,
+    isValidCsrfRequest,
+    getSupabaseClient,
+    syncSiteSettingToSupabase,
+    getApiIntegrationsRuntime: () => apiIntegrationsRuntime,
+    signAndSetSessionCookie: (req, res, user) => {
+      const signed = signSessionCookiePayload({
+        id: user.id,
+        name: user.name,
+        email: user.email.trim().toLowerCase(),
+        role: user.role,
+        isSuperAdmin: user.isSuperAdmin,
+        agentId: user.agentId || null,
+        roleId: user.roleId || null,
+        exp: Date.now() + SESSION_TTL_MS,
+      });
+      res.setHeader('Set-Cookie', buildSessionCookieHeader(req, signed, Math.floor(SESSION_TTL_MS / 1000)));
+    },
+  });
+
   // Public read-only sanitized site config (website_settings, theme_settings, navigation_menus, banners, favicon, exchange_rates, public integrations)
   app.get("/api/site/public-config", async (req, res) => {
     try {
@@ -2498,12 +2552,13 @@ async function startServer() {
 
   // Admin endpoint: Read allowlisted config section
   app.get("/api/admin/config/:section", async (req, res) => {
-    if (!checkAdminAuth(req)) {
-      return res.status(403).json({ error: "Access denied. Only authorized administrators can read platform configuration." });
-    }
     const section = String(req.params.section || '').trim();
     if (!ALLOWED_ADMIN_CONFIG_SECTIONS.has(section)) {
       return res.status(400).json({ error: `Invalid configuration section "${section}".` });
+    }
+    const targetModule = mapAdminConfigSectionToModule(section);
+    if (!requireAdminPermission(req, res, targetModule, 'view')) {
+      return;
     }
     try {
       const key = `admin_${section}`;
@@ -2533,9 +2588,6 @@ async function startServer() {
 
   // Admin endpoint: Save allowlisted config section (supports both POST and PUT for Hostinger hCDN compatibility)
   const saveAdminConfigHandler = async (req: express.Request, res: express.Response) => {
-    if (!checkAdminAuth(req)) {
-      return res.status(403).json({ error: "Access denied. Only authorized administrators can update platform configuration." });
-    }
     if (!isValidCsrfRequest(req)) {
       return res.status(403).json({ error: "Invalid request origin." });
     }
@@ -2543,6 +2595,9 @@ async function startServer() {
     if (!ALLOWED_ADMIN_CONFIG_SECTIONS.has(section)) {
       return res.status(400).json({ error: `Invalid configuration section "${section}".` });
     }
+    const targetModule = mapAdminConfigSectionToModule(section);
+    const staffCtx = requireAdminPermission(req, res, targetModule, 'edit');
+    if (!staffCtx) return;
     const payload = req.body?.value;
     if (payload === undefined || payload === null || typeof payload !== 'object') {
       return res.status(400).json({ error: "Missing or invalid configuration payload." });
@@ -2676,6 +2731,21 @@ async function startServer() {
           updatedAt: now,
           payload: publicCurrencySlice,
         });
+        if (Array.isArray(payload.adminDirectory) && agentsRuntime && staffCtx.isSuperAdmin) {
+          agentsRuntime.syncPlatformSettingsDirectoryToAgents(payload.adminDirectory, staffCtx.email);
+        }
+      }
+      if (agentsRuntime) {
+        agentsRuntime.recordAgentActivity({
+          agentId: staffCtx.agentId || staffCtx.userId,
+          agentName: staffCtx.name,
+          agentEmail: staffCtx.email,
+          module: targetModule,
+          action: 'edit',
+          recordId: section,
+          summary: `Updated ${section.replace(/_/g, ' ')} configuration.`,
+          req,
+        });
       }
       return res.json({
         success: true,
@@ -2715,8 +2785,8 @@ async function startServer() {
   });
 
   app.get("/api/admin/support/tickets", (req, res) => {
-    if (!checkAdminAuth(req)) {
-      return res.status(403).json({ error: "Access denied. Only authorized administrators can view support tickets." });
+    if (!requireAdminPermission(req, res, 'support', 'view')) {
+      return;
     }
     try {
       const rows = db
@@ -2730,9 +2800,8 @@ async function startServer() {
   });
 
   app.post("/api/admin/support/tickets", (req, res) => {
-    if (!checkAdminAuth(req)) {
-      return res.status(403).json({ error: "Access denied. Only authorized administrators can create support tickets." });
-    }
+    const staffCtx = requireAdminPermission(req, res, 'support', 'create');
+    if (!staffCtx) return;
     try {
       const customerName = String(req.body?.customerName || '').trim().slice(0, 120);
       const customerEmail = String(req.body?.customerEmail || '').trim().slice(0, 160);
@@ -2767,6 +2836,18 @@ async function startServer() {
       );
 
       const created = db.prepare("SELECT * FROM support_tickets WHERE id = ?").get(id);
+      if (agentsRuntime) {
+        agentsRuntime.recordAgentActivity({
+          agentId: staffCtx.agentId || staffCtx.userId,
+          agentName: staffCtx.name,
+          agentEmail: staffCtx.email,
+          module: 'support',
+          action: 'create',
+          recordId: ticketNumber,
+          summary: `Created support ticket ${ticketNumber}: ${subject}`,
+          req,
+        });
+      }
       return res.status(201).json({ success: true, ticket: mapSupportTicketRow(created) });
     } catch (err: any) {
       console.error("[Support API] Error creating ticket:", err);
@@ -2775,9 +2856,8 @@ async function startServer() {
   });
 
   app.patch("/api/admin/support/tickets/:id", (req, res) => {
-    if (!checkAdminAuth(req)) {
-      return res.status(403).json({ error: "Access denied. Only authorized administrators can update support tickets." });
-    }
+    const staffCtx = requireAdminPermission(req, res, 'support', 'edit');
+    if (!staffCtx) return;
     try {
       const id = String(req.params.id || '').trim();
       const existing = db.prepare("SELECT * FROM support_tickets WHERE id = ?").get(id) as any;
@@ -2806,6 +2886,18 @@ async function startServer() {
       `).run(nextStatusRaw, nextPriorityRaw, nextCategory, nextSubject, nextNotes, now, id);
 
       const updated = db.prepare("SELECT * FROM support_tickets WHERE id = ?").get(id);
+      if (agentsRuntime) {
+        agentsRuntime.recordAgentActivity({
+          agentId: staffCtx.agentId || staffCtx.userId,
+          agentName: staffCtx.name,
+          agentEmail: staffCtx.email,
+          module: 'support',
+          action: 'edit',
+          recordId: existing.ticket_number || id,
+          summary: `Updated ticket ${existing.ticket_number || id} (${nextStatusRaw}).`,
+          req,
+        });
+      }
       return res.json({ success: true, ticket: mapSupportTicketRow(updated) });
     } catch (err: any) {
       console.error("[Support API] Error updating ticket:", err);
@@ -2814,14 +2906,26 @@ async function startServer() {
   });
 
   app.delete("/api/admin/support/tickets/:id", (req, res) => {
-    if (!checkAdminAuth(req)) {
-      return res.status(403).json({ error: "Access denied. Only authorized administrators can delete support tickets." });
-    }
+    const staffCtx = requireAdminPermission(req, res, 'support', 'delete');
+    if (!staffCtx) return;
     try {
       const id = String(req.params.id || '').trim();
+      const existing = db.prepare("SELECT ticket_number FROM support_tickets WHERE id = ?").get(id) as any;
       const info = db.prepare("DELETE FROM support_tickets WHERE id = ?").run(id);
       if (!info.changes) {
         return res.status(404).json({ error: "Support ticket not found." });
+      }
+      if (agentsRuntime) {
+        agentsRuntime.recordAgentActivity({
+          agentId: staffCtx.agentId || staffCtx.userId,
+          agentName: staffCtx.name,
+          agentEmail: staffCtx.email,
+          module: 'support',
+          action: 'delete',
+          recordId: existing?.ticket_number || id,
+          summary: `Deleted support ticket ${existing?.ticket_number || id}.`,
+          req,
+        });
       }
       return res.json({ success: true, id });
     } catch (err: any) {
@@ -5017,13 +5121,13 @@ async function startServer() {
     }
   });
 
-  // Custom Domain endpoints (admin-only, blocked on public storefront deployments)
+  // Custom Domain endpoints (Super Admin / settings.manage only, blocked on public storefront deployments)
   app.use('/api/custom-domain', (req, res, next) => {
     if (APP_MODE === 'public') {
       return res.status(404).json({ error: 'API endpoint not found' });
     }
-    if (!checkAdminAuth(req)) {
-      return res.status(401).json({ error: 'Unauthorized: Administrator sign-in required.' });
+    if (!requireAdminPermission(req, res, 'settings', req.method === 'GET' ? 'view' : 'manage')) {
+      return;
     }
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase()) && !isValidCsrfRequest(req)) {
       return res.status(403).json({ error: 'Invalid request origin' });
@@ -5510,15 +5614,61 @@ async function startServer() {
     }
   });
 
-  // Get bookings from backend database (admin receives all; signed-in customer receives only their own)
+  // Get bookings from backend database (RBAC-filtered for staff; signed-in customer receives only their own)
   app.get("/api/bookings", async (req, res) => {
-    const isAdmin = checkAdminAuth(req);
+    const staffCtx = agentsRuntime ? agentsRuntime.resolveStaffContext(req) : null;
+    const isStaff = Boolean(staffCtx?.isAuthenticated);
     const sessionUser = getSignedSessionUser(req);
-    if (!isAdmin && (!sessionUser || typeof sessionUser.email !== 'string')) {
+    if (!isStaff && (!sessionUser || typeof sessionUser.email !== 'string')) {
       return res.status(401).json({ error: "Sign-in required to view bookings." });
     }
+    if (isStaff && staffCtx && !staffCtx.isSuperAdmin && agentsRuntime) {
+      const canSeeBookings =
+        agentsRuntime.canAccessModule(staffCtx, 'bookings', 'view') ||
+        agentsRuntime.canAccessModule(staffCtx, 'customers', 'view') ||
+        agentsRuntime.canAccessModule(staffCtx, 'payments', 'view') ||
+        agentsRuntime.canAccessModule(staffCtx, 'reports', 'view') ||
+        agentsRuntime.canAccessModule(staffCtx, 'dashboard', 'view');
+      if (!canSeeBookings) {
+        return res.status(403).json({ error: "Permission denied: you do not have access to view booking records." });
+      }
+    }
+    const canSeeCustomerPii =
+      !isStaff ||
+      !staffCtx ||
+      staffCtx.isSuperAdmin ||
+      Boolean(agentsRuntime?.canAccessModule(staffCtx, 'customers', 'view'));
+    const canSeePaymentMeta =
+      !isStaff ||
+      !staffCtx ||
+      staffCtx.isSuperAdmin ||
+      Boolean(agentsRuntime?.canAccessModule(staffCtx, 'payments', 'view'));
+
     const filterBookingsForCaller = (list: any[]) => {
-      if (isAdmin) return list;
+      if (isStaff) {
+        if (canSeeCustomerPii && canSeePaymentMeta) return list;
+        return list.map((b) => {
+          const clone = { ...b };
+          if (!canSeeCustomerPii) {
+            if (clone.guestInfo) {
+              clone.guestInfo = {
+                ...clone.guestInfo,
+                email: clone.guestInfo.email ? '[Protected]' : '',
+                phone: clone.guestInfo.phone ? '[Protected]' : '',
+              };
+            }
+            clone.customerEmail = clone.customerEmail ? '[Protected]' : '';
+            clone.customerPhone = clone.customerPhone ? '[Protected]' : '';
+            clone.payerEmail = '';
+          }
+          if (!canSeePaymentMeta) {
+            clone.paypalOrderId = '';
+            clone.paypalCaptureId = '';
+            clone.refundId = '';
+          }
+          return clone;
+        });
+      }
       const callerEmail = String(sessionUser?.email || '').trim().toLowerCase();
       return list
         .filter((b) => String(b?.guestInfo?.email || b?.customerEmail || '').trim().toLowerCase() === callerEmail)
@@ -5962,15 +6112,16 @@ async function startServer() {
     }
   });
 
-  // Authoritative Booking Status Transition API (Confirm / Reject / Cancel with strict policy, audit log & customer email)
+  // Authoritative Booking Status Transition API (Confirm / Reject / Cancel with strict policy, RBAC, audit log & customer email)
   app.post("/api/bookings/:id/transition", async (req, res) => {
     if (!isValidCsrfRequest(req)) {
       return res.status(403).json({ error: "Invalid request origin" });
     }
+    const staffCtx = requireAdminPermission(req, res, 'bookings', 'approve', {
+      message: 'Permission denied: requires Bookings "Approve" access to confirm, reject, or cancel reservations.',
+    });
+    if (!staffCtx) return;
     const staffActor = resolveBookingStaffActor(req);
-    if (!staffActor.isAuthorized) {
-      return res.status(401).json({ error: "Unauthorized: Admin or Agent sign-in required to change booking status." });
-    }
 
     try {
       const { id } = req.params;
@@ -6213,6 +6364,19 @@ async function startServer() {
         status: nextStatus,
       });
 
+      if (agentsRuntime) {
+        agentsRuntime.recordAgentActivity({
+          agentId: staffActor.agentId || staffCtx.userId,
+          agentName: staffActor.name,
+          agentEmail: staffActor.email,
+          module: 'bookings',
+          action: nextStatus === 'confirmed' ? 'booking_confirm' : nextStatus === 'cancelled' ? 'booking_cancel' : 'booking_reject',
+          recordId: existing.pnr_number || existing.order_number || targetId,
+          summary: `Transitioned booking ${existing.pnr_number || targetId} from ${previousStatus} to ${nextStatus}${reason ? ` (${reason})` : ''}.`,
+          req,
+        });
+      }
+
       return res.json({
         success: true,
         id: targetId,
@@ -6240,10 +6404,11 @@ async function startServer() {
     if (!isValidCsrfRequest(req)) {
       return res.status(403).json({ error: "Invalid request origin" });
     }
+    const staffCtx = requireAdminPermission(req, res, 'bookings', 'edit', {
+      message: 'Permission denied: requires Bookings "Edit" permission to send ticket vouchers.',
+    });
+    if (!staffCtx) return;
     const staffActor = resolveBookingStaffActor(req);
-    if (!staffActor.isAuthorized) {
-      return res.status(401).json({ error: "Unauthorized: Admin or Agent sign-in required to send vouchers." });
-    }
     try {
       const { id } = req.params;
       const existing = db
@@ -6399,16 +6564,26 @@ async function startServer() {
     }
   });
 
-  // Patch/update specific booking fields (admin/agent update with strict status state-machine enforcement; signed-in owner may cancel their own confirmed booking)
+  // Patch/update specific booking fields (admin/agent update with strict status & RBAC enforcement; signed-in owner may cancel their own confirmed booking)
   app.patch("/api/bookings/:id", async (req, res) => {
     if (!isValidCsrfRequest(req)) {
       return res.status(403).json({ error: "Invalid request origin" });
     }
+    const staffCtx = agentsRuntime ? agentsRuntime.resolveStaffContext(req) : null;
     const staffActor = resolveBookingStaffActor(req);
     const isStaff = staffActor.isAuthorized;
     const sessionUser = getSignedSessionUser(req);
     if (!isStaff && (!sessionUser || typeof sessionUser.email !== 'string')) {
       return res.status(401).json({ error: "Authentication required to update booking." });
+    }
+    if (isStaff && staffCtx && !staffCtx.isSuperAdmin && agentsRuntime) {
+      const canEdit =
+        agentsRuntime.canAccessModule(staffCtx, 'bookings', 'edit') ||
+        agentsRuntime.canAccessModule(staffCtx, 'customers', 'edit') ||
+        agentsRuntime.canAccessModule(staffCtx, 'bookings', 'approve');
+      if (!canEdit) {
+        return res.status(403).json({ error: 'Permission denied: requires Bookings or Customers "Edit" permission.' });
+      }
     }
     try {
       const { id } = req.params;
@@ -6599,6 +6774,22 @@ async function startServer() {
         vendorCurrency: newVendorCurrency,
       });
 
+      if (isStaff && agentsRuntime) {
+        const touchedCustomer = updates.customerName !== undefined || updates.customerEmail !== undefined || updates.customerPhone !== undefined;
+        agentsRuntime.recordAgentActivity({
+          agentId: staffActor.agentId || staffCtx?.userId || '',
+          agentName: staffActor.name,
+          agentEmail: staffActor.email,
+          module: touchedCustomer ? 'customers' : 'bookings',
+          action: statusChanged ? `booking_${newStatus}` : 'edit',
+          recordId: existing.pnr_number || existing.order_number || targetId,
+          summary: statusChanged
+            ? `Updated booking ${existing.pnr_number || targetId} status to ${newStatus}.`
+            : `Edited booking/customer record ${existing.pnr_number || targetId}.`,
+          req,
+        });
+      }
+
       res.json({ success: true, id: targetId, status: newStatus, activityLog, emailNotification, supabaseSynced });
     } catch (err: any) {
       console.error("[Database Error] Failed to patch booking:", err);
@@ -6606,22 +6797,34 @@ async function startServer() {
     }
   });
 
-  // Delete a booking from backend database (admin-only)
+  // Delete a booking from backend database (RBAC bookings.delete)
   app.delete("/api/bookings/:id", async (req, res) => {
-    if (!checkAdminAuth(req)) {
-      return res.status(401).json({ error: "Unauthorized: Administrator sign-in required." });
-    }
     if (!isValidCsrfRequest(req)) {
       return res.status(403).json({ error: "Invalid request origin" });
     }
+    const staffCtx = requireAdminPermission(req, res, 'bookings', 'delete');
+    if (!staffCtx) return;
     try {
       const { id } = req.params;
       console.log(`[Database] Deleting booking: ${id}`);
 
-      const existing = db.prepare('SELECT id FROM bookings WHERE id = ? OR order_number = ?').get(id, id) as { id: string } | undefined;
+      const existing = db.prepare('SELECT id, pnr_number FROM bookings WHERE id = ? OR order_number = ?').get(id, id) as { id: string; pnr_number?: string } | undefined;
       const targetId = existing?.id || id;
 
       db.prepare('DELETE FROM bookings WHERE id = ? OR order_number = ?').run(id, id);
+
+      if (agentsRuntime) {
+        agentsRuntime.recordAgentActivity({
+          agentId: staffCtx.agentId || staffCtx.userId,
+          agentName: staffCtx.name,
+          agentEmail: staffCtx.email,
+          module: 'bookings',
+          action: 'delete',
+          recordId: existing?.pnr_number || targetId,
+          summary: `Deleted booking ${existing?.pnr_number || targetId}.`,
+          req,
+        });
+      }
 
       let supabaseSynced = false;
       try {
@@ -6772,14 +6975,15 @@ async function startServer() {
     }
   });
 
-  // Admin-only PayPal Capture Refund endpoint
+  // Admin/Finance PayPal Capture Refund endpoint
   app.post("/api/admin/payments/paypal/refund", async (req, res) => {
-    if (!checkAdminAuth(req)) {
-      return res.status(401).json({ error: "Unauthorized: Administrator sign-in required." });
-    }
     if (!isValidCsrfRequest(req)) {
       return res.status(403).json({ error: "Invalid request origin" });
     }
+    const staffCtx = requireAdminPermission(req, res, 'payments', 'approve', {
+      message: 'Permission denied: requires Payments "Approve" access to issue refunds.',
+    });
+    if (!staffCtx) return;
     try {
       const bookingId = String(req.body?.bookingId || "").trim();
       const reason = String(req.body?.reason || "Refund issued by Tiqsey Admin").trim().slice(0, 250);
@@ -6873,6 +7077,19 @@ async function startServer() {
         } catch (mailErr) {
           console.warn('[EmailService] Non-blocking refund email failed:', mailErr);
         }
+      }
+
+      if (agentsRuntime) {
+        agentsRuntime.recordAgentActivity({
+          agentId: staffCtx.agentId || staffCtx.userId,
+          agentName: staffCtx.name,
+          agentEmail: staffCtx.email,
+          module: 'payments',
+          action: 'payment_refund',
+          recordId: existing.pnr_number || refundResult.refundId || existing.id,
+          summary: `Processed PayPal refund ${refundResult.refundId} (€${(refundResult.amountEur || paidAmountEur).toFixed(2)}) for booking ${existing.pnr_number || existing.id}.`,
+          req,
+        });
       }
 
       return res.json({
@@ -7024,13 +7241,22 @@ async function startServer() {
     }
   });
 
-  // Upsert attraction or batch of attractions (admin-only)
+  // Upsert attraction or batch of attractions (RBAC activities.create / activities.edit)
   app.post("/api/inventory/attractions", (req, res) => {
-    if (!checkAdminAuth(req)) {
-      return res.status(401).json({ error: "Unauthorized: Administrator sign-in required." });
-    }
     if (!isValidCsrfRequest(req)) {
       return res.status(403).json({ error: "Invalid request origin" });
+    }
+    const staffCtx = agentsRuntime ? agentsRuntime.resolveStaffContext(req) : null;
+    if (!staffCtx || !staffCtx.isAuthenticated) {
+      return res.status(401).json({ error: "Unauthorized: Administrator or Agent sign-in required." });
+    }
+    if (
+      !staffCtx.isSuperAdmin &&
+      agentsRuntime &&
+      !agentsRuntime.canAccessModule(staffCtx, 'activities', 'create') &&
+      !agentsRuntime.canAccessModule(staffCtx, 'activities', 'edit')
+    ) {
+      return res.status(403).json({ error: 'Permission denied: requires Activities "Create" or "Edit" access.' });
     }
     try {
       const payload = req.body;
@@ -7125,6 +7351,20 @@ async function startServer() {
         section: 'attractions',
         updatedAt: now,
       });
+      if (agentsRuntime) {
+        const firstId = items[0]?.id || 'batch';
+        const firstName = items[0]?.name || `${items.length} attractions`;
+        agentsRuntime.recordAgentActivity({
+          agentId: staffCtx.agentId || staffCtx.userId,
+          agentName: staffCtx.name,
+          agentEmail: staffCtx.email,
+          module: 'activities',
+          action: 'edit',
+          recordId: String(firstId),
+          summary: `Saved activity catalog update (${firstName}).`,
+          req,
+        });
+      }
       res.json({ success: true, savedCount: items.length, version });
     } catch (err: any) {
       console.error("[Database Error] Failed to save attraction:", err);
@@ -7132,18 +7372,29 @@ async function startServer() {
     }
   });
 
-  // Delete an attraction from database (admin-only)
+  // Delete an attraction from database (RBAC activities.delete)
   app.delete("/api/inventory/attractions/:id", (req, res) => {
-    if (!checkAdminAuth(req)) {
-      return res.status(401).json({ error: "Unauthorized: Administrator sign-in required." });
-    }
     if (!isValidCsrfRequest(req)) {
       return res.status(403).json({ error: "Invalid request origin" });
     }
+    const staffCtx = requireAdminPermission(req, res, 'activities', 'delete');
+    if (!staffCtx) return;
     try {
       const { id } = req.params;
       console.log(`[Database] Deleting attraction: ${id}`);
       db.prepare('DELETE FROM attractions WHERE id = ?').run(id);
+      if (agentsRuntime) {
+        agentsRuntime.recordAgentActivity({
+          agentId: staffCtx.agentId || staffCtx.userId,
+          agentName: staffCtx.name,
+          agentEmail: staffCtx.email,
+          module: 'activities',
+          action: 'delete',
+          recordId: String(id),
+          summary: `Deleted activity ${id}.`,
+          req,
+        });
+      }
       mirrorAttractionsCatalogToSupabase();
       const version = broadcastLiveSiteEvent({
         type: 'attractions',
@@ -7461,28 +7712,59 @@ async function startServer() {
   }) => {
     const normalizedEmail = base.email.trim().toLowerCase();
     const row = getUserProfileRow(normalizedEmail);
-    const isAdmin = ADMIN_EMAILS.includes(normalizedEmail) || base.role === 'admin' || row?.role === 'admin';
+    const isSuper = ADMIN_EMAILS.includes(normalizedEmail);
+    const agentRow = !isSuper
+      ? (db.prepare('SELECT * FROM agent_profiles WHERE lower(email) = ? LIMIT 1').get(normalizedEmail) as any)
+      : null;
+    const mappedAgent = agentRow && agentsRuntime ? agentsRuntime.mapAgentRow(agentRow) : null;
+    const isAgentStaff = Boolean(mappedAgent && mappedAgent.status === 'active');
+    const isAdmin = isSuper || isAgentStaff || base.role === 'admin' || row?.role === 'admin';
+
     return {
-      id: row?.user_id || base.id,
-      name: row?.name || base.name,
-      email: row?.email || normalizedEmail,
+      id: mappedAgent?.id || row?.user_id || base.id,
+      name: mappedAgent?.fullName || row?.name || base.name,
+      email: mappedAgent?.email || row?.email || normalizedEmail,
       role: isAdmin ? 'admin' : (row?.role || base.role || 'user'),
-      phone: row?.phone || '',
+      isSuperAdmin: isSuper,
+      agentId: mappedAgent?.id || undefined,
+      agentRoleId: mappedAgent?.roleId || (isSuper ? 'super_admin' : undefined),
+      agentRoleName: mappedAgent?.roleName || (isSuper ? 'Super Admin' : undefined),
+      agentStatus: mappedAgent?.status || (isSuper ? 'active' : undefined),
+      permissions: isSuper
+        ? createEmptyPermissionMatrix(true)
+        : mappedAgent?.effectivePermissions || undefined,
+      phone: mappedAgent?.phone || row?.phone || '',
       location: row?.location || '',
-      bio: row?.bio !== undefined && row?.bio !== '' ? row.bio : (base.bio || ''),
-      avatarUrl: row?.avatar_url || base.avatarUrl || '',
+      bio:
+        row?.bio !== undefined && row?.bio !== ''
+          ? row.bio
+          : mappedAgent
+          ? `${mappedAgent.jobTitle || mappedAgent.roleName || 'Staff Member'} — ${mappedAgent.department || 'Operations'}`
+          : base.bio || '',
+      avatarUrl: mappedAgent?.photoUrl || row?.avatar_url || base.avatarUrl || '',
       preferences: parseStoredPreferences(row?.preferences_json),
-      createdAt: row?.created_at || new Date().toISOString(),
-      updatedAt: row?.updated_at || new Date().toISOString(),
-      hasPassword: Boolean(row?.password_hash && row?.password_salt),
+      createdAt: mappedAgent?.createdAt || row?.created_at || new Date().toISOString(),
+      updatedAt: mappedAgent?.updatedAt || row?.updated_at || new Date().toISOString(),
+      hasPassword: mappedAgent ? Boolean(mappedAgent.hasPassword) : Boolean(row?.password_hash && row?.password_salt),
     };
   };
 
-  const buildCookiePayloadFromUser = (u: { id: string; name: string; email: string; role?: string }) => ({
+  const buildCookiePayloadFromUser = (u: {
+    id: string;
+    name: string;
+    email: string;
+    role?: string;
+    isSuperAdmin?: boolean;
+    agentId?: string;
+    agentRoleId?: string;
+  }) => ({
     id: u.id,
     name: u.name,
     email: u.email.trim().toLowerCase(),
     role: u.role === 'admin' ? 'admin' : 'user',
+    isSuperAdmin: Boolean(u.isSuperAdmin || ADMIN_EMAILS.includes(u.email.trim().toLowerCase())),
+    agentId: u.agentId || null,
+    roleId: u.agentRoleId || null,
     exp: Date.now() + SESSION_TTL_MS,
   });
 
@@ -7577,18 +7859,23 @@ async function startServer() {
     }
 
     const normalizedEmail = rawEmail.toLowerCase();
-    const isAdmin = ADMIN_EMAILS.includes(normalizedEmail);
+    const isSuper = ADMIN_EMAILS.includes(normalizedEmail);
+    const agentRow = !isSuper
+      ? (db.prepare('SELECT * FROM agent_profiles WHERE lower(email) = ? LIMIT 1').get(normalizedEmail) as any)
+      : null;
+    const isStaffLogin = isSuper || Boolean(agentRow);
+
     const requestOrigin = String(req.headers.origin || '').trim().toLowerCase();
     const isFromPublicStorefrontOrigin =
       requestOrigin === 'https://tiqsey.com' || requestOrigin === 'https://www.tiqsey.com';
-    if (isAdmin && (APP_MODE === 'public' || isFromPublicStorefrontOrigin)) {
+    if (isStaffLogin && (APP_MODE === 'public' || isFromPublicStorefrontOrigin)) {
       return res.status(403).json({
         error: "Administrator sign-in is only available on https://admin.tiqsey.com.",
       });
     }
     const configuredAdminPass = (process.env.ADMIN_PASSWORD || '').trim();
 
-    if (isAdmin) {
+    if (isSuper) {
       let verified = false;
       if (configuredAdminPass) {
         const a = Buffer.from(password, 'utf8');
@@ -7606,7 +7893,6 @@ async function startServer() {
             verified = false;
           }
         } else {
-          // Check if the specific admin email exists in backend_users
           try {
             const beUser = db
               .prepare("SELECT password_hash, password_salt, status FROM backend_users WHERE lower(email) = ?")
@@ -7630,6 +7916,56 @@ async function startServer() {
 
       if (!verified) {
         return res.status(401).json({ error: "Incorrect administrator password. Please check your credentials." });
+      }
+      if (agentsRuntime) {
+        agentsRuntime.recordAgentActivity({
+          agentId: 'admin-super',
+          agentName: 'Super Admin',
+          agentEmail: normalizedEmail,
+          module: 'agents',
+          action: 'login',
+          recordId: normalizedEmail,
+          summary: `Super Admin (${normalizedEmail}) signed into the Admin Panel.`,
+          req,
+        });
+      }
+    } else if (agentRow) {
+      // Employee Agent login flow: verify account status + salted scrypt password
+      if (agentRow.status === 'suspended') {
+        return res.status(403).json({ error: "Your employee account has been suspended. Contact the Super Admin." });
+      }
+      if (agentRow.status === 'inactive') {
+        return res.status(403).json({ error: "Your employee account is inactive. Contact the Super Admin." });
+      }
+      if (!agentRow.password_hash || !agentRow.password_salt) {
+        return res.status(403).json({
+          error: "Your invitation has not been activated yet. Open the invitation email link to set your password.",
+        });
+      }
+      const matched = verifyAgentPassword(password, agentRow.password_hash, agentRow.password_salt);
+      if (!matched) {
+        return res.status(401).json({ error: "Incorrect password for your employee account." });
+      }
+      const now = new Date().toISOString();
+      const nextStatus = agentRow.status === 'pending' ? 'active' : agentRow.status;
+      db.prepare('UPDATE agent_profiles SET last_login_at = ?, status = ?, updated_at = ? WHERE id = ?').run(
+        now,
+        nextStatus,
+        now,
+        agentRow.id
+      );
+      if (agentsRuntime) {
+        agentsRuntime.recordAgentActivity({
+          agentId: agentRow.id,
+          agentName: agentRow.full_name,
+          agentEmail: normalizedEmail,
+          module: 'agents',
+          action: 'login',
+          recordId: agentRow.employee_id || agentRow.id,
+          summary: `${agentRow.full_name} signed in to Tiqsey Admin Panel.`,
+          req,
+        });
+        void agentsRuntime.syncAgentsToPlatformSettingsDirectory();
       }
     } else {
       // Standard traveler account: verify stored scrypt password hash if profile exists with a password
@@ -7692,8 +8028,17 @@ async function startServer() {
       }
     }
 
-    const baseSessionUser = isAdmin
+    const baseSessionUser = isSuper
       ? buildPublicAdminSessionUser(normalizedEmail)
+      : agentRow
+      ? {
+          id: String(agentRow.id),
+          name: String(agentRow.full_name),
+          email: normalizedEmail,
+          role: 'admin',
+          avatarUrl: String(agentRow.photo_url || ''),
+          bio: `${agentRow.job_title || 'Team Agent'} — ${agentRow.department || 'Operations'}`,
+        }
       : {
           id: `user-${crypto.createHash('sha256').update(normalizedEmail).digest('hex').slice(0, 12)}`,
           name: normalizedEmail.split('@')[0],
@@ -7712,6 +8057,17 @@ async function startServer() {
     const signedUser = getSignedSessionUser(req);
     if (!signedUser || typeof signedUser.email !== 'string') {
       return res.json({ authenticated: false, user: null });
+    }
+    const emailLower = String(signedUser.email).trim().toLowerCase();
+    // Enforce live agent status check so suspended/inactive employees are immediately signed out
+    if (!ADMIN_EMAILS.includes(emailLower)) {
+      const agentCheck = db
+        .prepare('SELECT id, status FROM agent_profiles WHERE lower(email) = ? LIMIT 1')
+        .get(emailLower) as { id?: string; status?: string } | undefined;
+      if (agentCheck && agentCheck.status !== 'active') {
+        res.setHeader('Set-Cookie', buildSessionCookieHeader(req, '', 0));
+        return res.json({ authenticated: false, user: null, reason: `Account ${agentCheck.status}` });
+      }
     }
     const hydratedUser = buildHydratedPublicProfile({
       id: String(signedUser.id || ''),
@@ -7865,13 +8221,38 @@ async function startServer() {
     }
 
     const sessionEmail = String(signedUser.email).trim().toLowerCase();
-    const isAdmin = ADMIN_EMAILS.includes(sessionEmail) || signedUser.role === 'admin';
+    const isSuper = ADMIN_EMAILS.includes(sessionEmail);
     const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
     const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
 
     if (newPassword.length < 8 || newPassword.length > 128) {
       return res.status(400).json({ error: "New password must be between 8 and 128 characters." });
     }
+
+    // Employee Agent self-service password update
+    if (!isSuper) {
+      const agentRow = db
+        .prepare('SELECT * FROM agent_profiles WHERE lower(email) = ? LIMIT 1')
+        .get(sessionEmail) as any;
+      if (agentRow) {
+        if (agentRow.password_hash && agentRow.password_salt) {
+          if (!verifyAgentPassword(currentPassword, agentRow.password_hash, agentRow.password_salt)) {
+            return res.status(401).json({ error: "Current password is incorrect." });
+          }
+        }
+        const { hash, salt } = hashAgentPassword(newPassword);
+        const now = new Date().toISOString();
+        db.prepare('UPDATE agent_profiles SET password_hash = ?, password_salt = ?, updated_at = ? WHERE id = ?').run(
+          hash,
+          salt,
+          now,
+          agentRow.id
+        );
+        return res.json({ success: true, message: "Employee password updated successfully." });
+      }
+    }
+
+    const isAdmin = isSuper || signedUser.role === 'admin';
 
     if (isAdmin && (process.env.ADMIN_PASSWORD || '').trim()) {
       return res.status(400).json({
@@ -7954,6 +8335,19 @@ async function startServer() {
   app.post("/api/auth/logout", (req, res) => {
     if (!isValidCsrfRequest(req)) {
       return res.status(403).json({ error: "Invalid request origin" });
+    }
+    const staffCtx = agentsRuntime ? agentsRuntime.resolveStaffContext(req) : null;
+    if (staffCtx?.isAuthenticated && agentsRuntime) {
+      agentsRuntime.recordAgentActivity({
+        agentId: staffCtx.agentId || staffCtx.userId,
+        agentName: staffCtx.name,
+        agentEmail: staffCtx.email,
+        module: 'agents',
+        action: 'logout',
+        recordId: staffCtx.agent?.employeeId || staffCtx.email,
+        summary: `${staffCtx.name} signed out of Tiqsey Admin Panel.`,
+        req,
+      });
     }
     res.setHeader('Set-Cookie', buildSessionCookieHeader(req, '', 0));
     return res.json({ success: true });

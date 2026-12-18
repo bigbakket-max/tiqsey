@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
+import { useAdminPermission } from '../hooks/useAdminPermission';
 import { DashboardSkeleton } from '../components/AdminMotion';
 import {
   fetchAdminLiveBookings,
@@ -25,6 +26,7 @@ import {
 export default function Reports() {
   const { user } = useAuth();
   const { notify } = useAdminToast();
+  const { isSuperAdmin, canExport } = useAdminPermission('reports');
   const navigate = useNavigate();
 
   const [bookings, setBookings] = useState<LiveBookingRecord[]>([]);
@@ -177,15 +179,17 @@ export default function Reports() {
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
           </button>
-          <button
-            type="button"
-            onClick={handleExportReport}
-            disabled={metrics.topActivities.length === 0}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer disabled:opacity-50"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export CSV
-          </button>
+          {(isSuperAdmin || canExport) && (
+            <button
+              type="button"
+              onClick={handleExportReport}
+              disabled={metrics.topActivities.length === 0}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer disabled:opacity-50"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export CSV
+            </button>
+          )}
         </div>
       </div>
 

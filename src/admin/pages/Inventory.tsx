@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { useAdminLoader } from "../contexts/AdminLoaderContext";
+import { useAdminPermission } from "../hooks/useAdminPermission";
 import { resolveApiUrl, buildLiveSiteUrl } from "../../utils/appConfig";
 import { WysiwygEditor, TabbedWysiwygEditor } from "../components/WysiwygEditor";
 import { AdminPagination } from "../components/AdminPagination";
@@ -441,6 +442,16 @@ const formatDuration = (
 
 export default function Inventory() {
   const { showLoader, hideLoader } = useAdminLoader();
+  const {
+    isSuperAdmin,
+    canCreate: canCreateActivities,
+    canEdit: canEditActivities,
+    canDelete: canDeleteActivities,
+  } = useAdminPermission("activities");
+  const allowCreateActivity = isSuperAdmin || canCreateActivities;
+  const allowEditActivity = isSuperAdmin || canEditActivities;
+  const allowDeleteActivity = isSuperAdmin || canDeleteActivities;
+
   const [attractions, setAttractions] = useState<Attraction[]>(() => {
     // Return live reference of POPULAR_ATTRACTIONS
     return [...POPULAR_ATTRACTIONS];
@@ -1586,6 +1597,11 @@ export default function Inventory() {
   // Handle saving changes
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    const canPersist = editingAttraction ? allowEditActivity : allowCreateActivity;
+    if (!canPersist) {
+      triggerInventoryToast("You do not have permission to save activity changes.", "error");
+      return;
+    }
 
     if (!name.trim()) {
       setActiveTab("Primary");
@@ -2289,8 +2305,11 @@ export default function Inventory() {
 
                         <button
                           type="button"
-                          onClick={() => handleToggleAvailability(attr.id)}
-                          className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                          disabled={!allowEditActivity}
+                          onClick={() => allowEditActivity && handleToggleAvailability(attr.id)}
+                          className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 ${
+                            allowEditActivity ? "cursor-pointer" : "cursor-not-allowed"
+                          } ${
                             attr.isAvailable !== false ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-700"
                           }`}
                           aria-label={`Toggle availability for ${attr.name}`}
@@ -2304,39 +2323,47 @@ export default function Inventory() {
                       </div>
 
                       <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenQuickHighlights(attr)}
-                          className="min-w-[40px] min-h-[40px] flex items-center justify-center text-amber-600 dark:text-amber-400 bg-amber-50/70 dark:bg-amber-950/30 rounded-lg transition-colors cursor-pointer"
-                          title="Edit Highlights"
-                        >
-                          <Sparkles className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDuplicateFromTable(attr)}
-                          className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-                          title="Duplicate Activity"
-                        >
-                          <Copy className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleEditClick(attr)}
-                          className="min-h-[40px] px-3 flex items-center gap-1.5 text-white bg-blue-600 hover:bg-blue-700 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                          title="Edit Activity"
-                        >
-                          <Edit className="w-3.5 h-3.5" />
-                          <span>Edit</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteClick(attr.id)}
-                          className="min-w-[40px] min-h-[40px] flex items-center justify-center text-red-500 dark:text-red-400 bg-red-50 dark:bg-red-950/30 rounded-lg transition-colors cursor-pointer"
-                          title="Delete Activity"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {allowEditActivity && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenQuickHighlights(attr)}
+                            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-amber-600 dark:text-amber-400 bg-amber-50/70 dark:bg-amber-950/30 rounded-lg transition-colors cursor-pointer"
+                            title="Edit Highlights"
+                          >
+                            <Sparkles className="w-4 h-4" />
+                          </button>
+                        )}
+                        {allowCreateActivity && (
+                          <button
+                            type="button"
+                            onClick={() => handleDuplicateFromTable(attr)}
+                            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                            title="Duplicate Activity"
+                          >
+                            <Copy className="w-4 h-4" />
+                          </button>
+                        )}
+                        {allowEditActivity && (
+                          <button
+                            type="button"
+                            onClick={() => handleEditClick(attr)}
+                            className="min-h-[40px] px-3 flex items-center gap-1.5 text-white bg-blue-600 hover:bg-blue-700 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                            title="Edit Activity"
+                          >
+                            <Edit className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                        )}
+                        {allowDeleteActivity && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteClick(attr.id)}
+                            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-red-500 dark:text-red-400 bg-red-50 dark:bg-red-950/30 rounded-lg transition-colors cursor-pointer"
+                            title="Delete Activity"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -2588,8 +2615,11 @@ export default function Inventory() {
                       <div className="flex items-center gap-2 select-none">
                         <button
                           type="button"
-                          onClick={() => handleToggleAvailability(attr.id)}
-                          className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                          disabled={!allowEditActivity}
+                          onClick={() => allowEditActivity && handleToggleAvailability(attr.id)}
+                          className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 ${
+                            allowEditActivity ? "cursor-pointer" : "cursor-not-allowed"
+                          } ${
                             attr.isAvailable !== false
                               ? "bg-emerald-500"
                               : "bg-slate-300 dark:bg-slate-700"
@@ -2611,34 +2641,42 @@ export default function Inventory() {
                     {/* Action Tools */}
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-1">
-                        <button
-                          onClick={() => handleOpenQuickHighlights(attr)}
-                          className="p-1.5 text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg transition-colors group cursor-pointer"
-                          title="Edit Highlights"
-                        >
-                          <Sparkles className="w-4 h-4 group-hover:scale-110 transition-transform" />
-                        </button>
-                        <button
-                          onClick={() => handleDuplicateFromTable(attr)}
-                          className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors group cursor-pointer"
-                          title="Duplicate Activity"
-                        >
-                          <Copy className="w-4 h-4 group-hover:scale-110 transition-transform" />
-                        </button>
-                        <button
-                          onClick={() => handleEditClick(attr)}
-                          className="p-1.5 text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-lg transition-colors group cursor-pointer"
-                          title="Edit Activity"
-                        >
-                          <Edit className="w-4 h-4 group-hover:scale-110 transition-transform" />
-                        </button>
-                        <button
-                          onClick={() => handleDeleteClick(attr.id)}
-                          className="p-1.5 text-red-500 dark:text-red-400 hover:text-red-600 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-colors group cursor-pointer"
-                          title="Delete Activity"
-                        >
-                          <Trash2 className="w-4 h-4 group-hover:scale-110 transition-transform" />
-                        </button>
+                        {allowEditActivity && (
+                          <button
+                            onClick={() => handleOpenQuickHighlights(attr)}
+                            className="p-1.5 text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg transition-colors group cursor-pointer"
+                            title="Edit Highlights"
+                          >
+                            <Sparkles className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                          </button>
+                        )}
+                        {allowCreateActivity && (
+                          <button
+                            onClick={() => handleDuplicateFromTable(attr)}
+                            className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors group cursor-pointer"
+                            title="Duplicate Activity"
+                          >
+                            <Copy className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                          </button>
+                        )}
+                        {allowEditActivity && (
+                          <button
+                            onClick={() => handleEditClick(attr)}
+                            className="p-1.5 text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-lg transition-colors group cursor-pointer"
+                            title="Edit Activity"
+                          >
+                            <Edit className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                          </button>
+                        )}
+                        {allowDeleteActivity && (
+                          <button
+                            onClick={() => handleDeleteClick(attr.id)}
+                            className="p-1.5 text-red-500 dark:text-red-400 hover:text-red-600 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-colors group cursor-pointer"
+                            title="Delete Activity"
+                          >
+                            <Trash2 className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -2651,7 +2689,7 @@ export default function Inventory() {
 
       {/* Floating Bulk Actions Bar */}
       <AnimatePresence>
-        {isSomeSelected && (
+        {isSomeSelected && (allowEditActivity || allowDeleteActivity) && (
           <motion.div
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
@@ -2668,27 +2706,33 @@ export default function Inventory() {
               </span>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => handleBulkSetAvailability(true)}
-                className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-              >
-                <Check className="w-3.5 h-3.5" /> Mark Active
-              </button>
-              <button
-                type="button"
-                onClick={() => handleBulkSetAvailability(false)}
-                className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-              >
-                Mark Paused
-              </button>
-              <button
-                type="button"
-                onClick={handleBulkDelete}
-                className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-red-600 hover:bg-red-500 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-              >
-                <Trash2 className="w-3.5 h-3.5" /> Delete Selected
-              </button>
+              {allowEditActivity && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleBulkSetAvailability(true)}
+                    className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  >
+                    <Check className="w-3.5 h-3.5" /> Mark Active
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleBulkSetAvailability(false)}
+                    className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  >
+                    Mark Paused
+                  </button>
+                </>
+              )}
+              {allowDeleteActivity && (
+                <button
+                  type="button"
+                  onClick={handleBulkDelete}
+                  className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-red-600 hover:bg-red-500 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Delete Selected
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setSelectedProductIds([])}
@@ -4675,13 +4719,15 @@ export default function Inventory() {
             Add, update, or remove activity details, custom pricing, discount vouchers, and daily capacities. All modifications synchronize instantly across user search fields.
           </p>
         </div>
-        <button
-          onClick={handleAddClick}
-          className="z-10 w-full sm:w-auto min-h-[42px] flex items-center justify-center gap-2 bg-[#5fa6d9] text-white px-6 py-3 rounded-lg font-black hover:bg-[#4b95cc] active:scale-95 transition-all shadow-lg hover:shadow-[#5fa6d9]/20 text-sm cursor-pointer shrink-0"
-        >
-          <Plus className="w-5 h-5" />
-          Add Activity
-        </button>
+        {allowCreateActivity && (
+          <button
+            onClick={handleAddClick}
+            className="z-10 w-full sm:w-auto min-h-[42px] flex items-center justify-center gap-2 bg-[#5fa6d9] text-white px-6 py-3 rounded-lg font-black hover:bg-[#4b95cc] active:scale-95 transition-all shadow-lg hover:shadow-[#5fa6d9]/20 text-sm cursor-pointer shrink-0"
+          >
+            <Plus className="w-5 h-5" />
+            Add Activity
+          </button>
+        )}
       </div>
 
       {/* Modern Dashboard Stats Cards */}

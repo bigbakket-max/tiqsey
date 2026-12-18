@@ -16,6 +16,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
+import { useAdminPermission } from '../hooks/useAdminPermission';
 import {
   ADMIN_EASE,
   AdminModalShell,
@@ -52,6 +53,7 @@ const EMPTY_TICKET = {
 export default function Support() {
   const { user } = useAuth();
   const { notify } = useAdminToast();
+  const { isSuperAdmin, canCreate, canEdit, canDelete } = useAdminPermission('support');
 
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [loading, setLoading] = useState(true);
@@ -192,14 +194,16 @@ export default function Support() {
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             Refresh
           </button>
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            New Ticket
-          </button>
+          {(isSuperAdmin || canCreate) && (
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              New Ticket
+            </button>
+          )}
         </div>
       </div>
 
@@ -281,14 +285,16 @@ export default function Support() {
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
               Log a customer inquiry or booking follow-up ticket to track resolution status across your team.
             </p>
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Create Support Ticket
-            </button>
+            {(isSuperAdmin || canCreate) && (
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Create Support Ticket
+              </button>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -343,17 +349,19 @@ export default function Support() {
                         >
                           Manage
                         </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDelete(t);
-                          }}
-                          title="Delete ticket"
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {(isSuperAdmin || canDelete) && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDelete(t);
+                            }}
+                            title="Delete ticket"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -584,23 +592,27 @@ export default function Support() {
               </div>
 
               <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleDelete(activeTicket)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Delete
-                </button>
-                <button
-                  type="button"
-                  disabled={updating}
-                  onClick={handleSaveDrawer}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer disabled:opacity-60"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  {updating ? 'Saving...' : 'Save Update'}
-                </button>
+                {(isSuperAdmin || canDelete) ? (
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(activeTicket)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete
+                  </button>
+                ) : <span />}
+                {(isSuperAdmin || canEdit) && (
+                  <button
+                    type="button"
+                    disabled={updating}
+                    onClick={handleSaveDrawer}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer disabled:opacity-60"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    {updating ? 'Saving...' : 'Save Update'}
+                  </button>
+                )}
               </div>
             </motion.aside>
           </div>

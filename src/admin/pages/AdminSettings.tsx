@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
+import { useAdminPermission } from '../hooks/useAdminPermission';
 import { SkeletonBox } from '../components/AdminMotion';
 import {
   PlatformSettingsConfig,
@@ -240,6 +241,8 @@ function ToggleSwitch({
 export default function AdminSettings({ section = 'general' }: AdminSettingsProps) {
   const { user } = useAuth();
   const { notify } = useAdminToast();
+  const { isSuperAdmin, canEdit: canEditSettings } = useAdminPermission('settings');
+  const canMutateCurrentSection = section === 'users' ? isSuperAdmin : canEditSettings;
 
   const [config, setConfig] = useState<PlatformSettingsConfig>(() => mergePlatformSettings(null));
   const [savedSnapshot, setSavedSnapshot] = useState('');
@@ -481,6 +484,15 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canMutateCurrentSection) {
+      notify(
+        'error',
+        section === 'users'
+          ? 'Only the Super Admin can modify administrator accounts and role assignments.'
+          : 'You do not have permission to edit platform settings.'
+      );
+      return;
+    }
     if (
       config.taxPercent < 0 ||
       config.taxPercent > 50 ||
@@ -512,6 +524,10 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
   };
 
   const handleResetSection = () => {
+    if (!canMutateCurrentSection) {
+      notify('error', 'You do not have permission to modify this section.');
+      return;
+    }
     const defaults = mergePlatformSettings(null);
     if (section === 'general') {
       setConfig((prev) => ({
@@ -566,6 +582,10 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
   };
 
   const handleAddAdminUser = () => {
+    if (!isSuperAdmin) {
+      notify('error', 'Only the Super Admin can add staff accounts.');
+      return;
+    }
     const email = newAdminEmail.trim().toLowerCase();
     const name = newAdminName.trim() || email.split('@')[0] || 'Admin Member';
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -593,10 +613,14 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
     setNewAdminName('');
     setNewAdminEmail('');
     setNewAdminRole('operations');
-    notify('info', `Added ${email} to the directory. Click Save Changes to persist.`);
+    notify('info', `Added ${email} to the directory. Click Save Changes to sync with Agents Management.`);
   };
 
   const handleUpdateAdminEntry = (id: string, patch: Partial<AdminDirectoryEntry>) => {
+    if (!isSuperAdmin) {
+      notify('error', 'Only the Super Admin can change roles or account status.');
+      return;
+    }
     setConfig((prev) => ({
       ...prev,
       adminDirectory: (prev.adminDirectory || []).map((entry) =>
@@ -606,6 +630,10 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
   };
 
   const handleRemoveAdminEntry = (entry: AdminDirectoryEntry) => {
+    if (!isSuperAdmin) {
+      notify('error', 'Only the Super Admin can remove staff accounts.');
+      return;
+    }
     const lowerEmail = entry.email.toLowerCase();
     if (
       PROTECTED_SUPER_ADMIN_EMAILS.has(lowerEmail) ||
@@ -685,22 +713,26 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
               Export JSON
             </button>
           )}
-          <button
-            type="button"
-            onClick={handleResetSection}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Defaults
-          </button>
-          <button
-            type="submit"
-            disabled={saving || !isDirty}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer disabled:opacity-50"
-          >
-            <Save className="w-3.5 h-3.5" />
-            {saving ? 'Saving...' : 'Save Changes'}
-          </button>
+          {canMutateCurrentSection && (
+            <>
+              <button
+                type="button"
+                onClick={handleResetSection}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Defaults
+              </button>
+              <button
+                type="submit"
+                disabled={saving || !isDirty}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer disabled:opacity-50"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {saving ? 'Saving...' : 'Save Changes'}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -1134,6 +1166,34 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
 
       {/* Section 2: Admin Users & Roles */}
       {section === 'users' && (
+        <div className="space-y-6">
+          {/* Bidirectional Sync Banner */}
+          <div className="bg-blue-50/70 dark:bg-sky-500/10 border border-blue-200/80 dark:border-sky-500/20 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
+                Live Bidirectional Sync with Agents Management & Granular RBAC
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Changes saved here automatically synchronize with employee profiles in Agents Management. Use the Agents workspace for employee IDs, invite links, temporary passwords, custom roles, per-module permissions, and activity audit logs.
+              </p>
+            </div>
+            <Link
+              to="/agents"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shrink-0 whitespace-nowrap shadow-xs"
+            >
+              Open Agents Management
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          {!isSuperAdmin && (
+            <div className="bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 rounded-xl px-4 py-3 text-xs font-medium text-amber-800 dark:text-amber-300 flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0" />
+              Only the Super Admin can create administrator accounts, change assigned roles, or modify permissions.
+            </div>
+          )}
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
             <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5">
@@ -1150,41 +1210,43 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
               </div>
 
               {/* Add new administrator row */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 text-xs">
-                <input
-                  type="text"
-                  placeholder="Full name"
-                  value={newAdminName}
-                  onChange={(e) => setNewAdminName(e.target.value)}
-                  className="sm:col-span-3 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400"
-                />
-                <input
-                  type="email"
-                  placeholder="admin@tiqsey.com"
-                  value={newAdminEmail}
-                  onChange={(e) => setNewAdminEmail(e.target.value)}
-                  className="sm:col-span-4 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400"
-                />
-                <select
-                  value={newAdminRole}
-                  onChange={(e) => setNewAdminRole(e.target.value as AdminRoleKey)}
-                  className="sm:col-span-3 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                >
-                  {(Object.keys(ROLE_LABELS) as AdminRoleKey[]).map((roleKey) => (
-                    <option key={roleKey} value={roleKey}>
-                      {ROLE_LABELS[roleKey]}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={handleAddAdminUser}
-                  className="sm:col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 dark:bg-sky-500 hover:bg-slate-800 dark:hover:bg-sky-400 text-white font-semibold cursor-pointer"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  Add
-                </button>
-              </div>
+              {isSuperAdmin && (
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 text-xs">
+                  <input
+                    type="text"
+                    placeholder="Full name"
+                    value={newAdminName}
+                    onChange={(e) => setNewAdminName(e.target.value)}
+                    className="sm:col-span-3 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400"
+                  />
+                  <input
+                    type="email"
+                    placeholder="agent@tiqsey.com"
+                    value={newAdminEmail}
+                    onChange={(e) => setNewAdminEmail(e.target.value)}
+                    className="sm:col-span-4 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400"
+                  />
+                  <select
+                    value={newAdminRole}
+                    onChange={(e) => setNewAdminRole(e.target.value as AdminRoleKey)}
+                    className="sm:col-span-3 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  >
+                    {(Object.keys(ROLE_LABELS) as AdminRoleKey[]).map((roleKey) => (
+                      <option key={roleKey} value={roleKey}>
+                        {ROLE_LABELS[roleKey]}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleAddAdminUser}
+                    className="sm:col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 dark:bg-sky-500 hover:bg-slate-800 dark:hover:bg-sky-400 text-white font-semibold cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    Add
+                  </button>
+                </div>
+              )}
 
               {/* Directory Table */}
               <div className="overflow-x-auto -mx-6 px-6">
@@ -1202,6 +1264,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                       const isProtected =
                         PROTECTED_SUPER_ADMIN_EMAILS.has(entry.email.toLowerCase()) ||
                         entry.email.toLowerCase() === (user?.email || '').toLowerCase();
+                      const controlsDisabled = isProtected || !isSuperAdmin;
                       return (
                         <tr key={entry.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                           <td className="py-3 pr-3">
@@ -1213,7 +1276,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                           <td className="py-3 px-3">
                             <select
                               value={entry.role}
-                              disabled={isProtected}
+                              disabled={controlsDisabled}
                               onChange={(e) =>
                                 handleUpdateAdminEntry(entry.id, { role: e.target.value as AdminRoleKey })
                               }
@@ -1229,7 +1292,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                           <td className="py-3 px-3">
                             <select
                               value={entry.status}
-                              disabled={isProtected}
+                              disabled={controlsDisabled}
                               onChange={(e) =>
                                 handleUpdateAdminEntry(entry.id, {
                                   status: e.target.value as AdminDirectoryEntry['status'],
@@ -1249,10 +1312,10 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                             </select>
                           </td>
                           <td className="py-3 pl-3 text-right">
-                            {isProtected ? (
+                            {controlsDisabled ? (
                               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
                                 <Lock className="w-3 h-3" />
-                                Protected
+                                {isProtected ? 'Protected' : 'Locked'}
                               </span>
                             ) : (
                               <button
@@ -1345,6 +1408,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
               </div>
             </section>
           </div>
+        </div>
         </div>
       )}
 

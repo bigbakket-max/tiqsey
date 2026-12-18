@@ -4,6 +4,7 @@ import {
   Calendar,
   Ticket,
   Users,
+  UsersRound,
   Megaphone,
   Sparkles,
   BellRing,
@@ -28,6 +29,12 @@ import {
   Bell,
   KeyRound,
 } from 'lucide-react';
+import {
+  hasModulePermission,
+  isSuperAdminEmail,
+  type PermissionMatrix,
+  type RbacModuleId,
+} from '../../shared/rbac';
 
 export type AdminPermissionRole = 'admin' | 'super_admin' | 'operations' | 'content_editor' | 'support';
 
@@ -42,6 +49,8 @@ export interface AdminNavChildItem {
   prefixPaths?: string[];
   /** Roles allowed to view this subtab. Omit to allow all authenticated admins. */
   allowedRoles?: AdminPermissionRole[];
+  /** Granular RBAC module permission required to view this subtab. */
+  moduleId?: RbacModuleId;
   /** Optional subtle icon tint for quick visual scanning. */
   iconAccentClass?: string;
 }
@@ -55,6 +64,8 @@ export interface AdminNavItem {
   exactPaths?: string[];
   prefixPaths?: string[];
   allowedRoles?: AdminPermissionRole[];
+  /** Granular RBAC module permission required to view this section. */
+  moduleId?: RbacModuleId;
   children?: AdminNavChildItem[];
 }
 
@@ -75,6 +86,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     path: '/',
     icon: LayoutDashboard,
     exactPaths: ['/', '/dashboard', ''],
+    moduleId: 'dashboard',
   },
   {
     id: 'bookings',
@@ -83,6 +95,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     icon: Calendar,
     prefixPaths: ['/bookings', '/orders'],
     allowedRoles: ['super_admin', 'admin', 'operations', 'support'],
+    moduleId: 'bookings',
   },
   {
     id: 'activities',
@@ -91,6 +104,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     icon: Ticket,
     prefixPaths: ['/inventory', '/activities', '/products'],
     allowedRoles: ['super_admin', 'admin', 'operations', 'content_editor'],
+    moduleId: 'activities',
   },
   {
     id: 'customers',
@@ -99,12 +113,23 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     icon: Users,
     prefixPaths: ['/customers'],
     allowedRoles: ['super_admin', 'admin', 'operations', 'support'],
+    moduleId: 'customers',
+  },
+  {
+    id: 'agents',
+    label: 'Agents',
+    path: '/agents',
+    icon: UsersRound,
+    prefixPaths: ['/agents'],
+    allowedRoles: ['super_admin', 'admin'],
+    moduleId: 'agents',
   },
   {
     id: 'marketing',
     label: 'Marketing',
     icon: Megaphone,
     allowedRoles: ['super_admin', 'admin', 'content_editor'],
+    moduleId: 'marketing',
     children: [
       {
         id: 'promotional-banners',
@@ -112,6 +137,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         path: '/promotional-banners',
         icon: Sparkles,
         prefixPaths: ['/promotional-banners'],
+        moduleId: 'marketing',
         iconAccentClass: 'text-amber-400',
       },
       {
@@ -120,6 +146,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         path: '/marketing/announcement-bar',
         icon: BellRing,
         prefixPaths: ['/marketing/announcement-bar', '/announcement-bar'],
+        moduleId: 'marketing',
         iconAccentClass: 'text-amber-400',
       },
       {
@@ -128,6 +155,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         path: '/marketing/coupons',
         icon: Tag,
         prefixPaths: ['/marketing/coupons'],
+        moduleId: 'marketing',
         iconAccentClass: 'text-sky-400',
       },
     ],
@@ -137,6 +165,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     label: 'Content',
     icon: FileText,
     allowedRoles: ['super_admin', 'admin', 'content_editor'],
+    moduleId: 'content',
     children: [
       {
         id: 'blog',
@@ -144,6 +173,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         path: '/blog',
         icon: BookOpen,
         prefixPaths: ['/blog'],
+        moduleId: 'content',
       },
       {
         id: 'media-storage',
@@ -151,6 +181,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         path: '/storage',
         icon: HardDrive,
         prefixPaths: ['/storage'],
+        moduleId: 'content',
         iconAccentClass: 'text-emerald-400',
       },
     ],
@@ -160,6 +191,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     label: 'Appearance',
     icon: Palette,
     allowedRoles: ['super_admin', 'admin', 'content_editor'],
+    moduleId: 'appearance',
     children: [
       {
         id: 'website-settings',
@@ -167,6 +199,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         path: '/appearance/website',
         icon: Globe,
         prefixPaths: ['/appearance/website'],
+        moduleId: 'appearance',
       },
       {
         id: 'logo-favicon',
@@ -174,6 +207,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         path: '/favicon',
         icon: ImageIcon,
         prefixPaths: ['/favicon', '/gemini-logo'],
+        moduleId: 'appearance',
         iconAccentClass: 'text-sky-400',
       },
       {
@@ -182,6 +216,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         path: '/appearance/theme',
         icon: SlidersHorizontal,
         prefixPaths: ['/appearance/theme'],
+        moduleId: 'appearance',
       },
       {
         id: 'navigation-menus',
@@ -189,6 +224,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         path: '/appearance/menus',
         icon: ListTree,
         prefixPaths: ['/appearance/menus'],
+        moduleId: 'appearance',
       },
     ],
   },
@@ -199,11 +235,13 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     icon: CreditCard,
     prefixPaths: ['/payments'],
     allowedRoles: ['super_admin', 'admin', 'operations'],
+    moduleId: 'payments',
   },
   {
     id: 'reports',
     label: 'Reports',
     icon: BarChart3,
+    moduleId: 'reports',
     children: [
       {
         id: 'business-reports',
@@ -211,6 +249,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         path: '/reports',
         icon: FileBarChart2,
         prefixPaths: ['/reports'],
+        moduleId: 'reports',
       },
       {
         id: 'agents-analytics',
@@ -218,6 +257,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         path: '/analytics',
         icon: LineChart,
         prefixPaths: ['/analytics'],
+        moduleId: 'reports',
         iconAccentClass: 'text-sky-400',
       },
     ],
@@ -229,12 +269,14 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     icon: Headphones,
     prefixPaths: ['/support'],
     allowedRoles: ['super_admin', 'admin', 'operations', 'support'],
+    moduleId: 'support',
   },
   {
     id: 'settings',
     label: 'Settings',
     icon: Settings,
     allowedRoles: ['super_admin', 'admin'],
+    moduleId: 'settings',
     children: [
       {
         id: 'general-settings',
@@ -243,6 +285,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         icon: Sliders,
         exactPaths: ['/settings', '/settings/'],
         prefixPaths: ['/settings/general'],
+        moduleId: 'settings',
       },
       {
         id: 'admin-users-roles',
@@ -250,6 +293,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         path: '/settings/users',
         icon: UserCog,
         prefixPaths: ['/settings/users'],
+        moduleId: 'settings',
       },
       {
         id: 'security',
@@ -257,6 +301,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         path: '/settings/security',
         icon: ShieldCheck,
         prefixPaths: ['/settings/security'],
+        moduleId: 'settings',
         iconAccentClass: 'text-emerald-400',
       },
       {
@@ -265,6 +310,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         path: '/settings/notifications',
         icon: Bell,
         prefixPaths: ['/settings/notifications'],
+        moduleId: 'settings',
       },
       {
         id: 'api-keys-integrations',
@@ -272,6 +318,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         path: '/integrations',
         icon: KeyRound,
         prefixPaths: ['/integrations', '/settings/integrations', '/api-keys'],
+        moduleId: 'settings',
         iconAccentClass: 'text-sky-400',
       },
     ],
@@ -354,17 +401,47 @@ export function resolveEffectiveAdminRole(
 export function filterNavItemsByRole(
   items: AdminNavItem[],
   userRole?: string | null,
-  userEmail?: string | null
+  userEmail?: string | null,
+  permissions?: PermissionMatrix | null,
+  isSuperAdminFlag?: boolean
 ): AdminNavItem[] {
+  const isSuper = Boolean(isSuperAdminFlag) || isSuperAdminEmail(userEmail);
+
+  if (isSuper) {
+    return items;
+  }
+
+  if (permissions) {
+    return items
+      .filter((item) => {
+        if (!item.moduleId) return true;
+        if (item.children && item.children.length > 0) {
+          return item.children.some((child) =>
+            hasModulePermission(permissions, child.moduleId || item.moduleId!, 'view', false)
+          );
+        }
+        return hasModulePermission(permissions, item.moduleId, 'view', false);
+      })
+      .map((item) => {
+        if (!item.children) return item;
+        const visibleChildren = item.children.filter((child) => {
+          const targetModule = child.moduleId || item.moduleId;
+          return targetModule ? hasModulePermission(permissions, targetModule, 'view', false) : true;
+        });
+        return { ...item, children: visibleChildren };
+      })
+      .filter((item) => !item.children || item.children.length > 0);
+  }
+
   const effectiveRole = resolveEffectiveAdminRole(userRole, userEmail);
-  const isSuper = effectiveRole === 'super_admin' || effectiveRole === 'admin';
+  const isLegacySuper = effectiveRole === 'super_admin' || effectiveRole === 'admin';
 
   return items
-    .filter((item) => isSuper || !item.allowedRoles || item.allowedRoles.includes(effectiveRole))
+    .filter((item) => isLegacySuper || !item.allowedRoles || item.allowedRoles.includes(effectiveRole))
     .map((item) => {
       if (!item.children) return item;
       const visibleChildren = item.children.filter(
-        (child) => isSuper || !child.allowedRoles || child.allowedRoles.includes(effectiveRole)
+        (child) => isLegacySuper || !child.allowedRoles || child.allowedRoles.includes(effectiveRole)
       );
       return { ...item, children: visibleChildren };
     })
@@ -423,6 +500,14 @@ export function resolveAdminBreadcrumbs(
         const orderId = params.get('orderId');
         if (orderId) {
           crumbs.push({ name: orderId, path: `/bookings?orderId=${encodeURIComponent(orderId)}` });
+        }
+      } else if (item.id === 'agents') {
+        const params = new URLSearchParams(search);
+        const tab = params.get('tab');
+        if (tab === 'roles') {
+          crumbs.push({ name: 'Roles & Permissions', path: '/agents?tab=roles' });
+        } else if (tab === 'logs') {
+          crumbs.push({ name: 'Activity Logs', path: '/agents?tab=logs' });
         }
       } else if (item.id === 'activities') {
         if (normalized.includes('/edit/')) {

@@ -24,12 +24,17 @@ import { useBlog } from '../../contexts/BlogContext';
 import { BlogPost } from '../../components/BlogPage';
 import { AdminPagination } from '../components/AdminPagination';
 import { useAdminToast } from '../contexts/AdminToastContext';
+import { useAdminPermission } from '../hooks/useAdminPermission';
 import { ADMIN_EASE } from '../components/AdminMotion';
 
 export default function Blog() {
   const navigate = useNavigate();
   const { posts, addPost, updatePost, deletePost } = useBlog();
   const toast = useAdminToast();
+  const { isSuperAdmin, canCreate, canEdit, canDelete } = useAdminPermission('content');
+  const allowCreate = isSuperAdmin || canCreate;
+  const allowEdit = isSuperAdmin || canEdit;
+  const allowDelete = isSuperAdmin || canDelete;
 
   // Search & Filter state
   const [searchTerm, setSearchTerm] = useState("");
@@ -235,14 +240,16 @@ export default function Blog() {
             <ExternalLink className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
             <span>Storefront Blog</span>
           </a>
-          <button 
-            type="button"
-            onClick={() => navigate('/blog/new')}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create New Post</span>
-          </button>
+          {allowCreate && (
+            <button 
+              type="button"
+              onClick={() => navigate('/blog/new')}
+              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Create New Post</span>
+            </button>
+          )}
         </div>
       </div>
       
@@ -534,8 +541,11 @@ export default function Blog() {
                           <div className="flex items-center gap-1.5 select-none shrink-0">
                             <button
                               type="button"
-                              onClick={() => handleTogglePostStatus(post)}
-                              className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                              disabled={!allowEdit}
+                              onClick={() => allowEdit && handleTogglePostStatus(post)}
+                              className={`relative inline-flex h-5 w-9 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 ${
+                                allowEdit ? "cursor-pointer" : "cursor-not-allowed"
+                              } ${
                                 isPublished
                                   ? "bg-emerald-500"
                                   : isScheduled
@@ -563,30 +573,36 @@ export default function Blog() {
 
                           {/* Quick Action Tools */}
                           <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleDuplicatePost(post)}
-                              className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors group cursor-pointer"
-                              title="Duplicate Post as Draft"
-                            >
-                              <Copy className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/blog/${post.id}`)}
-                              className="p-1.5 text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-lg transition-colors group cursor-pointer"
-                              title="Edit Post"
-                            >
-                              <Edit2 className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteConfirm({ type: 'single', post })}
-                              className="p-1.5 text-red-500 dark:text-red-400 hover:text-red-600 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-colors group cursor-pointer"
-                              title="Delete Post"
-                            >
-                              <Trash2 className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
-                            </button>
+                            {allowCreate && (
+                              <button
+                                type="button"
+                                onClick={() => handleDuplicatePost(post)}
+                                className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors group cursor-pointer"
+                                title="Duplicate Post as Draft"
+                              >
+                                <Copy className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
+                              </button>
+                            )}
+                            {allowEdit && (
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/blog/${post.id}`)}
+                                className="p-1.5 text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-lg transition-colors group cursor-pointer"
+                                title="Edit Post"
+                              >
+                                <Edit2 className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
+                              </button>
+                            )}
+                            {allowDelete && (
+                              <button
+                                type="button"
+                                onClick={() => setDeleteConfirm({ type: 'single', post })}
+                                className="p-1.5 text-red-500 dark:text-red-400 hover:text-red-600 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-colors group cursor-pointer"
+                                title="Delete Post"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
+                              </button>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -728,8 +744,11 @@ export default function Blog() {
                     <div className="flex items-center gap-2 select-none">
                       <button
                         type="button"
-                        onClick={() => handleTogglePostStatus(post)}
-                        className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                        disabled={!allowEdit}
+                        onClick={() => allowEdit && handleTogglePostStatus(post)}
+                        className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 ${
+                          allowEdit ? 'cursor-pointer' : 'cursor-not-allowed'
+                        } ${
                           isPublished ? 'bg-emerald-500' : isScheduled ? 'bg-indigo-500' : 'bg-slate-300 dark:bg-slate-700'
                         }`}
                         aria-label={`Toggle publication for ${post.title}`}
@@ -748,30 +767,36 @@ export default function Blog() {
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleDuplicatePost(post)}
-                        className="w-10 h-10 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-blue-600 bg-slate-100 dark:bg-slate-800 rounded-xl transition-colors"
-                        title="Duplicate Post as Draft"
-                      >
-                        <Copy className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/blog/${post.id}`)}
-                        className="w-10 h-10 flex items-center justify-center text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-500/10 rounded-xl transition-colors"
-                        title="Edit Post"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteConfirm({ type: 'single', post })}
-                        className="w-10 h-10 flex items-center justify-center text-red-500 dark:text-red-400 bg-red-50 dark:bg-red-500/10 rounded-xl transition-colors"
-                        title="Delete Post"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {allowCreate && (
+                        <button
+                          type="button"
+                          onClick={() => handleDuplicatePost(post)}
+                          className="w-10 h-10 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-blue-600 bg-slate-100 dark:bg-slate-800 rounded-xl transition-colors"
+                          title="Duplicate Post as Draft"
+                        >
+                          <Copy className="w-4 h-4" />
+                        </button>
+                      )}
+                      {allowEdit && (
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/blog/${post.id}`)}
+                          className="w-10 h-10 flex items-center justify-center text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-500/10 rounded-xl transition-colors"
+                          title="Edit Post"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                      )}
+                      {allowDelete && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteConfirm({ type: 'single', post })}
+                          className="w-10 h-10 flex items-center justify-center text-red-500 dark:text-red-400 bg-red-50 dark:bg-red-500/10 rounded-xl transition-colors"
+                          title="Delete Post"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -782,7 +807,7 @@ export default function Blog() {
 
         {/* Floating Bulk Actions Bar */}
         <AnimatePresence>
-          {isSomeSelected && (
+          {isSomeSelected && (allowEdit || allowDelete) && (
             <motion.div
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
@@ -799,27 +824,33 @@ export default function Blog() {
                 </span>
               </div>
               <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={() => handleBulkSetStatus('Published')}
-                  className="px-3 min-h-[38px] text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                >
-                  <Check className="w-3.5 h-3.5" /> Bulk Publish
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleBulkSetStatus('Draft')}
-                  className="px-3 min-h-[38px] text-xs font-bold bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                >
-                  <Bookmark className="w-3.5 h-3.5" /> Set as Draft
-                </button>
-                <button
-                  type="button"
-                  onClick={handleBulkDelete}
-                  className="px-3 min-h-[38px] text-xs font-bold bg-red-600 hover:bg-red-500 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                >
-                  <Trash2 className="w-3.5 h-3.5" /> Delete Selected
-                </button>
+                {allowEdit && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleBulkSetStatus('Published')}
+                      className="px-3 min-h-[38px] text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    >
+                      <Check className="w-3.5 h-3.5" /> Bulk Publish
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleBulkSetStatus('Draft')}
+                      className="px-3 min-h-[38px] text-xs font-bold bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    >
+                      <Bookmark className="w-3.5 h-3.5" /> Set as Draft
+                    </button>
+                  </>
+                )}
+                {allowDelete && (
+                  <button
+                    type="button"
+                    onClick={handleBulkDelete}
+                    className="px-3 min-h-[38px] text-xs font-bold bg-red-600 hover:bg-red-500 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Delete Selected
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setSelectedPostIds([])}

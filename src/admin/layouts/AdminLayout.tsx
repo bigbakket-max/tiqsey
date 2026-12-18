@@ -25,6 +25,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../../contexts/AuthContext';
 import { ADMIN_EASE } from '../components/AdminMotion';
 import { getLiveSiteUrl } from '../../utils/appConfig';
+import UserAvatar from '../../components/UserAvatar';
+import { hasModulePermission, isSuperAdminEmail } from '../../shared/rbac';
 import {
   ADMIN_NAV_ITEMS,
   AdminNavItem,
@@ -115,14 +117,19 @@ export default function AdminLayout() {
   const notificationRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
+  const isSuperAdmin = useMemo(
+    () => Boolean(user?.isSuperAdmin) || isSuperAdminEmail(user?.email),
+    [user?.isSuperAdmin, user?.email]
+  );
+
   const effectiveRole = useMemo(
     () => resolveEffectiveAdminRole(user?.role, user?.email),
     [user?.role, user?.email]
   );
 
   const visibleNavItems = useMemo(
-    () => filterNavItemsByRole(ADMIN_NAV_ITEMS, user?.role, user?.email),
-    [user?.role, user?.email]
+    () => filterNavItemsByRole(ADMIN_NAV_ITEMS, user?.role, user?.email, user?.permissions, isSuperAdmin),
+    [user?.role, user?.email, user?.permissions, isSuperAdmin]
   );
 
   const breadcrumbs = useMemo(
@@ -130,8 +137,12 @@ export default function AdminLayout() {
     [location.pathname, location.search, visibleNavItems]
   );
 
+  const canViewSettings = hasModulePermission(user?.permissions, 'settings', 'view', isSuperAdmin);
+
   const isCollapsed = sidebarCollapsed;
-  const roleLabel = ROLE_DISPLAY_LABEL[effectiveRole] || 'Administrator';
+  const roleLabel = isSuperAdmin
+    ? 'Super Admin'
+    : user?.agentRoleName || ROLE_DISPLAY_LABEL[effectiveRole] || 'Team Agent';
 
   // Persist expanded parent sections across reloads (supports multiple open sections)
   useEffect(() => {
@@ -230,8 +241,14 @@ export default function AdminLayout() {
       navigate('/payments');
     } else if (lower.includes('report') || lower.includes('revenue')) {
       navigate('/reports');
-    } else if (lower.includes('agent') || lower.includes('analytic')) {
+    } else if (lower.includes('analytic')) {
       navigate('/analytics');
+    } else if (lower.includes('audit') || lower.includes('activity log')) {
+      navigate('/agents?tab=logs');
+    } else if (lower.includes('agent') || lower.includes('employee') || lower.includes('staff')) {
+      navigate('/agents');
+    } else if (lower.includes('role') || lower.includes('permission')) {
+      navigate('/agents?tab=roles');
     } else if (lower.includes('support') || lower.includes('ticket') || lower.includes('help')) {
       navigate('/support');
     } else if (
@@ -247,9 +264,9 @@ export default function AdminLayout() {
       lower.includes('supabase')
     ) {
       navigate('/integrations');
-    } else if (lower.includes('role') || lower.includes('admin user') || lower.includes('permission')) {
+    } else if (lower.includes('admin user')) {
       navigate('/settings/users');
-    } else if (lower.includes('security') || lower.includes('https') || lower.includes('audit') || lower.includes('session')) {
+    } else if (lower.includes('security') || lower.includes('https') || lower.includes('session')) {
       navigate('/settings/security');
     } else if (lower.includes('notification') || lower.includes('alert') || lower.includes('digest')) {
       navigate('/settings/notifications');
@@ -598,16 +615,18 @@ export default function AdminLayout() {
                     <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
                       System Updates & Alerts
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowNotifications(false);
-                        navigate('/settings/notifications');
-                      }}
-                      className="text-[11px] font-semibold text-blue-600 dark:text-sky-400 hover:underline cursor-pointer"
-                    >
-                      Preferences
-                    </button>
+                    {canViewSettings && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowNotifications(false);
+                          navigate('/settings/notifications');
+                        }}
+                        className="text-[11px] font-semibold text-blue-600 dark:text-sky-400 hover:underline cursor-pointer"
+                      >
+                        Preferences
+                      </button>
+                    )}
                   </div>
                   <div className="py-2.5 space-y-2 text-xs">
                     <div className="p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-100 dark:border-sky-900/50 transition-colors">
@@ -647,16 +666,22 @@ export default function AdminLayout() {
               className="inline-flex items-center gap-2 pl-1.5 pr-2 sm:pr-2.5 min-h-[38px] rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white transition-all duration-150 shadow-xs hover:shadow-sm cursor-pointer active:scale-95"
               title={`${user?.name || 'System Admin'} (${roleLabel})`}
             >
-              <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-sky-400 to-blue-700 text-white flex items-center justify-center font-bold text-[11px] shrink-0 ring-1 ring-white/30 shadow-xs">
-                {user?.name?.split(' ').map((n) => n[0]).join('').substring(0, 2) || 'SA'}
+              <div className="w-7 h-7 rounded-full shrink-0 overflow-hidden">
+                <UserAvatar
+                  src={user?.avatarUrl}
+                  name={user?.name || 'Team Member'}
+                  imgClassName="w-7 h-7 rounded-full object-cover ring-1 ring-white/30"
+                  fallbackClassName="w-7 h-7 rounded-full bg-gradient-to-tr from-sky-400 to-blue-700 text-white flex items-center justify-center ring-1 ring-white/30 shadow-xs"
+                  iconClassName="w-3.5 h-3.5"
+                />
               </div>
-              <div className="hidden lg:flex flex-col items-start leading-tight text-left max-w-[120px]">
+              <div className="hidden lg:flex flex-col items-start leading-tight text-left max-w-[140px]">
                 <span className="text-xs font-bold text-white truncate w-full">
-                  {user?.name || 'System Admin'}
+                  {user?.name || 'Team Member'}
                 </span>
-                <span className="text-[10px] text-blue-100/90 flex items-center gap-1 font-mono">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
-                  {roleLabel}
+                <span className="text-[10px] text-blue-100/90 flex items-center gap-1 font-mono truncate w-full">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block shrink-0" />
+                  <span className="truncate">{roleLabel}</span>
                 </span>
               </div>
               <ChevronDown
@@ -676,37 +701,47 @@ export default function AdminLayout() {
                   className="fixed sm:absolute right-3 sm:right-0 top-16 sm:top-auto sm:mt-2 w-[calc(100vw-24px)] max-w-[260px] sm:w-60 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-xl z-50 overflow-hidden"
                 >
                   <div className="p-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2.5 bg-slate-50/70 dark:bg-slate-800/40">
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-sky-500 to-blue-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs">
-                      {user?.name?.split(' ').map((n) => n[0]).join('').substring(0, 2) || 'SA'}
+                    <div className="w-9 h-9 rounded-full shrink-0 overflow-hidden">
+                      <UserAvatar
+                        src={user?.avatarUrl}
+                        name={user?.name || 'Team Member'}
+                        imgClassName="w-9 h-9 rounded-full object-cover shadow-xs"
+                        fallbackClassName="w-9 h-9 rounded-full bg-gradient-to-tr from-sky-500 to-blue-600 text-white flex items-center justify-center shadow-xs"
+                        iconClassName="w-4 h-4"
+                      />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                        {user?.name || 'System Admin'}
+                        {user?.name || 'Team Member'}
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                         {user?.email || 'admin@tiqsey.com'}
                       </p>
                       <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono flex items-center gap-1 mt-0.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
-                        {roleLabel}
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block shrink-0" />
+                        <span className="truncate">{roleLabel}</span>
                       </p>
                     </div>
                   </div>
 
                   <div className="p-1.5 space-y-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowUserMenu(false);
-                        navigate('/settings/general');
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                    >
-                      <Settings className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>General Settings</span>
-                    </button>
+                    {canViewSettings && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowUserMenu(false);
+                            navigate('/settings/general');
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          <Settings className="w-4 h-4 text-slate-400 shrink-0" />
+                          <span>General Settings</span>
+                        </button>
 
-                    <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                        <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                      </>
+                    )}
 
                     <button
                       type="button"
@@ -863,61 +898,69 @@ export default function AdminLayout() {
             </AnimatePresence>
           </main>
 
-          {/* Admin Mobile Bottom Quick-Nav Bar */}
+          {/* Admin Mobile Bottom Quick-Nav Bar (permission-filtered) */}
           <nav
             aria-label="Admin mobile quick navigation"
             className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.06)]"
           >
-            <div className="grid grid-cols-5 h-16 px-1">
-              <NavLink
-                to="/"
-                end
-                className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-bold transition-colors ${
-                    isActive ? 'text-blue-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400'
-                  }`
-                }
-              >
-                <LayoutDashboard className="w-5 h-5" />
-                <span>Dashboard</span>
-              </NavLink>
-              <NavLink
-                to="/bookings"
-                className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-bold transition-colors ${
-                    isActive ? 'text-blue-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400'
-                  }`
-                }
-              >
-                <Calendar className="w-5 h-5" />
-                <span>Bookings</span>
-              </NavLink>
-              <NavLink
-                to="/inventory"
-                className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-bold transition-colors ${
-                    isActive ? 'text-blue-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400'
-                  }`
-                }
-              >
-                <Ticket className="w-5 h-5" />
-                <span>Activities</span>
-              </NavLink>
-              <NavLink
-                to="/blog"
-                className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-bold transition-colors ${
-                    isActive ? 'text-blue-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400'
-                  }`
-                }
-              >
-                <BookOpen className="w-5 h-5" />
-                <span>Blog</span>
-              </NavLink>
+            <div className="flex items-center justify-around h-16 px-1">
+              {hasModulePermission(user?.permissions, 'dashboard', 'view', isSuperAdmin) && (
+                <NavLink
+                  to="/"
+                  end
+                  className={({ isActive }) =>
+                    `flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-bold transition-colors ${
+                      isActive ? 'text-blue-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400'
+                    }`
+                  }
+                >
+                  <LayoutDashboard className="w-5 h-5" />
+                  <span>Dashboard</span>
+                </NavLink>
+              )}
+              {hasModulePermission(user?.permissions, 'bookings', 'view', isSuperAdmin) && (
+                <NavLink
+                  to="/bookings"
+                  className={({ isActive }) =>
+                    `flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-bold transition-colors ${
+                      isActive ? 'text-blue-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400'
+                    }`
+                  }
+                >
+                  <Calendar className="w-5 h-5" />
+                  <span>Bookings</span>
+                </NavLink>
+              )}
+              {hasModulePermission(user?.permissions, 'activities', 'view', isSuperAdmin) && (
+                <NavLink
+                  to="/inventory"
+                  className={({ isActive }) =>
+                    `flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-bold transition-colors ${
+                      isActive ? 'text-blue-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400'
+                    }`
+                  }
+                >
+                  <Ticket className="w-5 h-5" />
+                  <span>Activities</span>
+                </NavLink>
+              )}
+              {hasModulePermission(user?.permissions, 'content', 'view', isSuperAdmin) && (
+                <NavLink
+                  to="/blog"
+                  className={({ isActive }) =>
+                    `flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-bold transition-colors ${
+                      isActive ? 'text-blue-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400'
+                    }`
+                  }
+                >
+                  <BookOpen className="w-5 h-5" />
+                  <span>Blog</span>
+                </NavLink>
+              )}
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                className="flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
               >
                 <Menu className="w-5 h-5" />
                 <span>Menu</span>

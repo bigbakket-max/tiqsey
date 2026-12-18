@@ -19,6 +19,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
+import { useAdminPermission } from '../hooks/useAdminPermission';
 import {
   ADMIN_EASE,
   AdminStatusBadge,
@@ -49,6 +50,7 @@ interface CustomerAggregate {
 export default function Customers() {
   const { user } = useAuth();
   const { notify } = useAdminToast();
+  const { isSuperAdmin, canExport } = useAdminPermission('customers');
   const navigate = useNavigate();
 
   const [bookings, setBookings] = useState<LiveBookingRecord[]>([]);
@@ -187,15 +189,17 @@ export default function Customers() {
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             Refresh
           </button>
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={filteredCustomers.length === 0}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-xs cursor-pointer disabled:opacity-50"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export CSV
-          </button>
+          {(isSuperAdmin || canExport) && (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={filteredCustomers.length === 0}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-xs cursor-pointer disabled:opacity-50"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export CSV
+            </button>
+          )}
         </div>
       </div>
 

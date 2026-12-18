@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
+import { useAdminPermission } from '../hooks/useAdminPermission';
 import { SkeletonBox } from '../components/AdminMotion';
 import {
   WebsiteSettingsConfig,
@@ -24,6 +25,8 @@ import {
 export default function WebsiteSettings() {
   const { user } = useAuth();
   const { notify } = useAdminToast();
+  const { isSuperAdmin, canEdit } = useAdminPermission('content');
+  const canEditWebsite = isSuperAdmin || canEdit;
 
   const [config, setConfig] = useState<WebsiteSettingsConfig>(DEFAULT_WEBSITE_SETTINGS);
   const [savedSnapshot, setSavedSnapshot] = useState<string>('');
@@ -62,6 +65,10 @@ export default function WebsiteSettings() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canEditWebsite) {
+      notify('error', 'You do not have permission to edit website settings.');
+      return;
+    }
     if (!config.siteName.trim()) {
       notify('warning', 'Site name cannot be empty.');
       return;
@@ -115,22 +122,26 @@ export default function WebsiteSettings() {
           </p>
         </div>
         <div className="flex items-center gap-2.5 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={handleReset}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Defaults
-          </button>
-          <button
-            type="submit"
-            disabled={saving || !isDirty}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer disabled:opacity-50"
-          >
-            <Save className="w-3.5 h-3.5" />
-            {saving ? 'Saving...' : 'Save Changes'}
-          </button>
+          {canEditWebsite && (
+            <>
+              <button
+                type="button"
+                onClick={handleReset}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Defaults
+              </button>
+              <button
+                type="submit"
+                disabled={saving || !isDirty}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer disabled:opacity-50"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {saving ? 'Saving...' : 'Save Changes'}
+              </button>
+            </>
+          )}
         </div>
       </div>
 

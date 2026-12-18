@@ -263,7 +263,13 @@ export interface User {
   hasPassword?: boolean;
   createdAt: string;
   updatedAt?: string;
-  role?: 'admin' | 'user';
+  role?: 'admin' | 'user' | 'super_admin' | 'operations' | 'content_editor' | 'support' | string;
+  isSuperAdmin?: boolean;
+  agentId?: string;
+  agentRoleId?: string;
+  agentRoleName?: string;
+  agentStatus?: 'active' | 'inactive' | 'suspended' | 'pending';
+  permissions?: import('./shared/rbac').PermissionMatrix;
 }
 
 export interface Booking {

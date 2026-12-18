@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
+import { useAdminPermission } from '../hooks/useAdminPermission';
 import { AdminModalShell, TableSkeleton } from '../components/AdminMotion';
 import {
   MarketingCoupon,
@@ -309,6 +310,10 @@ function TravelHorizonMotifSvg() {
 export default function CouponsManager() {
   const { user } = useAuth();
   const { notify } = useAdminToast();
+  const { isSuperAdmin, canCreate, canEdit, canDelete } = useAdminPermission('marketing');
+  const allowCreate = isSuperAdmin || canCreate;
+  const allowEdit = isSuperAdmin || canEdit;
+  const allowDelete = isSuperAdmin || canDelete;
 
   const [coupons, setCoupons] = useState<MarketingCoupon[]>([]);
   const [loading, setLoading] = useState(true);
@@ -653,14 +658,16 @@ export default function CouponsManager() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white shadow-[0_8px_20px_-6px_rgba(37,99,235,0.55)] hover:shadow-[0_10px_24px_-6px_rgba(37,99,235,0.65)] transition-all whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" />
-          New Promo Code
-        </button>
+        {allowCreate && (
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white shadow-[0_8px_20px_-6px_rgba(37,99,235,0.55)] hover:shadow-[0_10px_24px_-6px_rgba(37,99,235,0.65)] transition-all whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
+          >
+            <Plus className="w-4 h-4 stroke-[2.5]" />
+            New Promo Code
+          </button>
+        )}
       </div>
 
       {/* ── 3 Interactive Tinted KPI Summary Cards ─────────────────────── */}
@@ -1036,14 +1043,16 @@ export default function CouponsManager() {
                   Clear Filters
                 </button>
               )}
-              <button
-                type="button"
-                onClick={openCreateModal}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Create Promo Code
-              </button>
+              {allowCreate && (
+                <button
+                  type="button"
+                  onClick={openCreateModal}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Create Promo Code
+                </button>
+              )}
             </div>
           </div>
         ) : (
@@ -1192,43 +1201,49 @@ export default function CouponsManager() {
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() => handleToggleStatus(c)}
-                            title={
-                              c.effectiveStatus === 'expired'
-                                ? 'Expired — edit date to reactivate'
-                                : c.status === 'active'
-                                ? 'Pause promo code'
-                                : 'Activate promo code'
-                            }
-                            className={`w-8 h-8 rounded-full border bg-white dark:bg-slate-900 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 ${
-                              c.effectiveStatus === 'active'
-                                ? 'border-slate-200 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 hover:border-amber-400 hover:text-amber-600 hover:bg-amber-50/60 dark:hover:bg-amber-950/30'
-                                : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-emerald-400 hover:text-emerald-600 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/30'
-                            }`}
-                          >
-                            <Power className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() => openEditModal(c)}
-                            title="Edit promo code"
-                            className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() => setDeleteTarget(c)}
-                            title="Delete promo code"
-                            className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:border-rose-300 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {allowEdit && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => handleToggleStatus(c)}
+                                title={
+                                  c.effectiveStatus === 'expired'
+                                    ? 'Expired — edit date to reactivate'
+                                    : c.status === 'active'
+                                    ? 'Pause promo code'
+                                    : 'Activate promo code'
+                                }
+                                className={`w-8 h-8 rounded-full border bg-white dark:bg-slate-900 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 ${
+                                  c.effectiveStatus === 'active'
+                                    ? 'border-slate-200 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 hover:border-amber-400 hover:text-amber-600 hover:bg-amber-50/60 dark:hover:bg-amber-950/30'
+                                    : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-emerald-400 hover:text-emerald-600 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/30'
+                                }`}
+                              >
+                                <Power className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => openEditModal(c)}
+                                title="Edit promo code"
+                                className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                          {allowDelete && (
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => setDeleteTarget(c)}
+                              title="Delete promo code"
+                              className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:border-rose-300 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
