@@ -1186,6 +1186,26 @@ try {
 // Ensure centralized Resend email delivery logging table exists
 ensureEmailDeliverySchema(db);
 
+// Traveler & Admin profile persistence (keeps session cookies lightweight while persisting rich profile data)
+db.exec(`
+  CREATE TABLE IF NOT EXISTS user_profiles (
+    email TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'user',
+    phone TEXT NOT NULL DEFAULT '',
+    location TEXT NOT NULL DEFAULT '',
+    bio TEXT NOT NULL DEFAULT '',
+    avatar_url TEXT NOT NULL DEFAULT '',
+    preferences_json TEXT NOT NULL DEFAULT '{}',
+    password_hash TEXT NOT NULL DEFAULT '',
+    password_salt TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_user_profiles_user_id ON user_profiles(user_id);
+`);
+
 // Seed default favicon in site_settings if not set
 try {
   const existingFavicon = db.prepare("SELECT value FROM site_settings WHERE key = 'favicon'").get() as any;
@@ -7339,10 +7359,130 @@ async function startServer() {
     name: normalizedEmail === 'bigbakket@gmail.com' ? 'Lead Admin' : 'System Admin',
     email: normalizedEmail,
     role: 'admin',
-    avatarUrl:
-      normalizedEmail === 'bigbakket@gmail.com'
-        ? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=200'
-        : 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200',
+    exp: Date.now() + SESSION_TTL_MS,
+  });
+
+  const DEFAULT_USER_PREFERENCES = {
+    notifyBookingUpdates: true,
+    notifyVoucherReady: true,
+    notifyTravelReminders: true,
+    notifyPromotions: false,
+  };
+
+  const sanitizeAvatarUrl = (raw: unknown): { valid: boolean; value: string } => {
+    if (raw === undefined || raw === null || raw === '') {
+      return { valid: true, value: '' };
+    }
+    if (typeof raw !== 'string') {
+      return { valid: false, value: '' };
+    }
+    const trimmed = raw.trim();
+    if (!trimmed) return { valid: true, value: '' };
+    if (trimmed.length > 65536) {
+      return { valid: false, value: '' };
+    }
+    const lower = trimmed.toLowerCase();
+    if (lower.startsWith('javascript:') || lower.startsWith('vbscript:')) {
+      return { valid: false, value: '' };
+    }
+    if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+      return { valid: true, value: trimmed };
+    }
+    if (lower.startsWith('https://') || lower.startsWith('http://')) {
+      try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          return { valid: true, value: trimmed };
+        }
+      } catch {
+        return { valid: false, value: '' };
+      }
+    }
+    if (/^data:image\/(png|jpeg|jpg|webp|svg\+xml)[;,]/i.test(trimmed)) {
+      if (lower.includes('<script') || lower.includes('onload=') || lower.includes('onerror=')) {
+        return { valid: false, value: '' };
+      }
+      return { valid: true, value: trimmed };
+    }
+    return { valid: false, value: '' };
+  };
+
+  const sanitizeProfilePreferences = (raw: unknown) => {
+    const src = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+    return {
+      notifyBookingUpdates:
+        typeof src.notifyBookingUpdates === 'boolean'
+          ? src.notifyBookingUpdates
+          : DEFAULT_USER_PREFERENCES.notifyBookingUpdates,
+      notifyVoucherReady:
+        typeof src.notifyVoucherReady === 'boolean'
+          ? src.notifyVoucherReady
+          : DEFAULT_USER_PREFERENCES.notifyVoucherReady,
+      notifyTravelReminders:
+        typeof src.notifyTravelReminders === 'boolean'
+          ? src.notifyTravelReminders
+          : DEFAULT_USER_PREFERENCES.notifyTravelReminders,
+      notifyPromotions:
+        typeof src.notifyPromotions === 'boolean'
+          ? src.notifyPromotions
+          : DEFAULT_USER_PREFERENCES.notifyPromotions,
+    };
+  };
+
+  const parseStoredPreferences = (rawJson?: string | null) => {
+    if (!rawJson) return { ...DEFAULT_USER_PREFERENCES };
+    try {
+      return sanitizeProfilePreferences(JSON.parse(rawJson));
+    } catch {
+      return { ...DEFAULT_USER_PREFERENCES };
+    }
+  };
+
+  const getUserProfileRow = (normalizedEmail: string): any | null => {
+    if (!normalizedEmail) return null;
+    try {
+      return db
+        .prepare(
+          "SELECT email, user_id, name, role, phone, location, bio, avatar_url, preferences_json, password_hash, password_salt, created_at, updated_at FROM user_profiles WHERE lower(email) = ?"
+        )
+        .get(normalizedEmail.toLowerCase()) || null;
+    } catch {
+      return null;
+    }
+  };
+
+  const buildHydratedPublicProfile = (base: {
+    id: string;
+    name: string;
+    email: string;
+    role?: string;
+    avatarUrl?: string;
+    bio?: string;
+  }) => {
+    const normalizedEmail = base.email.trim().toLowerCase();
+    const row = getUserProfileRow(normalizedEmail);
+    const isAdmin = ADMIN_EMAILS.includes(normalizedEmail) || base.role === 'admin' || row?.role === 'admin';
+    return {
+      id: row?.user_id || base.id,
+      name: row?.name || base.name,
+      email: row?.email || normalizedEmail,
+      role: isAdmin ? 'admin' : (row?.role || base.role || 'user'),
+      phone: row?.phone || '',
+      location: row?.location || '',
+      bio: row?.bio !== undefined && row?.bio !== '' ? row.bio : (base.bio || ''),
+      avatarUrl: row?.avatar_url || base.avatarUrl || '',
+      preferences: parseStoredPreferences(row?.preferences_json),
+      createdAt: row?.created_at || new Date().toISOString(),
+      updatedAt: row?.updated_at || new Date().toISOString(),
+      hasPassword: Boolean(row?.password_hash && row?.password_salt),
+    };
+  };
+
+  const buildCookiePayloadFromUser = (u: { id: string; name: string; email: string; role?: string }) => ({
+    id: u.id,
+    name: u.name,
+    email: u.email.trim().toLowerCase(),
+    role: u.role === 'admin' ? 'admin' : 'user',
     exp: Date.now() + SESSION_TTL_MS,
   });
 
@@ -7416,9 +7556,12 @@ async function startServer() {
       void syncSiteSettingToSupabase(ADMIN_CREDENTIAL_KEY, record, now);
 
       const sessionUser = buildPublicAdminSessionUser(normalizedEmail);
-      const signedCookie = signSessionCookiePayload(sessionUser);
+      const signedCookie = signSessionCookiePayload(buildCookiePayloadFromUser(sessionUser));
       res.setHeader('Set-Cookie', buildSessionCookieHeader(req, signedCookie, Math.floor(SESSION_TTL_MS / 1000)));
-      const { exp: _exp, ...publicUser } = sessionUser;
+      const publicUser = buildHydratedPublicProfile({
+        ...sessionUser,
+        bio: 'Super Administrator.',
+      });
       return res.status(201).json({ success: true, user: publicUser });
     } catch (err: any) {
       console.error("[Admin Setup] Error saving admin credential:", err);
@@ -7488,32 +7631,324 @@ async function startServer() {
       if (!verified) {
         return res.status(401).json({ error: "Incorrect administrator password. Please check your credentials." });
       }
+    } else {
+      // Standard traveler account: verify stored scrypt password hash if profile exists with a password
+      const existingProfile = getUserProfileRow(normalizedEmail);
+      if (existingProfile?.password_hash && existingProfile?.password_salt) {
+        let customerVerified = false;
+        try {
+          const calc = crypto.scryptSync(password, String(existingProfile.password_salt), 64).toString('hex');
+          const a = Buffer.from(calc, 'utf8');
+          const b = Buffer.from(String(existingProfile.password_hash), 'utf8');
+          customerVerified = a.length === b.length && crypto.timingSafeEqual(a, b);
+        } catch {
+          customerVerified = false;
+        }
+        if (!customerVerified) {
+          return res.status(401).json({ error: "Incorrect email or password. Please verify your credentials." });
+        }
+      } else {
+        // First-time customer login on server: persist profile record and salted scrypt credential
+        try {
+          const salt = crypto.randomBytes(16).toString('hex');
+          const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+          const now = new Date().toISOString();
+          const derivedId =
+            existingProfile?.user_id ||
+            `user-${crypto.createHash('sha256').update(normalizedEmail).digest('hex').slice(0, 12)}`;
+          const derivedName =
+            existingProfile?.name ||
+            normalizedEmail
+              .split('@')[0]
+              .replace(/[._\-+]/g, ' ')
+              .split(' ')
+              .filter(Boolean)
+              .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+              .join(' ') ||
+            'Traveler';
+
+          db.prepare(`
+            INSERT INTO user_profiles (
+              email, user_id, name, role, phone, location, bio, avatar_url, preferences_json, password_hash, password_salt, created_at, updated_at
+            ) VALUES (?, ?, ?, 'user', '', '', ?, '', ?, ?, ?, ?, ?)
+            ON CONFLICT(email) DO UPDATE SET
+              password_hash = excluded.password_hash,
+              password_salt = excluded.password_salt,
+              updated_at = excluded.updated_at
+          `).run(
+            normalizedEmail,
+            derivedId,
+            derivedName,
+            'Explorer on Tiqsey',
+            JSON.stringify(DEFAULT_USER_PREFERENCES),
+            hash,
+            salt,
+            existingProfile?.created_at || now,
+            now
+          );
+        } catch (profileErr) {
+          console.warn('[Profile] Could not seed initial user_profiles record on login:', profileErr);
+        }
+      }
     }
 
-    const sessionUser = isAdmin
+    const baseSessionUser = isAdmin
       ? buildPublicAdminSessionUser(normalizedEmail)
       : {
           id: `user-${crypto.createHash('sha256').update(normalizedEmail).digest('hex').slice(0, 12)}`,
           name: normalizedEmail.split('@')[0],
           email: normalizedEmail,
           role: 'user',
-          avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
-          exp: Date.now() + SESSION_TTL_MS,
+          bio: 'Explorer on Tiqsey',
         };
 
-    const signedCookie = signSessionCookiePayload(sessionUser);
+    const hydratedUser = buildHydratedPublicProfile(baseSessionUser);
+    const signedCookie = signSessionCookiePayload(buildCookiePayloadFromUser(hydratedUser));
     res.setHeader('Set-Cookie', buildSessionCookieHeader(req, signedCookie, Math.floor(SESSION_TTL_MS / 1000)));
-    const { exp: _exp, ...publicUser } = sessionUser;
-    return res.json({ success: true, user: publicUser });
+    return res.json({ success: true, user: hydratedUser });
   });
 
   app.get("/api/auth/session", (req, res) => {
     const signedUser = getSignedSessionUser(req);
-    if (!signedUser) {
+    if (!signedUser || typeof signedUser.email !== 'string') {
       return res.json({ authenticated: false, user: null });
     }
-    const { exp: _exp, ...publicUser } = signedUser;
-    return res.json({ authenticated: true, user: publicUser });
+    const hydratedUser = buildHydratedPublicProfile({
+      id: String(signedUser.id || ''),
+      name: String(signedUser.name || signedUser.email),
+      email: String(signedUser.email),
+      role: String(signedUser.role || 'user'),
+    });
+    return res.json({ authenticated: true, user: hydratedUser });
+  });
+
+  app.get("/api/auth/profile", (req, res) => {
+    const signedUser = getSignedSessionUser(req);
+    if (!signedUser || typeof signedUser.email !== 'string') {
+      return res.status(401).json({ error: "Sign in required to access profile settings." });
+    }
+    const profile = buildHydratedPublicProfile({
+      id: String(signedUser.id || ''),
+      name: String(signedUser.name || signedUser.email),
+      email: String(signedUser.email),
+      role: String(signedUser.role || 'user'),
+    });
+    return res.json({ success: true, profile });
+  });
+
+  app.patch("/api/auth/profile", (req, res) => {
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin" });
+    }
+    const signedUser = getSignedSessionUser(req);
+    if (!signedUser || typeof signedUser.email !== 'string') {
+      return res.status(401).json({ error: "Sign in required to update your profile." });
+    }
+
+    const sessionEmail = String(signedUser.email).trim().toLowerCase();
+    // Email is strictly locked: reject any explicit attempt to change it
+    if (typeof req.body?.email === 'string' && req.body.email.trim().toLowerCase() !== sessionEmail) {
+      return res.status(403).json({ error: "Verified email address is locked and cannot be modified." });
+    }
+
+    const existing = getUserProfileRow(sessionEmail);
+    const currentName = existing?.name || String(signedUser.name || sessionEmail.split('@')[0]);
+
+    let nextName = currentName;
+    if (req.body?.name !== undefined) {
+      const candidate = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+      if (!candidate || candidate.length > 80) {
+        return res.status(400).json({ error: "Display name must be between 1 and 80 characters." });
+      }
+      nextName = candidate;
+    }
+
+    let nextPhone = existing?.phone || '';
+    if (req.body?.phone !== undefined) {
+      const candidate = typeof req.body.phone === 'string' ? req.body.phone.trim() : '';
+      if (candidate.length > 32 || (candidate && !/^[+\d\s().-]+$/.test(candidate))) {
+        return res.status(400).json({ error: "Please enter a valid phone number." });
+      }
+      nextPhone = candidate;
+    }
+
+    let nextLocation = existing?.location || '';
+    if (req.body?.location !== undefined) {
+      const candidate = typeof req.body.location === 'string' ? req.body.location.trim() : '';
+      if (candidate.length > 80) {
+        return res.status(400).json({ error: "Location must be 80 characters or fewer." });
+      }
+      nextLocation = candidate;
+    }
+
+    let nextBio = existing?.bio || '';
+    if (req.body?.bio !== undefined) {
+      const candidate = typeof req.body.bio === 'string' ? req.body.bio.trim() : '';
+      if (candidate.length > 280) {
+        return res.status(400).json({ error: "Bio must be 280 characters or fewer." });
+      }
+      nextBio = candidate;
+    }
+
+    let nextAvatarUrl = existing?.avatar_url || '';
+    if (req.body?.avatarUrl !== undefined) {
+      const sanitized = sanitizeAvatarUrl(req.body.avatarUrl);
+      if (!sanitized.valid) {
+        return res.status(400).json({ error: "Invalid avatar image reference." });
+      }
+      nextAvatarUrl = sanitized.value;
+    }
+
+    const nextPreferences =
+      req.body?.preferences !== undefined
+        ? sanitizeProfilePreferences({
+            ...parseStoredPreferences(existing?.preferences_json),
+            ...(typeof req.body.preferences === 'object' && req.body.preferences ? req.body.preferences : {}),
+          })
+        : parseStoredPreferences(existing?.preferences_json);
+
+    const now = new Date().toISOString();
+    const isAdmin = ADMIN_EMAILS.includes(sessionEmail) || signedUser.role === 'admin';
+    const userId = existing?.user_id || String(signedUser.id || `user-${crypto.createHash('sha256').update(sessionEmail).digest('hex').slice(0, 12)}`);
+
+    try {
+      db.prepare(`
+        INSERT INTO user_profiles (
+          email, user_id, name, role, phone, location, bio, avatar_url, preferences_json, password_hash, password_salt, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(email) DO UPDATE SET
+          name = excluded.name,
+          phone = excluded.phone,
+          location = excluded.location,
+          bio = excluded.bio,
+          avatar_url = excluded.avatar_url,
+          preferences_json = excluded.preferences_json,
+          updated_at = excluded.updated_at
+      `).run(
+        sessionEmail,
+        userId,
+        nextName,
+        isAdmin ? 'admin' : 'user',
+        nextPhone,
+        nextLocation,
+        nextBio,
+        nextAvatarUrl,
+        JSON.stringify(nextPreferences),
+        existing?.password_hash || '',
+        existing?.password_salt || '',
+        existing?.created_at || now,
+        now
+      );
+
+      const updatedUser = buildHydratedPublicProfile({
+        id: userId,
+        name: nextName,
+        email: sessionEmail,
+        role: isAdmin ? 'admin' : 'user',
+      });
+      const signedCookie = signSessionCookiePayload(buildCookiePayloadFromUser(updatedUser));
+      res.setHeader('Set-Cookie', buildSessionCookieHeader(req, signedCookie, Math.floor(SESSION_TTL_MS / 1000)));
+      return res.json({ success: true, user: updatedUser });
+    } catch (err) {
+      console.error("[Profile] Failed to update user profile:", err);
+      return res.status(500).json({ error: "Failed to save profile changes." });
+    }
+  });
+
+  app.post("/api/auth/change-password", (req, res) => {
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin" });
+    }
+    const signedUser = getSignedSessionUser(req);
+    if (!signedUser || typeof signedUser.email !== 'string') {
+      return res.status(401).json({ error: "Sign in required to change your password." });
+    }
+
+    const sessionEmail = String(signedUser.email).trim().toLowerCase();
+    const isAdmin = ADMIN_EMAILS.includes(sessionEmail) || signedUser.role === 'admin';
+    const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      return res.status(400).json({ error: "New password must be between 8 and 128 characters." });
+    }
+
+    if (isAdmin && (process.env.ADMIN_PASSWORD || '').trim()) {
+      return res.status(400).json({
+        error: "Administrator password is managed via server environment configuration.",
+      });
+    }
+
+    if (isAdmin) {
+      const claimed = getClaimedAdminCredential();
+      if (claimed) {
+        let matched = false;
+        try {
+          const calc = crypto.scryptSync(currentPassword, claimed.salt, 64).toString('hex');
+          const a = Buffer.from(calc, 'utf8');
+          const b = Buffer.from(claimed.hash, 'utf8');
+          matched = a.length === b.length && crypto.timingSafeEqual(a, b);
+        } catch {
+          matched = false;
+        }
+        if (!matched) {
+          return res.status(401).json({ error: "Current password is incorrect." });
+        }
+        const salt = crypto.randomBytes(16).toString('hex');
+        const hash = crypto.scryptSync(newPassword, salt, 64).toString('hex');
+        const now = new Date().toISOString();
+        const record = JSON.stringify({ salt, hash, claimedBy: sessionEmail, claimedAt: now });
+        db.prepare(
+          "INSERT INTO site_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
+        ).run(ADMIN_CREDENTIAL_KEY, record, now);
+        void syncSiteSettingToSupabase(ADMIN_CREDENTIAL_KEY, record, now);
+        return res.json({ success: true, message: "Administrator password updated successfully." });
+      }
+    }
+
+    const existing = getUserProfileRow(sessionEmail);
+    if (existing?.password_hash && existing?.password_salt) {
+      let matched = false;
+      try {
+        const calc = crypto.scryptSync(currentPassword, String(existing.password_salt), 64).toString('hex');
+        const a = Buffer.from(calc, 'utf8');
+        const b = Buffer.from(String(existing.password_hash), 'utf8');
+        matched = a.length === b.length && crypto.timingSafeEqual(a, b);
+      } catch {
+        matched = false;
+      }
+      if (!matched) {
+        return res.status(401).json({ error: "Current password is incorrect." });
+      }
+    }
+
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = crypto.scryptSync(newPassword, salt, 64).toString('hex');
+    const now = new Date().toISOString();
+    const userId = existing?.user_id || String(signedUser.id || `user-${crypto.createHash('sha256').update(sessionEmail).digest('hex').slice(0, 12)}`);
+    const displayName = existing?.name || String(signedUser.name || sessionEmail.split('@')[0]);
+
+    db.prepare(`
+      INSERT INTO user_profiles (
+        email, user_id, name, role, phone, location, bio, avatar_url, preferences_json, password_hash, password_salt, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, '', '', '', '', ?, ?, ?, ?, ?)
+      ON CONFLICT(email) DO UPDATE SET
+        password_hash = excluded.password_hash,
+        password_salt = excluded.password_salt,
+        updated_at = excluded.updated_at
+    `).run(
+      sessionEmail,
+      userId,
+      displayName,
+      isAdmin ? 'admin' : 'user',
+      JSON.stringify(DEFAULT_USER_PREFERENCES),
+      hash,
+      salt,
+      existing?.created_at || now,
+      now
+    );
+
+    return res.json({ success: true, message: "Password updated successfully." });
   });
 
   app.post("/api/auth/logout", (req, res) => {
@@ -7534,6 +7969,53 @@ async function startServer() {
     if (!cleanName || !cleanEmail || !password) {
       return res.status(400).json({ error: "All fields are required" });
     }
+    if (String(password).length < 6) {
+      return res.status(400).json({ error: "Password must be at least 6 characters long." });
+    }
+
+    const existing = getUserProfileRow(cleanEmail);
+    if (existing?.password_hash) {
+      return res.status(409).json({ error: "An account with this email is already registered." });
+    }
+
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');
+    const now = new Date().toISOString();
+    const userId = `user-${crypto.createHash('sha256').update(cleanEmail).digest('hex').slice(0, 12)}`;
+
+    try {
+      db.prepare(`
+        INSERT INTO user_profiles (
+          email, user_id, name, role, phone, location, bio, avatar_url, preferences_json, password_hash, password_salt, created_at, updated_at
+        ) VALUES (?, ?, ?, 'user', '', '', ?, '', ?, ?, ?, ?, ?)
+        ON CONFLICT(email) DO UPDATE SET
+          name = excluded.name,
+          password_hash = excluded.password_hash,
+          password_salt = excluded.password_salt,
+          updated_at = excluded.updated_at
+      `).run(
+        cleanEmail,
+        userId,
+        cleanName,
+        'New explorer on Tiqsey! Adventure is just a booking away.',
+        JSON.stringify(DEFAULT_USER_PREFERENCES),
+        hash,
+        salt,
+        now,
+        now
+      );
+    } catch (err) {
+      console.error('[Profile] Error persisting registered profile:', err);
+    }
+
+    const hydratedUser = buildHydratedPublicProfile({
+      id: userId,
+      name: cleanName,
+      email: cleanEmail,
+      role: 'user',
+    });
+    const signedCookie = signSessionCookiePayload(buildCookiePayloadFromUser(hydratedUser));
+    res.setHeader('Set-Cookie', buildSessionCookieHeader(req, signedCookie, Math.floor(SESSION_TTL_MS / 1000)));
 
     const verificationCode = crypto.randomBytes(16).toString('hex');
     const appOrigin = String(req.headers.origin || process.env.APP_URL || 'https://tiqsey.com').replace(/\/+$/, '');
@@ -7562,8 +8044,9 @@ async function startServer() {
       console.warn('[EmailService] Account verification email dispatch failed:', mailErr);
     }
 
-    return res.json({
+    return res.status(201).json({
       success: true,
+      user: hydratedUser,
       verificationEmailStatus: verificationEmail?.deliveryStatus || 'unconfigured',
     });
   });

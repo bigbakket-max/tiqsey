@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { User, Booking } from '../types';
+import { User, Booking, UserNotificationPreferences } from '../types';
 import { TRAVEL_AVATARS } from '../utils/avatars';
 import {
   APP_MODE,
@@ -7,6 +7,15 @@ import {
   isPublicProductionHost,
   resolveApiUrl,
 } from '../utils/appConfig';
+
+export interface ProfileUpdateInput {
+  name?: string;
+  phone?: string;
+  location?: string;
+  bio?: string;
+  avatarUrl?: string;
+  preferences?: Partial<UserNotificationPreferences>;
+}
 
 interface AuthContextType {
   user: User | null;
@@ -19,7 +28,9 @@ interface AuthContextType {
   register: (name: string, email: string, password: string) => Promise<User>;
   loginWithGoogle: (email: string, name: string, avatarUrl: string) => Promise<User>;
   logout: () => void;
-  updateProfile: (name: string, email: string, bio?: string, avatarUrl?: string) => Promise<User>;
+  updateProfile: (updates: ProfileUpdateInput) => Promise<User>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<string>;
   addBooking: (
     attractionId: string, 
     attractionName: string, 
@@ -238,6 +249,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       safeStorageSet(window.localStorage, `tiqsey_bookings_${loggedUser.id}`, JSON.stringify(prePopulated));
       setBookings(prePopulated);
     }
+
+    // Best-effort sync with authenticated backend bookings (never blocks UI or fails if offline/static)
+    if (typeof window !== 'undefined' && !isPublicProductionHost()) {
+      fetch(resolveApiUrl('/api/bookings'), {
+        method: 'GET',
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      })
+        .then(async (res) => {
+          const ct = res.headers.get('content-type') || '';
+          if (!res.ok || !ct.includes('application/json')) return;
+          const data = await res.json().catch(() => null);
+          const remoteList = Array.isArray(data) ? data : Array.isArray(data?.bookings) ? data.bookings : null;
+          if (!remoteList) return;
+          const normalizedEmail = loggedUser.email.trim().toLowerCase();
+          const owned = remoteList.filter((b: any) => {
+            const guestEmail = String(b?.guestInfo?.email || b?.customerEmail || '').trim().toLowerCase();
+            return loggedUser.role === 'admin' || guestEmail === normalizedEmail;
+          });
+          if (owned.length > 0) {
+            setBookings((prev) => {
+              const map = new Map<string, Booking>();
+              prev.forEach((b) => map.set(b.id, b));
+              owned.forEach((b: Booking) => map.set(b.id, b));
+              const merged = Array.from(map.values());
+              safeStorageSet(window.localStorage, `tiqsey_bookings_${loggedUser.id}`, JSON.stringify(merged));
+              return merged;
+            });
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   // Load user, seed defaults safely, and verify server cookie session if needed
@@ -285,11 +328,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         window.location.pathname.startsWith('/secure-panel'));
 
     if (storedUser && !storedIsAdmin) {
-      // Standard customer session
+      // Standard customer session: apply cached state immediately, then hydrate from backend if reachable
       persistStoredSession(storedUser);
       setUser(storedUser);
       hydrateUserBookings(storedUser);
       setIsAuthReady(true);
+
+      if (!isPublicProductionHost()) {
+        void import('../utils/safeFetch').then(({ fetchJsonSafely }) => {
+          fetchJsonSafely<{ authenticated?: boolean; user?: any }>('/api/auth/session', {
+            method: 'GET',
+            credentials: 'include',
+          })
+            .then((res) => {
+              if (!active) return;
+              const serverUser =
+                res.ok && res.data?.authenticated && res.data?.user
+                  ? sanitizeSessionUser(res.data.user)
+                  : null;
+              if (serverUser && serverUser.email.toLowerCase() === storedUser.email.toLowerCase()) {
+                const merged = sanitizeSessionUser({ ...storedUser, ...serverUser });
+                if (merged) {
+                  persistStoredSession(merged);
+                  setUser(merged);
+                }
+              }
+            })
+            .catch(() => {});
+        });
+      }
     } else if (!isAdminContext && !storedIsAdmin) {
       // Anonymous public storefront visitor: avoid firing cross-origin uncached /api/auth/session
       // requests from tiqsey.com to admin.tiqsey.com on every page view (prevents Hostinger 429s).
@@ -489,7 +556,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             email: trimmedEmail,
             password: password,
             bio: 'New explorer on Tiqsey!',
-            avatarUrl: `https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200`,
+            avatarUrl: TRAVEL_AVATARS[0].url,
             createdAt: new Date().toLocaleDateString(),
             role: 'user',
           };
@@ -527,6 +594,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error('An account with this email is already registered. Please sign in instead.');
     }
 
+    let backendUser: User | null = null;
     // Attempt backend sync safely without breaking if backend returns HTML (e.g. on static hosting like Hostinger)
     try {
       const response = await fetch(resolveApiUrl("/api/auth/register"), {
@@ -541,11 +609,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const contentType = response.headers.get("content-type") || "";
       if (contentType.includes("application/json")) {
         const data = await response.json();
-        if (!response.ok && data?.error) {
+        if (response.ok && data?.user) {
+          backendUser = sanitizeSessionUser(data.user);
+        } else if (!response.ok && data?.error) {
+          if (response.status === 409) {
+            throw new Error(data.error);
+          }
           console.warn("[Backend Register Warning]:", data.error);
         }
       }
-    } catch (_) {
+    } catch (err: any) {
+      if (err instanceof Error && err.message.includes('already registered')) {
+        throw err;
+      }
       // Backend unreachable or static hosting - proceed seamlessly
     }
 
@@ -555,13 +631,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const isAdmin = ADMIN_EMAILS.includes(normalizedEmail);
 
         const newUserDb = {
-          id: `user-${Date.now()}`,
-          name: name || deriveNameFromEmail(trimmedEmail),
+          id: backendUser?.id || `user-${Date.now()}`,
+          name: backendUser?.name || name || deriveNameFromEmail(trimmedEmail),
           email: trimmedEmail,
           password,
-          bio: 'New explorer on Tiqsey! Adventure is just a booking away.',
-          avatarUrl: TRAVEL_AVATARS[Math.floor(Math.random() * TRAVEL_AVATARS.length)]?.url || TRAVEL_AVATARS[0].url,
-          createdAt: new Date().toLocaleDateString(),
+          bio: backendUser?.bio || 'New explorer on Tiqsey! Adventure is just a booking away.',
+          avatarUrl: backendUser?.avatarUrl || TRAVEL_AVATARS[Math.floor(Math.random() * TRAVEL_AVATARS.length)]?.url || TRAVEL_AVATARS[0].url,
+          preferences: backendUser?.preferences,
+          hasPassword: true,
+          createdAt: backendUser?.createdAt || new Date().toLocaleDateString(),
           role: (isAdmin ? 'admin' : 'user') as 'admin' | 'user',
         };
 
@@ -652,69 +730,209 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }).catch(() => {});
   };
 
-  const updateProfile = async (name: string, email: string, bio?: string, avatarUrl?: string): Promise<User> => {
-    return new Promise((resolve, reject) => {
-      if (!user) {
-        reject(new Error('No authenticated user'));
-        return;
+  const updateProfile = async (updates: ProfileUpdateInput): Promise<User> => {
+    if (!user) {
+      throw new Error('No authenticated user');
+    }
+
+    const sanitizedName =
+      updates.name !== undefined ? updates.name.trim() : user.name;
+    if (!sanitizedName) {
+      throw new Error('Display name cannot be empty.');
+    }
+
+    const payload: ProfileUpdateInput = {
+      name: sanitizedName,
+      phone: updates.phone !== undefined ? updates.phone.trim() : user.phone,
+      location: updates.location !== undefined ? updates.location.trim() : user.location,
+      bio: updates.bio !== undefined ? updates.bio.trim() : user.bio,
+      avatarUrl: updates.avatarUrl !== undefined ? updates.avatarUrl : user.avatarUrl,
+      preferences: updates.preferences
+        ? {
+            notifyBookingUpdates: user.preferences?.notifyBookingUpdates ?? true,
+            notifyVoucherReady: user.preferences?.notifyVoucherReady ?? true,
+            notifyTravelReminders: user.preferences?.notifyTravelReminders ?? true,
+            notifyPromotions: user.preferences?.notifyPromotions ?? false,
+            ...updates.preferences,
+          }
+        : user.preferences,
+    };
+
+    let serverUpdatedUser: User | null = null;
+    try {
+      const response = await fetch(resolveApiUrl('/api/auth/profile'), {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify(payload),
+      });
+      const contentType = response.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const data = await response.json();
+        if (response.ok && data?.success && data?.user) {
+          serverUpdatedUser = sanitizeSessionUser(data.user);
+        } else if (!response.ok) {
+          // Enforce server validation errors cleanly unless caller has no backend cookie on static preview
+          if (response.status !== 401 || user.role === 'admin') {
+            throw new Error(data?.error || 'Failed to save profile changes.');
+          }
+        }
       }
-      setTimeout(() => {
-        const usersRaw = safeStorageGet(window.localStorage, 'tiqsey_users') || '[]';
-        let users: any[] = [];
-        try {
-          const parsedUsers = JSON.parse(usersRaw);
-          users = Array.isArray(parsedUsers) ? parsedUsers : [];
-        } catch {
-          users = [];
+    } catch (err: any) {
+      if (err instanceof Error && err.message && !err.message.includes('Failed to fetch')) {
+        throw err;
+      }
+    }
+
+    // Always synchronize local session & localStorage mirror (preserving locked email strictly)
+    const usersRaw = safeStorageGet(window.localStorage, 'tiqsey_users') || '[]';
+    let users: any[] = [];
+    try {
+      const parsedUsers = JSON.parse(usersRaw);
+      users = Array.isArray(parsedUsers) ? parsedUsers : [];
+    } catch {
+      users = [];
+    }
+
+    const resolvedPreferences: UserNotificationPreferences | undefined = payload.preferences
+      ? {
+          notifyBookingUpdates: payload.preferences.notifyBookingUpdates ?? true,
+          notifyVoucherReady: payload.preferences.notifyVoucherReady ?? true,
+          notifyTravelReminders: payload.preferences.notifyTravelReminders ?? true,
+          notifyPromotions: payload.preferences.notifyPromotions ?? false,
         }
-        
-        let matchedIdx = users.findIndex((u: any) => u.id === user.id);
-        if (matchedIdx === -1) {
-          // Fallback: search by email
-          matchedIdx = users.findIndex((u: any) => u.email.toLowerCase() === user.email.toLowerCase());
+      : user.preferences;
+
+    const mergedFields: User = sanitizeSessionUser({
+      ...user,
+      ...payload,
+      preferences: resolvedPreferences,
+      ...(serverUpdatedUser || {}),
+      // Strict email immutability
+      email: user.email,
+    }) || {
+      ...user,
+      ...payload,
+      preferences: resolvedPreferences,
+      email: user.email,
+    };
+
+    let matchedIdx = users.findIndex((u: any) => u.id === user.id);
+    if (matchedIdx === -1) {
+      matchedIdx = users.findIndex((u: any) => String(u.email || '').toLowerCase() === user.email.toLowerCase());
+    }
+
+    if (matchedIdx !== -1) {
+      const originalUser = users[matchedIdx];
+      users[matchedIdx] = {
+        ...originalUser,
+        ...mergedFields,
+        email: originalUser.email || user.email,
+      };
+    } else if (user.role !== 'admin') {
+      users.push({
+        ...mergedFields,
+        avatarUrl: mergedFields.avatarUrl || TRAVEL_AVATARS[0].url,
+        createdAt: mergedFields.createdAt || new Date().toLocaleDateString(),
+      });
+    }
+
+    safeStorageSet(window.localStorage, 'tiqsey_users', JSON.stringify(users));
+    persistStoredSession(mergedFields);
+    setUser(mergedFields);
+    return mergedFields;
+  };
+
+  const changePassword = async (currentPassword: string, newPassword: string): Promise<void> => {
+    if (!user) {
+      throw new Error('Sign in required to change your password.');
+    }
+    if (!newPassword || newPassword.length < 8) {
+      throw new Error('New password must be at least 8 characters long.');
+    }
+
+    let backendCompleted = false;
+    try {
+      const response = await fetch(resolveApiUrl('/api/auth/change-password'), {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const contentType = response.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data?.error || 'Could not update password.');
         }
-        
-        if (matchedIdx !== -1) {
-          // Keep the original name and email to avoid profile modifications
-          const originalUser = users[matchedIdx];
-          const updatedUserDb = {
-            ...originalUser,
-            // Guaranteed locked properties
-            name: originalUser.name || deriveNameFromEmail(originalUser.email),
-            email: originalUser.email,
-            bio: bio !== undefined ? bio : originalUser.bio,
-            avatarUrl: avatarUrl || originalUser.avatarUrl
-          };
-          
-          users[matchedIdx] = updatedUserDb;
-          safeStorageSet(window.localStorage, 'tiqsey_users', JSON.stringify(users));
-          
-          const { password: _, ...userSession } = updatedUserDb;
-          persistStoredSession(userSession);
-          setUser(userSession);
-          resolve(userSession);
-        } else {
-          // If the user isn't in local mock DB, create it dynamically to avoid throwing an error
-          const newUserDb = {
-            id: user.id || `user-${Date.now()}`,
-            name: user.name || deriveNameFromEmail(user.email),
-            email: user.email,
-            password: 'password123',
-            bio: bio || user.bio || 'New explorer on Tiqsey!',
-            avatarUrl: avatarUrl || user.avatarUrl || `https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200`,
-            createdAt: user.createdAt || new Date().toLocaleDateString(),
-          };
-          
-          users.push(newUserDb);
-          safeStorageSet(window.localStorage, 'tiqsey_users', JSON.stringify(users));
-          
-          const { password: _, ...userSession } = newUserDb;
-          persistStoredSession(userSession);
-          setUser(userSession);
-          resolve(userSession);
+        backendCompleted = true;
+      }
+    } catch (err: any) {
+      if (err instanceof Error && err.message && !err.message.includes('Failed to fetch')) {
+        throw err;
+      }
+    }
+
+    if (user.role === 'admin' && !backendCompleted) {
+      throw new Error('Administrator password updates require an active server connection.');
+    }
+
+    // Update local user store for static preview consistency (non-admin only)
+    if (user.role !== 'admin') {
+      const usersRaw = safeStorageGet(window.localStorage, 'tiqsey_users') || '[]';
+      try {
+        const parsed = JSON.parse(usersRaw);
+        if (Array.isArray(parsed)) {
+          const idx = parsed.findIndex((u: any) => String(u.email || '').toLowerCase() === user.email.toLowerCase());
+          if (idx !== -1) {
+            if (!backendCompleted && parsed[idx].password && parsed[idx].password !== currentPassword) {
+              throw new Error('Current password is incorrect.');
+            }
+            parsed[idx].password = newPassword;
+            safeStorageSet(window.localStorage, 'tiqsey_users', JSON.stringify(parsed));
+          }
         }
-      }, 500);
+      } catch (err) {
+        if (err instanceof Error && err.message === 'Current password is incorrect.') {
+          throw err;
+        }
+      }
+    }
+
+    const updatedUser = { ...user, hasPassword: true };
+    persistStoredSession(updatedUser);
+    setUser(updatedUser);
+  };
+
+  const requestPasswordReset = async (email: string): Promise<string> => {
+    const cleanEmail = (email || user?.email || '').trim().toLowerCase();
+    if (!cleanEmail) {
+      throw new Error('No email address associated with this account.');
+    }
+    const response = await fetch(resolveApiUrl('/api/auth/password-reset'), {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({ email: cleanEmail }),
     });
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      throw new Error('Email service requires the backend server to be running.');
+    }
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data?.error || 'Could not dispatch password reset email.');
+    }
+    return data?.message || 'Password reset instructions have been sent.';
   };
 
 
@@ -1065,6 +1283,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       loginWithGoogle,
       logout, 
       updateProfile,
+      changePassword,
+      requestPasswordReset,
       addBooking,
       rateBooking,
       submitReview,

@@ -557,6 +557,26 @@ export default function App() {
       return (
         <ProfilePage
           onBackToHome={navigateHome}
+          onNavigateToBookings={() => {
+            setCurrentPage("my-bookings");
+            window.history.pushState({}, "", "/my-bookings");
+            window.scrollTo(0, 0);
+          }}
+          onNavigateToWishlist={() => {
+            setCurrentPage("wishlist");
+            window.history.pushState({}, "", "/wishlist");
+            window.scrollTo(0, 0);
+          }}
+          onNavigateToAttractions={() => {
+            setCurrentPage("attractions-and-museums");
+            window.history.pushState({}, "", "/attractions-and-museums");
+            window.scrollTo(0, 0);
+          }}
+          onNavigateToSignIn={() => {
+            setCurrentPage("sign-in");
+            window.history.pushState({}, "", "/login");
+            window.scrollTo(0, 0);
+          }}
         />
       );
     }

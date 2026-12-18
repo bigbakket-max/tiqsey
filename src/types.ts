@@ -244,13 +244,25 @@ export type Language = {
 
 export type Theme = 'light' | 'dark' | 'system';
 
+export interface UserNotificationPreferences {
+  notifyBookingUpdates: boolean;
+  notifyVoucherReady: boolean;
+  notifyTravelReminders: boolean;
+  notifyPromotions: boolean;
+}
+
 export interface User {
   id: string;
   name: string;
   email: string;
   avatarUrl?: string;
   bio?: string;
+  phone?: string;
+  location?: string;
+  preferences?: UserNotificationPreferences;
+  hasPassword?: boolean;
   createdAt: string;
+  updatedAt?: string;
   role?: 'admin' | 'user';
 }
 
