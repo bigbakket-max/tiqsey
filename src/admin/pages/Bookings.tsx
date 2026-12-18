@@ -53,6 +53,90 @@ import {
   normalizeBookingStatus,
   formatBookingStatusLabel,
 } from '../../shared/bookingWorkflow';
+import { GEOGRAPHY_DATA } from '../../data/geographyData';
+import { POPULAR_ATTRACTIONS } from '../../data/mockData';
+
+const { ATTRACTION_REGION_BY_ID, CITY_TO_REGION_MAP } = (() => {
+  const attractionRegionById: Record<string, string> = {};
+  const cityToRegion: Record<string, string> = {
+    bali: 'Asia',
+    ubud: 'Asia',
+    denpasar: 'Asia',
+    seminyak: 'Asia',
+    kuta: 'Asia',
+    phuket: 'Asia',
+    zurich: 'Europe',
+    geneva: 'Europe',
+    interlaken: 'Europe',
+    lucerne: 'Europe',
+    usa: 'The Americas',
+    doha: 'Middle East',
+    riyadh: 'Middle East',
+    jeddah: 'Middle East',
+    muscat: 'Middle East',
+    manama: 'Middle East',
+    'kuwait city': 'Middle East',
+    beirut: 'Middle East',
+  };
+
+  for (const [regionName, subRegions] of Object.entries(GEOGRAPHY_DATA)) {
+    for (const countries of Object.values(subRegions)) {
+      for (const [countryName, states] of Object.entries(countries)) {
+        const countryKey = countryName.trim().toLowerCase();
+        if (countryKey && !cityToRegion[countryKey]) {
+          cityToRegion[countryKey] = regionName;
+        }
+        for (const [stateName, cityList] of Object.entries(states)) {
+          const stateKey = stateName.trim().toLowerCase();
+          if (stateKey && !cityToRegion[stateKey]) {
+            cityToRegion[stateKey] = regionName;
+          }
+          for (const cityName of cityList) {
+            const cityKey = cityName.trim().toLowerCase();
+            if (cityKey) {
+              cityToRegion[cityKey] = regionName;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  for (const attr of POPULAR_ATTRACTIONS) {
+    const cityKey = String(attr.city || '').trim().toLowerCase();
+    let reg = String(attr.region || '').trim();
+    if (reg === 'Other' && cityKey === 'usa') {
+      reg = 'The Americas';
+    }
+    if (attr.id && reg && reg !== 'Other') {
+      attractionRegionById[attr.id] = reg;
+    }
+    if (cityKey && reg && reg !== 'Other' && !cityToRegion[cityKey]) {
+      cityToRegion[cityKey] = reg;
+    }
+  }
+
+  return {
+    ATTRACTION_REGION_BY_ID: attractionRegionById,
+    CITY_TO_REGION_MAP: cityToRegion,
+  };
+})();
+
+function resolveBookingRegion(booking: { region?: string; attractionId?: string; city?: string }): string {
+  const explicitRegion = String(booking.region || '').trim();
+  if (explicitRegion && explicitRegion !== 'Other') {
+    return explicitRegion;
+  }
+  const attrId = String(booking.attractionId || '').trim();
+  if (attrId && ATTRACTION_REGION_BY_ID[attrId]) {
+    return ATTRACTION_REGION_BY_ID[attrId];
+  }
+  const cityKey = String(booking.city || '').trim().toLowerCase();
+  if (cityKey && CITY_TO_REGION_MAP[cityKey]) {
+    return CITY_TO_REGION_MAP[cityKey];
+  }
+  return '';
+}
 
 function OrderThumbnail({ src, alt }: { src?: string; alt: string }) {
   const [hasError, setHasError] = useState(false);
@@ -112,6 +196,7 @@ interface AdminBooking {
   notes?: string;
   attractionImageUrl?: string;
   city?: string;
+  region?: string;
   source?: string;
   type?: string;
   review?: string;
@@ -129,11 +214,13 @@ export default function Bookings() {
   const [selectedOrderSystemTab, setSelectedOrderSystemTab] = useState<'orders' | 'old_system'>('orders');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
-  const [cityFilter, setCityFilter] = useState('All');
+  const [regionFilter, setRegionFilter] = useState('All');
+  const [destinationFilter, setDestinationFilter] = useState('All');
   const [fetchError, setFetchError] = useState<string | null>(null);
   
   // Drawer filter states (defaulting to Confirmation Pending to match operations workflow)
-  const [drawerCity, setDrawerCity] = useState('All');
+  const [drawerRegion, setDrawerRegion] = useState('All');
+  const [drawerDestination, setDrawerDestination] = useState('All');
   const [drawerWithoutGeo, setDrawerWithoutGeo] = useState(false);
   const [drawerAgent, setDrawerAgent] = useState('');
   const [drawerTypes, setDrawerTypes] = useState<string[]>([]);
@@ -174,7 +261,8 @@ export default function Bookings() {
   };
 
   const handleCloseDrawer = () => {
-    setDrawerCity(cityFilter);
+    setDrawerRegion(regionFilter);
+    setDrawerDestination(destinationFilter);
     setDrawerWithoutGeo(appliedWithoutGeo);
     setDrawerAgent(appliedAgent);
     setDrawerTypes(appliedDrawerTypes);
@@ -375,6 +463,7 @@ export default function Bookings() {
               notes: b.notes || '',
               status: b.status || 'confirmed',
               city: b.city || 'Paris',
+              region: b.region || '',
               attractionImageUrl: b.attractionImageUrl || "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&q=80&w=600",
               passengers: b.passengers || [],
               paymentCurrency: b.paymentCurrency,
@@ -427,6 +516,7 @@ export default function Bookings() {
               bookingDate: b.booking_date || '',
               status: b.status || 'confirmed',
               city: b.city || '',
+              region: b.region || '',
               attractionImageUrl: b.attraction_image_url || "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&q=80&w=600",
               passengers,
               timeslot: b.timeslot || '',
@@ -1040,10 +1130,12 @@ export default function Bookings() {
       const matchesSystemTab =
         selectedOrderSystemTab === 'orders' ? !isLegacyOrder : isLegacyOrder;
 
-      // 3. City & GEO Filter
-      const matchesCity = appliedWithoutGeo
+      // 3. Region, Destination & GEO Filter
+      const bookingRegion = resolveBookingRegion(b);
+      const matchesLocation = appliedWithoutGeo
         ? !b.city || b.city.trim() === ''
-        : cityFilter === 'All' || b.city?.toLowerCase() === cityFilter.toLowerCase();
+        : (regionFilter === 'All' || bookingRegion.toLowerCase() === regionFilter.toLowerCase()) &&
+          (destinationFilter === 'All' || (b.city || '').trim().toLowerCase() === destinationFilter.toLowerCase());
 
       // 3b. Agent / Vendor Filter
       const matchesAgent =
@@ -1134,13 +1226,14 @@ export default function Bookings() {
         }
       }
 
-      return matchesSearch && matchesSystemTab && matchesCity && matchesAgent && matchesDrawerStatus && matchesCreatedAt && matchesInvoiceDue && matchesTravelDate && matchesDrawerType && matchesDrawerSource && matchesDrawerReview;
+      return matchesSearch && matchesSystemTab && matchesLocation && matchesAgent && matchesDrawerStatus && matchesCreatedAt && matchesInvoiceDue && matchesTravelDate && matchesDrawerType && matchesDrawerSource && matchesDrawerReview;
     });
   }, [
     bookings, 
     searchQuery, 
     selectedOrderSystemTab, 
-    cityFilter,
+    regionFilter,
+    destinationFilter,
     appliedWithoutGeo,
     appliedAgent,
     appliedDrawerStatuses,
@@ -1155,11 +1248,29 @@ export default function Bookings() {
     appliedDrawerReviews
   ]);
 
-  // Unique Cities & Agents for filters
-  const cities = useMemo(() => {
-    const set = new Set(bookings.map(b => b.city).filter((c): c is string => Boolean(c && c.trim())));
-    return ['All', ...Array.from(set).sort()];
+  // Unique Regions, Destinations & Agents for filters
+  const regions = useMemo(() => {
+    const set = new Set<string>();
+    bookings.forEach((b) => {
+      const reg = resolveBookingRegion(b);
+      if (reg) set.add(reg);
+    });
+    return ['All', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
   }, [bookings]);
+
+  const destinations = useMemo(() => {
+    const set = new Set<string>();
+    bookings.forEach((b) => {
+      const cityName = (b.city || '').trim();
+      if (!cityName) return;
+      if (drawerRegion !== 'All') {
+        const reg = resolveBookingRegion(b);
+        if (reg.toLowerCase() !== drawerRegion.toLowerCase()) return;
+      }
+      set.add(cityName);
+    });
+    return ['All', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+  }, [bookings, drawerRegion]);
 
   const agents = useMemo(() => {
     const set = new Set<string>();
@@ -1279,7 +1390,8 @@ export default function Bookings() {
   }
 
   const hasAnyActiveFilter =
-    cityFilter !== 'All' ||
+    regionFilter !== 'All' ||
+    destinationFilter !== 'All' ||
     appliedWithoutGeo ||
     Boolean(appliedAgent) ||
     appliedDrawerStatuses.length > 0 ||
@@ -1289,7 +1401,8 @@ export default function Bookings() {
     Boolean(appliedCreatedAtStart || appliedCreatedAtEnd || appliedInvoiceDueStart || appliedInvoiceDueEnd || appliedTravelStart || appliedTravelEnd);
 
   const drawerSelectedCount =
-    (drawerCity !== 'All' ? 1 : 0) +
+    (drawerRegion !== 'All' ? 1 : 0) +
+    (drawerDestination !== 'All' ? 1 : 0) +
     (drawerWithoutGeo ? 1 : 0) +
     (drawerAgent ? 1 : 0) +
     drawerTypes.length +
@@ -1350,7 +1463,25 @@ export default function Bookings() {
 
             <button
               type="button"
-              onClick={() => setShowFilters(!showFilters)}
+              onClick={() => {
+                if (!showFilters) {
+                  setDrawerRegion(regionFilter);
+                  setDrawerDestination(destinationFilter);
+                  setDrawerWithoutGeo(appliedWithoutGeo);
+                  setDrawerAgent(appliedAgent);
+                  setDrawerTypes(appliedDrawerTypes);
+                  setDrawerStatuses(appliedDrawerStatuses);
+                  setDrawerSources(appliedDrawerSources);
+                  setDrawerReviews(appliedDrawerReviews);
+                  setDrawerCreatedAtStart(appliedCreatedAtStart);
+                  setDrawerCreatedAtEnd(appliedCreatedAtEnd);
+                  setDrawerInvoiceDueStart(appliedInvoiceDueStart);
+                  setDrawerInvoiceDueEnd(appliedInvoiceDueEnd);
+                  setDrawerTravelStart(appliedTravelStart);
+                  setDrawerTravelEnd(appliedTravelEnd);
+                }
+                setShowFilters(!showFilters);
+              }}
               className={`h-[38px] px-4 rounded-full border text-[13px] font-semibold transition-all cursor-pointer shadow-[0_2px_8px_rgba(15,23,42,0.05)] inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 ${
                 showFilters || hasAnyActiveFilter
                   ? 'bg-[#edf4ff] dark:bg-blue-500/15 border-[#0b66f5]/50 text-[#0b66f5] dark:text-blue-300'
@@ -1421,8 +1552,11 @@ export default function Bookings() {
           if (appliedTravelStart || appliedTravelEnd) {
             activeFilters.push({ type: 'travel', label: `Travel: ${appliedTravelStart || 'Any'} - ${appliedTravelEnd || 'Any'}`, value: 'travel' });
           }
-          if (cityFilter !== 'All') {
-            activeFilters.push({ type: 'city', label: `Region: ${cityFilter}`, value: cityFilter });
+          if (regionFilter !== 'All') {
+            activeFilters.push({ type: 'region', label: `Region: ${regionFilter}`, value: regionFilter });
+          }
+          if (destinationFilter !== 'All') {
+            activeFilters.push({ type: 'destination', label: `Destination: ${destinationFilter}`, value: destinationFilter });
           }
           if (appliedWithoutGeo) {
             activeFilters.push({ type: 'withoutGeo', label: 'Without GEO', value: 'withoutGeo' });
@@ -1463,9 +1597,12 @@ export default function Bookings() {
               setAppliedTravelEnd('');
               setDrawerTravelStart('');
               setDrawerTravelEnd('');
-            } else if (filter.type === 'city') {
-              setCityFilter('All');
-              setDrawerCity('All');
+            } else if (filter.type === 'region') {
+              setRegionFilter('All');
+              setDrawerRegion('All');
+            } else if (filter.type === 'destination') {
+              setDestinationFilter('All');
+              setDrawerDestination('All');
             } else if (filter.type === 'withoutGeo') {
               setAppliedWithoutGeo(false);
               setDrawerWithoutGeo(false);
@@ -1791,8 +1928,10 @@ export default function Bookings() {
                   type="button"
                   onClick={() => {
                     setSearchQuery('');
-                    setCityFilter('All');
-                    setDrawerCity('All');
+                    setRegionFilter('All');
+                    setDrawerRegion('All');
+                    setDestinationFilter('All');
+                    setDrawerDestination('All');
                     setDrawerWithoutGeo(false);
                     setAppliedWithoutGeo(false);
                     setDrawerAgent('');
@@ -1963,31 +2102,120 @@ export default function Bookings() {
 
                 {/* Section 2: Location & Partner */}
                 <div className="rounded-2xl bg-slate-50/80 dark:bg-slate-800/35 border border-slate-200/75 dark:border-slate-800 p-4 space-y-3.5">
-                  <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    <MapPin className="w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400" />
-                    <span>Location & Partner</span>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <MapPin className="w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400" />
+                      <span>Location & Partner</span>
+                    </div>
+                    {(drawerRegion !== 'All' || drawerDestination !== 'All' || drawerWithoutGeo || drawerAgent) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrawerRegion('All');
+                          setDrawerDestination('All');
+                          setDrawerWithoutGeo(false);
+                          setDrawerAgent('');
+                        }}
+                        className="text-[11px] font-semibold text-[#0b66f5] hover:underline cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
                   </div>
 
-                  {/* Region / City */}
+                  {/* Region Filter */}
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-semibold text-slate-700 dark:text-slate-200">
-                      Region / Destination
-                    </label>
+                    <div className="flex items-center justify-between">
+                      <label
+                        htmlFor="bookings-region-filter"
+                        className="block text-[12px] font-semibold text-slate-700 dark:text-slate-200"
+                      >
+                        Region
+                      </label>
+                      {drawerRegion !== 'All' && (
+                        <button
+                          type="button"
+                          onClick={() => setDrawerRegion('All')}
+                          className="text-[11px] font-semibold text-[#0b66f5] hover:underline cursor-pointer"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
                     <div className="relative">
                       <select
-                        value={drawerCity}
+                        id="bookings-region-filter"
+                        value={drawerRegion}
                         onChange={(e) => {
-                          setDrawerCity(e.target.value);
-                          if (e.target.value !== 'All') setDrawerWithoutGeo(false);
+                          const nextRegion = e.target.value;
+                          setDrawerRegion(nextRegion);
+                          if (nextRegion !== 'All') {
+                            setDrawerWithoutGeo(false);
+                            if (drawerDestination !== 'All') {
+                              const stillMatchesRegion = bookings.some((b) => {
+                                const cityName = (b.city || '').trim();
+                                return (
+                                  cityName.toLowerCase() === drawerDestination.toLowerCase() &&
+                                  resolveBookingRegion(b).toLowerCase() === nextRegion.toLowerCase()
+                                );
+                              });
+                              if (!stillMatchesRegion) {
+                                setDrawerDestination('All');
+                              }
+                            }
+                          }
                         }}
                         className="w-full h-[38px] pl-3 pr-9 text-[12.5px] font-medium border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-700 dark:text-slate-200 appearance-none cursor-pointer transition-all"
                       >
-                        <option value="All">All Regions & Destinations</option>
-                        {cities
-                          .filter((c) => c !== 'All')
-                          .map((c) => (
-                            <option key={c} value={c}>
-                              {c}
+                        <option value="All">All Regions</option>
+                        {regions
+                          .filter((r) => r !== 'All')
+                          .map((r) => (
+                            <option key={r} value={r}>
+                              {r}
+                            </option>
+                          ))}
+                      </select>
+                      <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  {/* Destination Filter */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label
+                        htmlFor="bookings-destination-filter"
+                        className="block text-[12px] font-semibold text-slate-700 dark:text-slate-200"
+                      >
+                        Destination
+                      </label>
+                      {drawerDestination !== 'All' && (
+                        <button
+                          type="button"
+                          onClick={() => setDrawerDestination('All')}
+                          className="text-[11px] font-semibold text-[#0b66f5] hover:underline cursor-pointer"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <select
+                        id="bookings-destination-filter"
+                        value={drawerDestination}
+                        onChange={(e) => {
+                          const nextDest = e.target.value;
+                          setDrawerDestination(nextDest);
+                          if (nextDest !== 'All') setDrawerWithoutGeo(false);
+                        }}
+                        className="w-full h-[38px] pl-3 pr-9 text-[12.5px] font-medium border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-700 dark:text-slate-200 appearance-none cursor-pointer transition-all"
+                      >
+                        <option value="All">All Destinations</option>
+                        {destinations
+                          .filter((d) => d !== 'All')
+                          .map((d) => (
+                            <option key={d} value={d}>
+                              {d}
                             </option>
                           ))}
                       </select>
@@ -2005,7 +2233,10 @@ export default function Bookings() {
                       onClick={() => {
                         const next = !drawerWithoutGeo;
                         setDrawerWithoutGeo(next);
-                        if (next) setDrawerCity('All');
+                        if (next) {
+                          setDrawerRegion('All');
+                          setDrawerDestination('All');
+                        }
                       }}
                       className={`px-3 py-1.5 text-[11.5px] font-semibold rounded-xl border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                         drawerWithoutGeo
@@ -2185,8 +2416,10 @@ export default function Bookings() {
                 <button
                   type="button"
                   onClick={() => {
-                    setCityFilter('All');
-                    setDrawerCity('All');
+                    setRegionFilter('All');
+                    setDrawerRegion('All');
+                    setDestinationFilter('All');
+                    setDrawerDestination('All');
                     setDrawerWithoutGeo(false);
                     setAppliedWithoutGeo(false);
                     setDrawerAgent('');
@@ -2219,7 +2452,8 @@ export default function Bookings() {
                 <button
                   type="button"
                   onClick={() => {
-                    setCityFilter(drawerCity);
+                    setRegionFilter(drawerRegion);
+                    setDestinationFilter(drawerDestination);
                     setAppliedWithoutGeo(drawerWithoutGeo);
                     setAppliedAgent(drawerAgent);
                     setAppliedDrawerTypes(drawerTypes);
