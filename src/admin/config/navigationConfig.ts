@@ -36,7 +36,18 @@ import {
   type RbacModuleId,
 } from '../../shared/rbac';
 
-export type AdminPermissionRole = 'admin' | 'super_admin' | 'operations' | 'content_editor' | 'support';
+export type AdminPermissionRole =
+  | 'admin'
+  | 'super_admin'
+  | 'admin_manager'
+  | 'booking_manager'
+  | 'booking_agent'
+  | 'customer_support'
+  | 'content_manager'
+  | 'finance_manager'
+  | 'operations'
+  | 'content_editor'
+  | 'support';
 
 export interface AdminNavChildItem {
   id: string;
@@ -388,6 +399,12 @@ export function resolveEffectiveAdminRole(
   if (SUPER_ADMIN_EMAILS.has(email)) return 'super_admin';
   if (
     userRole === 'super_admin' ||
+    userRole === 'admin_manager' ||
+    userRole === 'booking_manager' ||
+    userRole === 'booking_agent' ||
+    userRole === 'customer_support' ||
+    userRole === 'content_manager' ||
+    userRole === 'finance_manager' ||
     userRole === 'operations' ||
     userRole === 'content_editor' ||
     userRole === 'support' ||

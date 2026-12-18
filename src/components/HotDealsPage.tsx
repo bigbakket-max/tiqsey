@@ -15,7 +15,12 @@ import {
 } from "lucide-react";
 import { useSettings } from "../contexts/SettingsContext";
 import { useWishlist } from "../contexts/WishlistContext";
-import { POPULAR_ATTRACTIONS, deduplicateAttractions } from "../data/mockData";
+import {
+  POPULAR_ATTRACTIONS,
+  deduplicateAttractions,
+  refreshAttractionsFromServer,
+} from "../data/mockData";
+import { buildSyncedGeographyCatalog } from "../utils/locationSync";
 import { getDisplayProductId } from "../utils/productIdGenerator";
 import { buildBookingPortalUrl } from "../utils/appConfig";
 import { motion, AnimatePresence } from "motion/react";
@@ -43,11 +48,21 @@ export default function HotDealsPage({
   const [rev, setRev] = useState(0);
 
   React.useEffect(() => {
+    void refreshAttractionsFromServer(false);
     const handleUpdate = () => {
       setRev(prev => prev + 1);
     };
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === "tiqsey_custom_attractions") {
+        setRev(prev => prev + 1);
+      }
+    };
     window.addEventListener("tiqsey_attractions_updated", handleUpdate);
-    return () => window.removeEventListener("tiqsey_attractions_updated", handleUpdate);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener("tiqsey_attractions_updated", handleUpdate);
+      window.removeEventListener("storage", handleStorage);
+    };
   }, []);
 
   // Filter only Hot Deals (discounted items)
@@ -58,25 +73,23 @@ export default function HotDealsPage({
     );
   }, [rev]);
 
-  // Extract categories, regions and cities specifically from hot deals
+  // Extract categories, regions and destinations synced with hot deals catalog
   const categories = useMemo(() => {
     const cats = new Set(hotDealsList.map((a) => a.category).filter(Boolean));
     return ["All", ...Array.from(cats)];
   }, [hotDealsList]);
 
-  const regions = useMemo(() => {
-    const regs = new Set(hotDealsList.map((a) => a.region).filter(Boolean));
-    return ["All", ...Array.from(regs)];
-  }, [hotDealsList]);
+  const syncedHotDealsGeo = useMemo(
+    () => buildSyncedGeographyCatalog([], { baseAttractions: hotDealsList }),
+    [hotDealsList],
+  );
 
-  const cities = useMemo(() => {
-    const filteredByRegion =
-      selectedRegion === "All"
-        ? hotDealsList
-        : hotDealsList.filter((a) => a.region === selectedRegion);
-    const cits = new Set(filteredByRegion.map((a) => a.city).filter(Boolean));
-    return ["All", ...Array.from(cits)];
-  }, [hotDealsList, selectedRegion]);
+  const regions = syncedHotDealsGeo.regions;
+
+  const cities = useMemo(
+    () => syncedHotDealsGeo.getDestinationsForRegion(selectedRegion),
+    [syncedHotDealsGeo, selectedRegion],
+  );
 
   // Ticket limits/stock remaining keyed deterministically by attraction ID
   const ticketLimits = useMemo(() => {
@@ -269,8 +282,15 @@ export default function HotDealsPage({
             <select
               value={selectedRegion}
               onChange={(e) => {
-                setSelectedRegion(e.target.value);
-                setSelectedCity("All");
+                const nextRegion = e.target.value;
+                setSelectedRegion(nextRegion);
+                if (
+                  nextRegion !== "All" &&
+                  selectedCity !== "All" &&
+                  !syncedHotDealsGeo.doesDestinationMatchRegion(selectedCity, nextRegion)
+                ) {
+                  setSelectedCity("All");
+                }
               }}
               aria-label="Filter by region"
               className="appearance-none w-full sm:w-auto pl-4 pr-9 min-h-[44px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-full text-slate-700 dark:text-slate-300 font-bold text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer focus:outline-none shadow-xs"

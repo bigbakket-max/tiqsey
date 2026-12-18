@@ -44,6 +44,8 @@ import { exportRowsToCsv } from '../../utils/adminConfigClient';
 import {
   RBAC_MODULES,
   RBAC_ACTIONS,
+  SUPER_ADMIN_ROLE_INFO,
+  CORE_ROLE_ACCESS_STRUCTURE,
   createEmptyPermissionMatrix,
   countEnabledPermissions,
   normalizePermissionMatrix,
@@ -167,8 +169,15 @@ export default function Agents() {
   const { user } = useAuth();
   const { notify } = useAdminToast();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { isSuperAdmin, canCreate, canEdit, canDelete, canManage, canExport } =
-    useAdminPermission('agents');
+  const {
+    isSuperAdmin,
+    canCreate,
+    canEdit,
+    canDelete,
+    canManage,
+    canExport,
+    canManagePermissions,
+  } = useAdminPermission('agents');
 
   const activeTab: ActiveTab = useMemo(() => {
     const raw = searchParams.get('tab');
@@ -346,6 +355,33 @@ export default function Agents() {
     setRoleDirty(false);
   }, [selectedRole]);
 
+  const canManageSelectedRole = Boolean(
+    canManagePermissions && (isSuperAdmin || selectedRole?.slug !== 'admin_manager')
+  );
+
+  const isEditingSelf = Boolean(
+    editingAgent &&
+      ((user?.agentId && editingAgent.id === user.agentId) ||
+        (user?.email && editingAgent.email.toLowerCase() === user.email.toLowerCase()))
+  );
+  const canEditTargetPermissions = editingAgent
+    ? Boolean(
+        canManagePermissions &&
+          !isEditingSelf &&
+          (isSuperAdmin || editingAgent.roleSlug !== 'admin_manager')
+      )
+    : Boolean(canManagePermissions);
+  const selectableRolesForAgentForm = useMemo(
+    () =>
+      roles.filter(
+        (r) =>
+          isSuperAdmin ||
+          r.slug !== 'admin_manager' ||
+          (editingAgent && editingAgent.roleId === r.id)
+      ),
+    [roles, isSuperAdmin, editingAgent]
+  );
+
   // Filtered agents list
   const filteredAgents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -454,7 +490,7 @@ export default function Agents() {
           department: agentForm.department.trim(),
           dateJoined: agentForm.dateJoined,
         };
-        if (isSuperAdmin) {
+        if (canEditTargetPermissions) {
           payload.roleId = agentForm.roleId;
           payload.status = agentForm.status;
           payload.permissionOverrides = agentForm.permissionOverrides;
@@ -477,7 +513,7 @@ export default function Agents() {
           dateJoined: agentForm.dateJoined,
           tempPassword: agentForm.tempPassword || undefined,
           sendInviteEmail: agentForm.sendInviteEmail,
-          permissionOverrides: isSuperAdmin ? agentForm.permissionOverrides : undefined,
+          permissionOverrides: canManagePermissions ? agentForm.permissionOverrides : undefined,
         });
         notify('success', `Created agent account for ${created.agent.fullName}.`);
         setAgentModalOpen(false);
@@ -599,7 +635,7 @@ export default function Agents() {
 
   // Role Permission Matrix actions
   const toggleRolePermission = (modId: RbacModuleId, actId: RbacActionId) => {
-    if (!isSuperAdmin) return;
+    if (!canManageSelectedRole) return;
     setRoleDraftPermissions((prev) => ({
       ...prev,
       [modId]: {
@@ -611,7 +647,7 @@ export default function Agents() {
   };
 
   const toggleRoleModuleRow = (modId: RbacModuleId) => {
-    if (!isSuperAdmin) return;
+    if (!canManageSelectedRole) return;
     setRoleDraftPermissions((prev) => {
       const allOn = RBAC_ACTIONS.every((a) => prev[modId][a.id]);
       const nextRow = { ...prev[modId] };
@@ -622,7 +658,7 @@ export default function Agents() {
   };
 
   const toggleRoleActionColumn = (actId: RbacActionId) => {
-    if (!isSuperAdmin) return;
+    if (!canManageSelectedRole) return;
     setRoleDraftPermissions((prev) => {
       const allOn = RBAC_MODULES.every((m) => prev[m.id][actId]);
       const next = { ...prev };
@@ -635,7 +671,7 @@ export default function Agents() {
   };
 
   const handleSaveRolePermissions = async () => {
-    if (!selectedRole || !isSuperAdmin) return;
+    if (!selectedRole || !canManageSelectedRole) return;
     setSavingRole(true);
     try {
       await updateRoleMatrix(selectedRole.id, {
@@ -654,7 +690,7 @@ export default function Agents() {
   };
 
   const handleDuplicateSelectedRole = async () => {
-    if (!selectedRole || !isSuperAdmin) return;
+    if (!selectedRole || !canManagePermissions) return;
     try {
       const copy = await duplicateRole(selectedRole.id);
       notify('success', `Created custom role "${copy.name}".`);
@@ -666,7 +702,7 @@ export default function Agents() {
   };
 
   const handleDeleteSelectedRole = async () => {
-    if (!selectedRole || selectedRole.isSystem || !isSuperAdmin) return;
+    if (!selectedRole || selectedRole.isSystem || !canManageSelectedRole) return;
     try {
       await deleteCustomRole(selectedRole.id);
       notify('success', `Deleted custom role "${selectedRole.name}".`);
@@ -1045,6 +1081,9 @@ export default function Agents() {
                     const isSelf =
                       user?.agentId === agent.id ||
                       user?.email?.toLowerCase() === agent.email.toLowerCase();
+                    const isProtectedAdminManager =
+                      agent.roleSlug === 'admin_manager' && !isSuperAdmin;
+                    const lockDestructiveAndPerms = isSelf || isProtectedAdminManager;
 
                     return (
                       <tr
@@ -1129,7 +1168,7 @@ export default function Agents() {
                               <Eye className="w-4 h-4" />
                             </button>
 
-                            {(isSuperAdmin || canEdit) && (
+                            {(isSuperAdmin || canEdit) && !isProtectedAdminManager && (
                               <button
                                 type="button"
                                 onClick={() => openEditModal(agent)}
@@ -1141,7 +1180,7 @@ export default function Agents() {
                               </button>
                             )}
 
-                            {(isSuperAdmin || canManage) && !isSelf && (
+                            {(isSuperAdmin || canManage) && !lockDestructiveAndPerms && (
                               <>
                                 <button
                                   type="button"
@@ -1207,7 +1246,7 @@ export default function Agents() {
                               </>
                             )}
 
-                            {(isSuperAdmin || canDelete) && !isSelf && (
+                            {(isSuperAdmin || canDelete) && !lockDestructiveAndPerms && (
                               <button
                                 type="button"
                                 onClick={() => setDeleteTarget(agent)}
@@ -1232,7 +1271,85 @@ export default function Agents() {
 
       {/* TAB 2: ROLES & PERMISSIONS */}
       {activeTab === 'roles' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="space-y-5">
+          {/* Core Role & Access Hierarchy Reference */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+            <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Role &amp; Access Structure
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Core Tiqsey platform hierarchy enforcing employee isolation, booking scoping, and administrative control
+                </p>
+              </div>
+              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                {CORE_ROLE_ACCESS_STRUCTURE.length} core tiers
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[540px] text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                    <th className="py-2.5 px-4">Role</th>
+                    <th className="py-2.5 px-4">Access Scope</th>
+                    <th className="py-2.5 px-4 text-right">Protection</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {CORE_ROLE_ACCESS_STRUCTURE.map((tier) => {
+                    const matchedRole = roles.find((r) => r.slug === tier.slug);
+                    const isRootTier = tier.slug === 'super_admin';
+                    const isSelectedTier = matchedRole && selectedRole?.id === matchedRole.id;
+                    return (
+                      <tr
+                        key={tier.id}
+                        className={`transition-colors ${
+                          isSelectedTier
+                            ? 'bg-sky-50/60 dark:bg-sky-950/25'
+                            : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/30'
+                        }`}
+                      >
+                        <td className="py-2.5 px-4 font-semibold text-slate-900 dark:text-white">
+                          {matchedRole ? (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedRoleId(matchedRole.id)}
+                              className="hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer text-left"
+                            >
+                              {tier.role}
+                            </button>
+                          ) : (
+                            tier.role
+                          )}
+                        </td>
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300">
+                          {tier.access}
+                        </td>
+                        <td className="py-2.5 px-4 text-right text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          {isRootTier ? (
+                            <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                              Root Authority
+                            </span>
+                          ) : tier.slug === 'admin_manager' && !isSuperAdmin ? (
+                            <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+                              <Lock className="w-3 h-3" />
+                              Super Admin Managed
+                            </span>
+                          ) : (
+                            <span>Configurable Matrix</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left Role List */}
           <div className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
             <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
@@ -1241,10 +1358,10 @@ export default function Agents() {
                   Employee Roles
                 </h2>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  {roles.length} configured roles
+                  {roles.length} configured roles + {SUPER_ADMIN_ROLE_INFO.name}
                 </p>
               </div>
-              {isSuperAdmin && (
+              {canManagePermissions && (
                 <button
                   type="button"
                   onClick={() => setCreateRoleModalOpen(true)}
@@ -1257,6 +1374,22 @@ export default function Agents() {
             </div>
 
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {/* Root Super Admin reference row */}
+              <div className="p-3.5 bg-slate-50/70 dark:bg-slate-800/30">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    {SUPER_ADMIN_ROLE_INFO.name}
+                  </span>
+                  <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400">
+                    All 84/84
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                  {SUPER_ADMIN_ROLE_INFO.accessSummary} · Protected root role
+                </p>
+              </div>
+
               {roles.map((role) => {
                 const active = selectedRole?.id === role.id;
                 const enabledCount = countEnabledPermissions(role.permissions);
@@ -1301,7 +1434,7 @@ export default function Agents() {
                 <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div className="flex-1 min-w-0 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      {!selectedRole.isSystem && isSuperAdmin ? (
+                      {!selectedRole.isSystem && canManageSelectedRole ? (
                         <input
                           type="text"
                           value={roleDraftName}
@@ -1322,7 +1455,7 @@ export default function Agents() {
                       </span>
                     </div>
 
-                    {isSuperAdmin ? (
+                    {canManageSelectedRole ? (
                       <input
                         type="text"
                         value={roleDraftDescription}
@@ -1340,7 +1473,7 @@ export default function Agents() {
                     )}
                   </div>
 
-                  {isSuperAdmin ? (
+                  {canManageSelectedRole ? (
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
                         type="button"
@@ -1375,7 +1508,11 @@ export default function Agents() {
                   ) : (
                     <div className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 shrink-0">
                       <Lock className="w-3.5 h-3.5" />
-                      <span>Super Admin only</span>
+                      <span>
+                        {selectedRole.slug === 'admin_manager'
+                          ? 'Super Admin only'
+                          : 'View only'}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -1390,9 +1527,9 @@ export default function Agents() {
                           <th key={act.id} className="py-3 px-2 text-center">
                             <button
                               type="button"
-                              disabled={!isSuperAdmin}
+                              disabled={!canManageSelectedRole}
                               onClick={() => toggleRoleActionColumn(act.id)}
-                              title={isSuperAdmin ? `Toggle all "${act.label}" permissions` : undefined}
+                              title={canManageSelectedRole ? `Toggle all "${act.label}" permissions` : undefined}
                               className="inline-flex flex-col items-center gap-0.5 hover:text-sky-600 dark:hover:text-sky-400 disabled:cursor-default cursor-pointer"
                             >
                               <span>{act.label}</span>
@@ -1424,7 +1561,7 @@ export default function Agents() {
                                 <input
                                   type="checkbox"
                                   checked={Boolean(rowPerms[act.id])}
-                                  disabled={!isSuperAdmin}
+                                  disabled={!canManageSelectedRole}
                                   onChange={() => toggleRolePermission(mod.id, act.id)}
                                   aria-label={`${mod.label} ${act.label}`}
                                   className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-sky-600 focus:ring-sky-500 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
@@ -1434,7 +1571,7 @@ export default function Agents() {
                             <td className="py-3 px-3 text-right">
                               <button
                                 type="button"
-                                disabled={!isSuperAdmin}
+                                disabled={!canManageSelectedRole}
                                 onClick={() => toggleRoleModuleRow(mod.id)}
                                 className="text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:underline disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                               >
@@ -1450,6 +1587,7 @@ export default function Agents() {
               </>
             ) : null}
           </div>
+        </div>
         </div>
       )}
 
@@ -2036,13 +2174,13 @@ export default function Agents() {
                     </label>
                     <select
                       value={agentForm.roleId}
-                      disabled={!isSuperAdmin}
+                      disabled={editingAgent ? !canEditTargetPermissions : !(canManagePermissions || canCreate)}
                       onChange={(e) =>
                         setAgentForm((prev) => ({ ...prev, roleId: e.target.value }))
                       }
                       className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white disabled:opacity-60"
                     >
-                      {roles.map((r) => (
+                      {selectableRolesForAgentForm.map((r) => (
                         <option key={r.id} value={r.id}>
                           {r.name}
                         </option>
@@ -2169,7 +2307,7 @@ export default function Agents() {
                     </div>
                   </div>
                 ) : (
-                  isSuperAdmin && (
+                  canEditTargetPermissions && (
                     <div>
                       <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
                         Account Status
@@ -2193,8 +2331,8 @@ export default function Agents() {
                   )
                 )}
 
-                {/* Per-Agent Permission Overrides (Super Admin only) */}
-                {isSuperAdmin && (
+                {/* Per-Agent Permission Overrides (Super Admin & Admin Manager) */}
+                {canEditTargetPermissions && (
                   <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
                     <button
                       type="button"

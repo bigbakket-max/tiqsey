@@ -5,6 +5,7 @@ import {
   BUILTIN_AGENT_ROLES,
   RBAC_ACTIONS,
   RBAC_MODULES,
+  canManageEmployeePermissionsRole,
   computeEffectivePermissions,
   createEmptyPermissionMatrix,
   hasModulePermission,
@@ -377,9 +378,34 @@ export function ensureAgentsRbacSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_agent_logs_module ON agent_activity_logs(module, created_at DESC);
   `);
 
-  // Seed built-in roles idempotently
+  // Seed / upgrade built-in roles idempotently
   const now = new Date().toISOString();
-  const upsertRole = db.prepare(`
+  const RBAC_BUILTIN_VERSION = '2026-12-18-v2';
+  let currentBuiltinVersion = '';
+  try {
+    const vRow = db
+      .prepare("SELECT value FROM site_settings WHERE key = 'tiqsey_rbac_builtin_version'")
+      .get() as { value?: string } | undefined;
+    currentBuiltinVersion = String(vRow?.value || '');
+  } catch {
+    currentBuiltinVersion = '';
+  }
+  const shouldRefreshBuiltinPerms = currentBuiltinVersion !== RBAC_BUILTIN_VERSION;
+
+  const upsertRole = db.prepare(
+    shouldRefreshBuiltinPerms
+      ? `
+    INSERT INTO agent_roles (id, name, slug, description, is_system, permissions_json, created_at, updated_at)
+    VALUES (?, ?, ?, ?, 1, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      name = excluded.name,
+      slug = excluded.slug,
+      description = excluded.description,
+      permissions_json = excluded.permissions_json,
+      is_system = 1,
+      updated_at = excluded.updated_at
+  `
+      : `
     INSERT INTO agent_roles (id, name, slug, description, is_system, permissions_json, created_at, updated_at)
     VALUES (?, ?, ?, ?, 1, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
@@ -387,7 +413,8 @@ export function ensureAgentsRbacSchema(db: Database.Database): void {
       slug = excluded.slug,
       description = excluded.description,
       is_system = 1
-  `);
+  `
+  );
   for (const role of BUILTIN_AGENT_ROLES) {
     upsertRole.run(
       role.id,
@@ -398,6 +425,15 @@ export function ensureAgentsRbacSchema(db: Database.Database): void {
       now,
       now
     );
+  }
+  if (shouldRefreshBuiltinPerms) {
+    try {
+      db.prepare(
+        "INSERT INTO site_settings (key, value, updated_at) VALUES ('tiqsey_rbac_builtin_version', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
+      ).run(RBAC_BUILTIN_VERSION, now);
+    } catch {
+      // Ignore if site_settings isn't ready yet
+    }
   }
 
   // Sync any existing non-super-admin entries from Settings -> Admin Directory if not yet in agent_profiles
@@ -665,7 +701,11 @@ export function initAgentsService(deps: AgentsServiceDeps) {
     }
   };
 
-  const syncPlatformSettingsDirectoryToAgents = (adminDirectory: any[], actorEmail: string) => {
+  const syncPlatformSettingsDirectoryToAgents = (
+    adminDirectory: any[],
+    actorEmail: string,
+    actorIsSuperAdmin = true
+  ) => {
     if (!Array.isArray(adminDirectory)) return;
     const now = new Date().toISOString();
     const keepEmails = new Set<string>();
@@ -686,12 +726,16 @@ export function initAgentsService(deps: AgentsServiceDeps) {
           ? 'suspended'
           : 'pending';
       const mappedRoleId = mapLegacyRoleToDefaultAgentRoleId(entry?.role);
+      const requestedRoleObj = getRoleById(mappedRoleId);
 
       if (existing) {
+        const existingRoleObj = getRoleById(String(existing.role_id || ''));
+        // Non-Super-Admin callers cannot modify or promote Admin Manager accounts via Settings sync
+        if (!actorIsSuperAdmin && (existingRoleObj?.slug === 'admin_manager' || requestedRoleObj?.slug === 'admin_manager')) {
+          continue;
+        }
         const nextName = String(entry?.name || existing.full_name).trim();
-        // Only overwrite role if it changed via legacy directory dropdown
-        const currentRole = getRoleById(existing.role_id);
-        const currentLegacy = mapAgentRoleSlugToLegacyAdminRole(currentRole?.slug);
+        const currentLegacy = mapAgentRoleSlugToLegacyAdminRole(existingRoleObj?.slug);
         const nextRoleId = entry?.role && entry.role !== currentLegacy ? mappedRoleId : existing.role_id;
         db.prepare(`
           UPDATE agent_profiles
@@ -699,6 +743,9 @@ export function initAgentsService(deps: AgentsServiceDeps) {
           WHERE id = ?
         `).run(nextName, mappedStatus, nextRoleId, now, existing.id);
       } else {
+        if (!actorIsSuperAdmin && requestedRoleObj?.slug === 'admin_manager') {
+          continue;
+        }
         const id = String(entry?.id || `agt-${crypto.randomBytes(6).toString('hex')}`);
         const employeeId = generateEmployeeId(db);
         const fullName = String(entry?.name || email.split('@')[0]).trim();
@@ -712,10 +759,18 @@ export function initAgentsService(deps: AgentsServiceDeps) {
       }
     }
 
-    // Also remove any non-super-admin agent that was explicitly deleted in Settings -> Users
-    const currentAgents = db.prepare('SELECT id, email FROM agent_profiles').all() as Array<{ id: string; email: string }>;
+    // Also remove any non-protected agent that was explicitly deleted in Settings -> Users
+    const currentAgents = db.prepare('SELECT id, email, role_id FROM agent_profiles').all() as Array<{
+      id: string;
+      email: string;
+      role_id: string;
+    }>;
     for (const ag of currentAgents) {
       if (!keepEmails.has(ag.email.toLowerCase())) {
+        const agRole = getRoleById(String(ag.role_id || ''));
+        if (!actorIsSuperAdmin && agRole?.slug === 'admin_manager') {
+          continue;
+        }
         db.prepare('DELETE FROM agent_profiles WHERE id = ?').run(ag.id);
       }
     }
@@ -1165,6 +1220,7 @@ export function initAgentsService(deps: AgentsServiceDeps) {
         isSuperAdmin: false,
         agentId: updated.id,
         agentRoleId: updated.roleId,
+        agentRoleSlug: updated.roleSlug,
         agentRoleName: updated.roleName,
         agentStatus: updated.status,
         avatarUrl: updated.photoUrl || '',
@@ -1220,6 +1276,45 @@ export function initAgentsService(deps: AgentsServiceDeps) {
       agents: filtered,
       roles,
     });
+  });
+
+  // 1b. Assignable Staff List (used by Booking Managers & Bookings assignment dropdown)
+  app.get('/api/admin/agents/assignable', (req, res) => {
+    const ctx = resolveStaffContext(req);
+    const allowed =
+      ctx.isAuthenticated &&
+      (ctx.isSuperAdmin ||
+        canAccessModule(ctx, 'agents', 'view') ||
+        canAccessModule(ctx, 'bookings', 'edit') ||
+        canAccessModule(ctx, 'bookings', 'manage') ||
+        canAccessModule(ctx, 'bookings', 'approve') ||
+        canAccessModule(ctx, 'support', 'edit'));
+    if (!allowed) {
+      return res.status(403).json({ error: 'Permission denied.' });
+    }
+
+    const rows = db
+      .prepare("SELECT * FROM agent_profiles WHERE status IN ('active', 'pending') ORDER BY full_name ASC")
+      .all() as any[];
+
+    const assignable = rows.map((row) => {
+      const mapped = mapAgentRow(row);
+      return {
+        id: mapped.id,
+        employeeId: mapped.employeeId,
+        fullName: mapped.fullName,
+        email: mapped.email,
+        photoUrl: mapped.photoUrl,
+        jobTitle: mapped.jobTitle,
+        department: mapped.department,
+        roleId: mapped.roleId,
+        roleName: mapped.roleName || 'Agent',
+        roleSlug: mapped.roleSlug || '',
+        status: mapped.status,
+      };
+    });
+
+    return res.json({ success: true, agents: assignable });
   });
 
   // 2. Get SQLite + Supabase SQL & RLS setup script
@@ -1295,18 +1390,20 @@ export function initAgentsService(deps: AgentsServiceDeps) {
         error: 'Super Admin accounts cannot be created or overwritten via the employee agent directory.',
       });
     }
-    if (!ctx.isSuperAdmin && Object.keys(requestedOverrides).length > 0) {
-      return res.status(403).json({ error: 'Only the Super Admin can assign custom permission overrides.' });
-    }
-
     const existing = db.prepare('SELECT id FROM agent_profiles WHERE lower(email) = ?').get(email);
     if (existing) {
-      return res.status(409).json({ error: 'An employee account with this email already exists.' });
+      return res.status(409).json({ error: 'An employee account with this email address already exists.' });
     }
-
     const role = getRoleById(roleId);
     if (!role) {
       return res.status(400).json({ error: 'Selected employee role does not exist.' });
+    }
+    const canManagePerms = canManageEmployeePermissionsRole(ctx);
+    if (!canManagePerms && Object.keys(requestedOverrides).length > 0) {
+      return res.status(403).json({ error: 'Only a Super Admin or Admin Manager can assign custom permission overrides.' });
+    }
+    if (!ctx.isSuperAdmin && role.slug === 'admin_manager' && !canManagePerms) {
+      return res.status(403).json({ error: 'Only a Super Admin or Admin Manager can create Admin Manager accounts.' });
     }
 
     if (tempPassword && tempPassword.length < 8) {
@@ -1421,17 +1518,25 @@ export function initAgentsService(deps: AgentsServiceDeps) {
     const wantsStatusChange =
       req.body?.status !== undefined && String(req.body.status).trim() !== String(existingRow.status);
 
-    // Strictly block ANY employee (even one with agents.edit) from modifying their own role, permissions, or status
+    const canManagePerms = canManageEmployeePermissionsRole(ctx);
+    const existingTargetRole = getRoleById(String(existingRow.role_id || ''));
+
+    // Strictly block ANY employee (even Admin Manager) from modifying their own role, permissions, or status
     if (isSelf && !ctx.isSuperAdmin && (wantsRoleChange || wantsOverrideChange || wantsStatusChange)) {
       return res.status(403).json({
         error: 'Security policy: employees cannot alter their own role, status, or permissions.',
       });
     }
 
-    // Only Super Admin can assign roles or modify access permissions
-    if (!ctx.isSuperAdmin && (wantsRoleChange || wantsOverrideChange)) {
+    // Only Super Admin or Admin Manager can alter permission overrides or manage Admin Manager accounts
+    if (!canManagePerms && wantsOverrideChange) {
       return res.status(403).json({
-        error: 'Only the Super Admin can assign employee roles or modify access permissions.',
+        error: 'Only the Super Admin or Admin Manager can modify custom permission overrides.',
+      });
+    }
+    if (!ctx.isSuperAdmin && existingTargetRole?.slug === 'admin_manager' && !canManagePerms) {
+      return res.status(403).json({
+        error: 'Only the Super Admin or Admin Manager can modify Admin Manager accounts.',
       });
     }
 
@@ -1462,6 +1567,9 @@ export function initAgentsService(deps: AgentsServiceDeps) {
     const role = getRoleById(nextRoleId);
     if (!role) {
       return res.status(400).json({ error: 'Invalid role selected.' });
+    }
+    if (wantsRoleChange && !ctx.isSuperAdmin && role.slug === 'admin_manager' && !canManagePerms) {
+      return res.status(403).json({ error: 'Only the Super Admin or Admin Manager can assign the Admin Manager role.' });
     }
 
     const nextStatusRaw = req.body?.status !== undefined ? String(req.body.status).trim() : existingRow.status;
@@ -1555,6 +1663,10 @@ export function initAgentsService(deps: AgentsServiceDeps) {
     if (ctx.agentId === existingRow.id && !ctx.isSuperAdmin) {
       return res.status(403).json({ error: 'You cannot modify your own account status.' });
     }
+    const targetRole = getRoleById(String(existingRow.role_id || ''));
+    if (!ctx.isSuperAdmin && targetRole?.slug === 'admin_manager' && !canManageEmployeePermissionsRole(ctx)) {
+      return res.status(403).json({ error: 'Only the Super Admin or Admin Manager can change an Admin Manager status.' });
+    }
 
     const now = new Date().toISOString();
     db.prepare('UPDATE agent_profiles SET status = ?, updated_at = ? WHERE id = ?').run(nextStatus, now, existingRow.id);
@@ -1591,6 +1703,10 @@ export function initAgentsService(deps: AgentsServiceDeps) {
     const existingRow = db.prepare('SELECT * FROM agent_profiles WHERE id = ?').get(targetId) as any;
     if (!existingRow) {
       return res.status(404).json({ error: 'Agent profile not found.' });
+    }
+    const targetRole = getRoleById(String(existingRow.role_id || ''));
+    if (!ctx.isSuperAdmin && targetRole?.slug === 'admin_manager' && !canManageEmployeePermissionsRole(ctx)) {
+      return res.status(403).json({ error: 'Only the Super Admin or Admin Manager can reset an Admin Manager password.' });
     }
 
     const tempPassword = String(req.body?.tempPassword || '');
@@ -1663,6 +1779,10 @@ export function initAgentsService(deps: AgentsServiceDeps) {
     if (!existingRow) {
       return res.status(404).json({ error: 'Agent profile not found.' });
     }
+    const targetRole = getRoleById(String(existingRow.role_id || ''));
+    if (!ctx.isSuperAdmin && targetRole?.slug === 'admin_manager' && !canManageEmployeePermissionsRole(ctx)) {
+      return res.status(403).json({ error: 'Only the Super Admin or Admin Manager can resend an Admin Manager invite.' });
+    }
 
     const rawToken = crypto.randomBytes(24).toString('base64url');
     const inviteTokenHash = hashInviteToken(rawToken);
@@ -1722,6 +1842,10 @@ export function initAgentsService(deps: AgentsServiceDeps) {
     if (ctx.agentId === existingRow.id) {
       return res.status(403).json({ error: 'You cannot delete your own active session account.' });
     }
+    const targetRole = getRoleById(String(existingRow.role_id || ''));
+    if (!ctx.isSuperAdmin && targetRole?.slug === 'admin_manager' && !canManageEmployeePermissionsRole(ctx)) {
+      return res.status(403).json({ error: 'Only the Super Admin or Admin Manager can delete an Admin Manager account.' });
+    }
 
     db.prepare('DELETE FROM agent_profiles WHERE id = ?').run(existingRow.id);
     const supabase = getSupabaseClient();
@@ -1751,7 +1875,7 @@ export function initAgentsService(deps: AgentsServiceDeps) {
   });
 
   // =========================================================================
-  // ROLE & PERMISSION MANAGEMENT ROUTES (Super Admin Controlled)
+  // ROLE & PERMISSION MANAGEMENT ROUTES (Super Admin & Admin Manager)
   // =========================================================================
 
   app.get('/api/admin/roles', (req, res) => {
@@ -1768,8 +1892,8 @@ export function initAgentsService(deps: AgentsServiceDeps) {
       return res.status(403).json({ error: 'Invalid request origin' });
     }
     const ctx = resolveStaffContext(req);
-    if (!ctx.isSuperAdmin) {
-      return res.status(403).json({ error: 'Only the Super Admin can create employee roles.' });
+    if (!canManageEmployeePermissionsRole(ctx)) {
+      return res.status(403).json({ error: 'Only the Super Admin or Admin Manager can create employee roles.' });
     }
 
     const name = String(req.body?.name || '').trim().slice(0, 80);
@@ -1816,14 +1940,19 @@ export function initAgentsService(deps: AgentsServiceDeps) {
       return res.status(403).json({ error: 'Invalid request origin' });
     }
     const ctx = resolveStaffContext(req);
-    if (!ctx.isSuperAdmin) {
-      return res.status(403).json({ error: 'Only the Super Admin can modify role permissions.' });
+    if (!canManageEmployeePermissionsRole(ctx)) {
+      return res.status(403).json({ error: 'Only the Super Admin or Admin Manager can modify role permissions.' });
     }
 
     const roleId = String(req.params.id || '').trim();
     const existing = db.prepare('SELECT * FROM agent_roles WHERE id = ?').get(roleId) as any;
     if (!existing) {
       return res.status(404).json({ error: 'Role not found.' });
+    }
+    if (!ctx.isSuperAdmin && (existing.slug === 'admin_manager' || ctx.roleId === roleId)) {
+      return res.status(403).json({
+        error: 'Security policy: only the Super Admin can modify your own role or Admin Manager permissions.',
+      });
     }
 
     const nextName =
@@ -1877,8 +2006,8 @@ export function initAgentsService(deps: AgentsServiceDeps) {
       return res.status(403).json({ error: 'Invalid request origin' });
     }
     const ctx = resolveStaffContext(req);
-    if (!ctx.isSuperAdmin) {
-      return res.status(403).json({ error: 'Only the Super Admin can duplicate roles.' });
+    if (!canManageEmployeePermissionsRole(ctx)) {
+      return res.status(403).json({ error: 'Only the Super Admin or Admin Manager can duplicate roles.' });
     }
 
     const sourceId = String(req.params.id || '').trim();
@@ -1923,8 +2052,8 @@ export function initAgentsService(deps: AgentsServiceDeps) {
       return res.status(403).json({ error: 'Invalid request origin' });
     }
     const ctx = resolveStaffContext(req);
-    if (!ctx.isSuperAdmin) {
-      return res.status(403).json({ error: 'Only the Super Admin can delete custom roles.' });
+    if (!canManageEmployeePermissionsRole(ctx)) {
+      return res.status(403).json({ error: 'Only the Super Admin or Admin Manager can delete custom roles.' });
     }
 
     const roleId = String(req.params.id || '').trim();

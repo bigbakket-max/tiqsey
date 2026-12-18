@@ -15,7 +15,12 @@ import {
   Tag,
 } from "lucide-react";
 import { useSettings } from "../contexts/SettingsContext";
-import { POPULAR_ATTRACTIONS, deduplicateAttractions } from "../data/mockData";
+import {
+  POPULAR_ATTRACTIONS,
+  deduplicateAttractions,
+  refreshAttractionsFromServer,
+} from "../data/mockData";
+import { buildSyncedGeographyCatalog } from "../utils/locationSync";
 import { getDisplayProductId } from "../utils/productIdGenerator";
 import { calculateMatchScore } from "../utils/fuzzySearch";
 import AttractionCard from "./AttractionCard";
@@ -71,36 +76,47 @@ export default function AttractionsAndMuseumsPage({
   }, [searchQuery, selectedCategory, selectedRegion, selectedCity, sortBy, rev]);
 
   React.useEffect(() => {
+    void refreshAttractionsFromServer(false);
     const handleUpdate = () => {
       setRev(prev => prev + 1);
     };
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === "tiqsey_custom_attractions") {
+        setRev(prev => prev + 1);
+      }
+    };
     window.addEventListener("tiqsey_attractions_updated", handleUpdate);
-    return () => window.removeEventListener("tiqsey_attractions_updated", handleUpdate);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener("tiqsey_attractions_updated", handleUpdate);
+      window.removeEventListener("storage", handleStorage);
+    };
   }, []);
 
-  // Dynamically extract categories and cities from POPULAR_ATTRACTIONS
+  const catalogAttractions = useMemo(
+    () => deduplicateAttractions(POPULAR_ATTRACTIONS),
+    [rev],
+  );
+
+  // Dynamically extract categories, regions, and destinations synced with backend catalog
   const categories = useMemo(() => {
     const cats = new Set(
-      POPULAR_ATTRACTIONS.map((a) => a.category).filter(Boolean),
+      catalogAttractions.map((a) => a.category).filter(Boolean),
     );
     return ["All", ...Array.from(cats)];
-  }, [rev]);
+  }, [catalogAttractions]);
 
-  const regions = useMemo(() => {
-    const regs = new Set(
-      POPULAR_ATTRACTIONS.map((a) => a.region).filter(Boolean),
-    );
-    return ["All", ...Array.from(regs)];
-  }, [rev]);
+  const syncedCatalog = useMemo(
+    () => buildSyncedGeographyCatalog([], { baseAttractions: catalogAttractions }),
+    [catalogAttractions],
+  );
 
-  const cities = useMemo(() => {
-    const filteredByRegion =
-      selectedRegion === "All"
-        ? POPULAR_ATTRACTIONS
-        : POPULAR_ATTRACTIONS.filter((a) => a.region === selectedRegion);
-    const cits = new Set(filteredByRegion.map((a) => a.city).filter(Boolean));
-    return ["All", ...Array.from(cits)];
-  }, [selectedRegion, rev]);
+  const regions = syncedCatalog.regions;
+
+  const cities = useMemo(
+    () => syncedCatalog.getDestinationsForRegion(selectedRegion),
+    [syncedCatalog, selectedRegion],
+  );
 
   // Filter and sort attractions automatically
   const filteredAndSortedAttractions = useMemo(() => {
@@ -349,8 +365,15 @@ export default function AttractionsAndMuseumsPage({
             <select
               value={selectedRegion}
               onChange={(e) => {
-                setSelectedRegion(e.target.value);
-                setSelectedCity("All");
+                const nextRegion = e.target.value;
+                setSelectedRegion(nextRegion);
+                if (
+                  nextRegion !== "All" &&
+                  selectedCity !== "All" &&
+                  !syncedCatalog.doesDestinationMatchRegion(selectedCity, nextRegion)
+                ) {
+                  setSelectedCity("All");
+                }
               }}
               aria-label="Filter by region"
               className="appearance-none w-full sm:w-auto pl-4 pr-9 min-h-[44px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-full text-slate-700 dark:text-slate-300 font-bold text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer focus:outline-none shadow-xs"

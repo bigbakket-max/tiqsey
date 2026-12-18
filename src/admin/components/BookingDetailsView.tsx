@@ -13,6 +13,7 @@ import ConfirmBookingModal from './ConfirmBookingModal';
 import CancelBookingModal, { CancelBookingPayload } from './CancelBookingModal';
 import { downloadTicketVoucher } from '../../utils/ticketDownloader';
 import { useAdminPermission } from '../hooks/useAdminPermission';
+import type { AssignableAgentSummary } from '../utils/agentsClient';
 import {
   getBookingPermissions,
   formatBookingStatusLabel,
@@ -64,6 +65,9 @@ interface AdminBooking {
   paymentCurrency?: string;
   paymentPrice?: number;
   paymentSymbol?: string;
+  assignedAgentId?: string;
+  assignedAgentName?: string;
+  assignedAgentEmail?: string;
 }
 
 export interface BookingTransitionRequest {
@@ -133,6 +137,17 @@ interface BookingDetailsViewProps {
   onUpdateStatus: (id: string, status: string) => void;
   onTransitionStatus?: (id: string, request: BookingTransitionRequest) => Promise<BookingTransitionResponse>;
   onUpdateBooking: (updated: AdminBooking) => void;
+  assignableAgents?: AssignableAgentSummary[];
+  canAssignAgent?: boolean;
+  onAssignAgent?: (
+    bookingId: string,
+    agentId: string
+  ) => Promise<{
+    ok: boolean;
+    assignedAgentName?: string;
+    assignedAgentEmail?: string;
+    error?: string;
+  }>;
 }
 
 export default function BookingDetailsView({ 
@@ -140,11 +155,20 @@ export default function BookingDetailsView({
   onBack, 
   onUpdateStatus, 
   onTransitionStatus,
-  onUpdateBooking 
+  onUpdateBooking,
+  assignableAgents = [],
+  canAssignAgent: canAssignAgentProp,
+  onAssignAgent,
 }: BookingDetailsViewProps) {
-  const { isSuperAdmin, canEdit: canEditBookings, canApprove: canApproveBookings } = useAdminPermission('bookings');
+  const {
+    isSuperAdmin,
+    canEdit: canEditBookings,
+    canApprove: canApproveBookings,
+    canManage: canManageBookings,
+  } = useAdminPermission('bookings');
   const allowApprove = isSuperAdmin || canApproveBookings;
   const allowEdit = isSuperAdmin || canEditBookings;
+  const allowAssign = canAssignAgentProp ?? (isSuperAdmin || canManageBookings);
 
   // Collapsible sections state
   const [sectionsCollapsed, setSectionsCollapsed] = useState({
@@ -183,6 +207,8 @@ export default function BookingDetailsView({
   const [modifyVariant, setModifyVariant] = useState(booking.variant || '');
   const [adminNotes, setAdminNotes] = useState(booking.notes || '');
   const [isSavingNotes, setIsSavingNotes] = useState(false);
+  const [selectedAssigneeId, setSelectedAssigneeId] = useState(booking.assignedAgentId || '');
+  const [assignBusy, setAssignBusy] = useState(false);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([
     {
       id: 'initial-created',
@@ -351,7 +377,8 @@ export default function BookingDetailsView({
   React.useEffect(() => {
     setPassengersList(deriveInitialPassengers(booking));
     setTimeSlot(booking.timeslot || 'Flexible');
-  }, [booking.id, booking.timeslot, booking.passengers]);
+    setSelectedAssigneeId(booking.assignedAgentId || '');
+  }, [booking.id, booking.timeslot, booking.passengers, booking.assignedAgentId]);
 
   const formatAuditTimestamp = (isoOrStr?: string): string => {
     if (!isoOrStr) return new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -369,7 +396,11 @@ export default function BookingDetailsView({
   const mapServerActivityToEntry = (item: PersistedActivityLogItem): AuditLogEntry => {
     const nextNorm = normalizeBookingStatus(item.newStatus);
     const color =
-      nextNorm === 'confirmed'
+      item.action === 'assigned'
+        ? 'bg-sky-500'
+        : item.action === 'unassigned'
+        ? 'bg-slate-400'
+        : nextNorm === 'confirmed'
         ? 'bg-emerald-500'
         : nextNorm === 'rejected' || nextNorm === 'cancelled'
         ? 'bg-rose-500'
@@ -377,7 +408,11 @@ export default function BookingDetailsView({
         ? 'bg-sky-500'
         : 'bg-blue-500';
     const actionLabel =
-      item.action === 'confirm' || nextNorm === 'confirmed'
+      item.action === 'assigned'
+        ? 'Booking Agent Assigned'
+        : item.action === 'unassigned'
+        ? 'Booking Assignment Cleared'
+        : item.action === 'confirm' || nextNorm === 'confirmed'
         ? 'Booking Confirmed'
         : item.action === 'reject' || nextNorm === 'rejected'
         ? 'Booking Rejected'
@@ -1222,6 +1257,73 @@ export default function BookingDetailsView({
             );
           })()}
         </div>
+
+          {/* Assigned Booking Agent */}
+          <div className="bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0">
+                <Users className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Assigned Booking Agent
+                </p>
+                <p className="text-xs font-bold text-slate-900 dark:text-white truncate mt-0.5">
+                  {booking.assignedAgentName
+                    ? `${booking.assignedAgentName}${booking.assignedAgentEmail ? ` (${booking.assignedAgentEmail})` : ''}`
+                    : booking.assignedAgentEmail || 'Unassigned — All managers can view'}
+                </p>
+              </div>
+            </div>
+
+            {allowAssign && onAssignAgent && (
+              <div className="flex items-center gap-2 shrink-0">
+                <select
+                  value={selectedAssigneeId}
+                  onChange={(e) => setSelectedAssigneeId(e.target.value)}
+                  disabled={assignBusy}
+                  aria-label="Assign booking to agent"
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 min-w-[200px]"
+                >
+                  <option value="">Unassigned</option>
+                  {assignableAgents.map((agent) => (
+                    <option key={agent.id} value={agent.id}>
+                      {agent.fullName} · {agent.roleName || agent.roleSlug || 'Agent'}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={assignBusy || selectedAssigneeId === (booking.assignedAgentId || '')}
+                  onClick={async () => {
+                    setAssignBusy(true);
+                    try {
+                      const res = await onAssignAgent(booking.id, selectedAssigneeId);
+                      if (res.ok) {
+                        setAuditLogs((prev) => [
+                          {
+                            id: `assign-${Date.now()}`,
+                            title: res.assignedAgentName ? 'Booking Agent Assigned' : 'Booking Assignment Cleared',
+                            time: formatAuditTimestamp(),
+                            color: res.assignedAgentName ? 'bg-sky-500' : 'bg-slate-400',
+                            reason: res.assignedAgentName
+                              ? `Assigned to ${res.assignedAgentName}`
+                              : 'Assignment cleared',
+                          },
+                          ...prev,
+                        ]);
+                      }
+                    } finally {
+                      setAssignBusy(false);
+                    }
+                  }}
+                  className="px-3.5 py-1.5 rounded-lg bg-slate-900 dark:bg-sky-600 hover:opacity-90 disabled:opacity-45 text-white text-xs font-semibold cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  {assignBusy ? 'Saving...' : 'Assign Agent'}
+                </button>
+              </div>
+            )}
+          </div>
 
           {/* Booking Contents Embedded Section */}
           <div className="w-full h-px bg-slate-100 dark:bg-slate-800 pt-px" />

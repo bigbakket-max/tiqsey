@@ -104,35 +104,142 @@ const PROTECTED_SUPER_ADMIN_EMAILS = new Set([
   'bigbakket@gmail.com',
 ]);
 
+const CORE_SELECTABLE_ROLE_KEYS: AdminRoleKey[] = [
+  'super_admin',
+  'admin_manager',
+  'booking_manager',
+  'booking_agent',
+  'customer_support',
+  'content_manager',
+  'finance_manager',
+];
+
 const ROLE_LABELS: Record<AdminRoleKey, string> = {
   super_admin: 'Super Admin',
-  operations: 'Operations',
-  content_editor: 'Content Editor',
-  support: 'Support',
+  admin_manager: 'Admin Manager',
+  booking_manager: 'Booking Manager',
+  booking_agent: 'Booking Agent',
+  customer_support: 'Customer Support',
+  content_manager: 'Content Manager',
+  finance_manager: 'Finance Manager',
+  operations: 'Booking Manager (Legacy Ops)',
+  content_editor: 'Content Manager (Legacy Editor)',
+  support: 'Customer Support (Legacy)',
 };
 
 const ROLE_DESCRIPTIONS: Record<AdminRoleKey, string> = {
-  super_admin: 'Full platform access including security, billing, and API credentials',
+  super_admin: 'Full system access across all modules, platform settings, billing, and API credentials',
+  admin_manager: 'Manage employees and assigned permissions across staff accounts, roles, and audit logs',
+  booking_manager: 'Manage bookings and agents: assign bookings, confirm/cancel orders, and oversee agents',
+  booking_agent: 'View and process assigned bookings only, update traveler details, and issue vouchers',
+  customer_support: 'Manage customer queries, resolve support tickets, and assist travelers',
+  content_manager: 'Manage destinations and activities, pricing schedules, editorial blogs, and appearance',
+  finance_manager: 'Manage payments and refunds, settlement captures, and financial reporting',
   operations: 'Manage bookings, activities, customers, payments, and reports',
   content_editor: 'Manage marketing banners, coupons, blog posts, media, and appearance',
   support: 'Handle customer support tickets and view bookings & customer records',
 };
 
+const MATRIX_COLUMNS: Array<{ key: AdminRoleKey; label: string }> = [
+  { key: 'super_admin', label: 'Super Admin' },
+  { key: 'admin_manager', label: 'Admin Mgr' },
+  { key: 'booking_manager', label: 'Booking Mgr' },
+  { key: 'booking_agent', label: 'Booking Agent' },
+  { key: 'customer_support', label: 'Support' },
+  { key: 'content_manager', label: 'Content Mgr' },
+  { key: 'finance_manager', label: 'Finance Mgr' },
+];
+
 const PERMISSION_MATRIX: Array<{
   capability: string;
   super_admin: boolean;
-  operations: boolean;
-  content_editor: boolean;
-  support: boolean;
+  admin_manager: boolean;
+  booking_manager: boolean;
+  booking_agent: boolean;
+  customer_support: boolean;
+  content_manager: boolean;
+  finance_manager: boolean;
 }> = [
-  { capability: 'Dashboard & Reports', super_admin: true, operations: true, content_editor: true, support: true },
-  { capability: 'Bookings & Customers', super_admin: true, operations: true, content_editor: false, support: true },
-  { capability: 'Activities & Inventory', super_admin: true, operations: true, content_editor: true, support: false },
-  { capability: 'Marketing, Blog & Media', super_admin: true, operations: false, content_editor: true, support: false },
-  { capability: 'Appearance & Theme', super_admin: true, operations: false, content_editor: true, support: false },
-  { capability: 'Payments & Refunds', super_admin: true, operations: true, content_editor: false, support: false },
-  { capability: 'Support Tickets', super_admin: true, operations: true, content_editor: false, support: true },
-  { capability: 'Settings, Security & API Keys', super_admin: true, operations: false, content_editor: false, support: false },
+  {
+    capability: 'Dashboard & Reports',
+    super_admin: true,
+    admin_manager: true,
+    booking_manager: true,
+    booking_agent: true,
+    customer_support: false,
+    content_manager: false,
+    finance_manager: true,
+  },
+  {
+    capability: 'Employees & Permissions',
+    super_admin: true,
+    admin_manager: true,
+    booking_manager: true,
+    booking_agent: false,
+    customer_support: false,
+    content_manager: false,
+    finance_manager: false,
+  },
+  {
+    capability: 'All Bookings & Assignment',
+    super_admin: true,
+    admin_manager: false,
+    booking_manager: true,
+    booking_agent: false,
+    customer_support: true,
+    content_manager: false,
+    finance_manager: true,
+  },
+  {
+    capability: 'Assigned Bookings Only',
+    super_admin: true,
+    admin_manager: false,
+    booking_manager: true,
+    booking_agent: true,
+    customer_support: false,
+    content_manager: false,
+    finance_manager: false,
+  },
+  {
+    capability: 'Destinations & Activities',
+    super_admin: true,
+    admin_manager: false,
+    booking_manager: false,
+    booking_agent: false,
+    customer_support: false,
+    content_manager: true,
+    finance_manager: false,
+  },
+  {
+    capability: 'Payments & Refunds',
+    super_admin: true,
+    admin_manager: false,
+    booking_manager: false,
+    booking_agent: false,
+    customer_support: false,
+    content_manager: false,
+    finance_manager: true,
+  },
+  {
+    capability: 'Customer Support Queries',
+    super_admin: true,
+    admin_manager: false,
+    booking_manager: true,
+    booking_agent: false,
+    customer_support: true,
+    content_manager: false,
+    finance_manager: false,
+  },
+  {
+    capability: 'System Settings & API Keys',
+    super_admin: true,
+    admin_manager: false,
+    booking_manager: false,
+    booking_agent: false,
+    customer_support: false,
+    content_manager: false,
+    finance_manager: false,
+  },
 ];
 
 const SECTION_META: Record<
@@ -241,8 +348,20 @@ function ToggleSwitch({
 export default function AdminSettings({ section = 'general' }: AdminSettingsProps) {
   const { user } = useAuth();
   const { notify } = useAdminToast();
-  const { isSuperAdmin, canEdit: canEditSettings } = useAdminPermission('settings');
-  const canMutateCurrentSection = section === 'users' ? isSuperAdmin : canEditSettings;
+  const {
+    isSuperAdmin,
+    canEdit: canEditSettings,
+    canManagePermissions,
+  } = useAdminPermission('settings');
+  const canMutateUsers = isSuperAdmin || canManagePermissions;
+  const canMutateCurrentSection = section === 'users' ? canMutateUsers : canEditSettings;
+  const allowedRoleKeysForForm = useMemo(
+    () =>
+      CORE_SELECTABLE_ROLE_KEYS.filter(
+        (key) => isSuperAdmin || (key !== 'super_admin' && key !== 'admin_manager')
+      ),
+    [isSuperAdmin]
+  );
 
   const [config, setConfig] = useState<PlatformSettingsConfig>(() => mergePlatformSettings(null));
   const [savedSnapshot, setSavedSnapshot] = useState('');
@@ -252,7 +371,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
   // Local form state for adding an admin user in Users & Roles
   const [newAdminName, setNewAdminName] = useState('');
   const [newAdminEmail, setNewAdminEmail] = useState('');
-  const [newAdminRole, setNewAdminRole] = useState<AdminRoleKey>('operations');
+  const [newAdminRole, setNewAdminRole] = useState<AdminRoleKey>('booking_manager');
 
   // Live Exchange Rates status & currency search in General Settings
   const [fxSnapshot, setFxSnapshot] = useState<ExchangeRatesPayload | null>(null);
@@ -488,7 +607,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
       notify(
         'error',
         section === 'users'
-          ? 'Only the Super Admin can modify administrator accounts and role assignments.'
+          ? 'Only Super Admin or Admin Manager can modify staff accounts and role assignments.'
           : 'You do not have permission to edit platform settings.'
       );
       return;
@@ -582,8 +701,12 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
   };
 
   const handleAddAdminUser = () => {
-    if (!isSuperAdmin) {
-      notify('error', 'Only the Super Admin can add staff accounts.');
+    if (!canMutateUsers) {
+      notify('error', 'Only Super Admin or Admin Manager can add staff accounts.');
+      return;
+    }
+    if (!isSuperAdmin && (newAdminRole === 'super_admin' || newAdminRole === 'admin_manager')) {
+      notify('error', 'Only the Super Admin can assign Super Admin or Admin Manager roles.');
       return;
     }
     const email = newAdminEmail.trim().toLowerCase();
@@ -612,13 +735,25 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
     }));
     setNewAdminName('');
     setNewAdminEmail('');
-    setNewAdminRole('operations');
+    setNewAdminRole('booking_manager');
     notify('info', `Added ${email} to the directory. Click Save Changes to sync with Agents Management.`);
   };
 
   const handleUpdateAdminEntry = (id: string, patch: Partial<AdminDirectoryEntry>) => {
-    if (!isSuperAdmin) {
-      notify('error', 'Only the Super Admin can change roles or account status.');
+    if (!canMutateUsers) {
+      notify('error', 'Only Super Admin or Admin Manager can change roles or account status.');
+      return;
+    }
+    const target = adminDirectory.find((item) => item.id === id);
+    if (!target) return;
+    if (
+      !isSuperAdmin &&
+      (target.role === 'super_admin' ||
+        target.role === 'admin_manager' ||
+        patch.role === 'super_admin' ||
+        patch.role === 'admin_manager')
+    ) {
+      notify('error', 'Only the Super Admin can modify Super Admin or Admin Manager accounts.');
       return;
     }
     setConfig((prev) => ({
@@ -630,16 +765,17 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
   };
 
   const handleRemoveAdminEntry = (entry: AdminDirectoryEntry) => {
-    if (!isSuperAdmin) {
-      notify('error', 'Only the Super Admin can remove staff accounts.');
+    if (!canMutateUsers) {
+      notify('error', 'Only Super Admin or Admin Manager can remove staff accounts.');
       return;
     }
     const lowerEmail = entry.email.toLowerCase();
     if (
       PROTECTED_SUPER_ADMIN_EMAILS.has(lowerEmail) ||
-      lowerEmail === (user?.email || '').toLowerCase()
+      lowerEmail === (user?.email || '').toLowerCase() ||
+      (!isSuperAdmin && (entry.role === 'super_admin' || entry.role === 'admin_manager'))
     ) {
-      notify('warning', 'Primary super administrator accounts cannot be removed.');
+      notify('warning', 'Protected administrator accounts cannot be removed.');
       return;
     }
     setConfig((prev) => ({
@@ -715,14 +851,16 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
           )}
           {canMutateCurrentSection && (
             <>
-              <button
-                type="button"
-                onClick={handleResetSection}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Defaults
-              </button>
+              {(isSuperAdmin || section !== 'users') && (
+                <button
+                  type="button"
+                  onClick={handleResetSection}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Defaults
+                </button>
+              )}
               <button
                 type="submit"
                 disabled={saving || !isDirty}
@@ -1187,10 +1325,10 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
             </Link>
           </div>
 
-          {!isSuperAdmin && (
+          {!canMutateUsers && (
             <div className="bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 rounded-xl px-4 py-3 text-xs font-medium text-amber-800 dark:text-amber-300 flex items-center gap-2">
               <Lock className="w-4 h-4 shrink-0" />
-              Only the Super Admin can create administrator accounts, change assigned roles, or modify permissions.
+              Only Super Admin or Admin Manager can create employee accounts, change assigned roles, or modify permissions.
             </div>
           )}
 
@@ -1210,7 +1348,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
               </div>
 
               {/* Add new administrator row */}
-              {isSuperAdmin && (
+              {canMutateUsers && (
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 text-xs">
                   <input
                     type="text"
@@ -1231,7 +1369,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                     onChange={(e) => setNewAdminRole(e.target.value as AdminRoleKey)}
                     className="sm:col-span-3 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                   >
-                    {(Object.keys(ROLE_LABELS) as AdminRoleKey[]).map((roleKey) => (
+                    {allowedRoleKeysForForm.map((roleKey) => (
                       <option key={roleKey} value={roleKey}>
                         {ROLE_LABELS[roleKey]}
                       </option>
@@ -1263,8 +1401,12 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                     {adminDirectory.map((entry) => {
                       const isProtected =
                         PROTECTED_SUPER_ADMIN_EMAILS.has(entry.email.toLowerCase()) ||
-                        entry.email.toLowerCase() === (user?.email || '').toLowerCase();
-                      const controlsDisabled = isProtected || !isSuperAdmin;
+                        entry.email.toLowerCase() === (user?.email || '').toLowerCase() ||
+                        (!isSuperAdmin && (entry.role === 'super_admin' || entry.role === 'admin_manager'));
+                      const controlsDisabled = isProtected || !canMutateUsers;
+                      const entryOptions = allowedRoleKeysForForm.includes(entry.role)
+                        ? allowedRoleKeysForForm
+                        : [entry.role, ...allowedRoleKeysForForm];
                       return (
                         <tr key={entry.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                           <td className="py-3 pr-3">
@@ -1282,9 +1424,9 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                               }
                               className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 disabled:opacity-60"
                             >
-                              {(Object.keys(ROLE_LABELS) as AdminRoleKey[]).map((roleKey) => (
+                              {entryOptions.map((roleKey) => (
                                 <option key={roleKey} value={roleKey}>
-                                  {ROLE_LABELS[roleKey]}
+                                  {ROLE_LABELS[roleKey] || roleKey}
                                 </option>
                               ))}
                             </select>
@@ -1346,14 +1488,15 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
               </div>
 
               <div className="overflow-x-auto -mx-6 px-6">
-                <table className="w-full text-left border-collapse text-xs min-w-[520px]">
+                <table className="w-full text-left border-collapse text-xs min-w-[680px]">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
                       <th className="py-2 pr-3 font-semibold">Module / Area</th>
-                      <th className="py-2 px-2 text-center font-semibold">Super Admin</th>
-                      <th className="py-2 px-2 text-center font-semibold">Operations</th>
-                      <th className="py-2 px-2 text-center font-semibold">Content Editor</th>
-                      <th className="py-2 px-2 text-center font-semibold">Support</th>
+                      {MATRIX_COLUMNS.map((col) => (
+                        <th key={col.key} className="py-2 px-2 text-center font-semibold">
+                          {col.label}
+                        </th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1362,17 +1505,18 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                         <td className="py-2.5 pr-3 font-medium text-slate-800 dark:text-slate-200">
                           {row.capability}
                         </td>
-                        {(['super_admin', 'operations', 'content_editor', 'support'] as const).map(
-                          (roleKey) => (
-                            <td key={roleKey} className="py-2.5 px-2 text-center">
-                              {row[roleKey] ? (
+                        {MATRIX_COLUMNS.map((col) => {
+                          const enabled = Boolean((row as Record<string, unknown>)[col.key]);
+                          return (
+                            <td key={col.key} className="py-2.5 px-2 text-center">
+                              {enabled ? (
                                 <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mx-auto" />
                               ) : (
                                 <Minus className="w-4 h-4 text-slate-300 dark:text-slate-700 mx-auto" />
                               )}
                             </td>
-                          )
-                        )}
+                          );
+                        })}
                       </tr>
                     ))}
                   </tbody>
@@ -1397,7 +1541,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                 </p>
               </div>
               <div className="space-y-2.5 text-xs">
-                {(Object.keys(ROLE_LABELS) as AdminRoleKey[]).map((roleKey) => (
+                {CORE_SELECTABLE_ROLE_KEYS.map((roleKey) => (
                   <div key={roleKey} className="border-l-2 border-slate-200 dark:border-slate-700 pl-3">
                     <p className="font-semibold text-slate-800 dark:text-slate-200">{ROLE_LABELS[roleKey]}</p>
                     <p className="text-slate-500 dark:text-slate-400 leading-relaxed">

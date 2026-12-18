@@ -110,7 +110,17 @@ export interface NavigationMenusConfig {
   footerItems: NavigationMenuItem[];
 }
 
-export type AdminRoleKey = 'super_admin' | 'operations' | 'content_editor' | 'support';
+export type AdminRoleKey =
+  | 'super_admin'
+  | 'admin_manager'
+  | 'booking_manager'
+  | 'booking_agent'
+  | 'customer_support'
+  | 'content_manager'
+  | 'finance_manager'
+  | 'operations'
+  | 'content_editor'
+  | 'support';
 
 export interface AdminDirectoryEntry {
   id: string;

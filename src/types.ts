@@ -268,6 +268,7 @@ export interface User {
   agentId?: string;
   agentRoleId?: string;
   agentRoleName?: string;
+  agentRoleSlug?: string;
   agentStatus?: 'active' | 'inactive' | 'suspended' | 'pending';
   permissions?: import('./shared/rbac').PermissionMatrix;
 }
@@ -303,5 +304,8 @@ export interface Booking {
   payerEmail?: string;
   refundId?: string;
   refundedAt?: string;
+  assignedAgentId?: string;
+  assignedAgentName?: string;
+  assignedAgentEmail?: string;
 }
 

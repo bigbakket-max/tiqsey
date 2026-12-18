@@ -53,90 +53,11 @@ import {
   normalizeBookingStatus,
   formatBookingStatusLabel,
 } from '../../shared/bookingWorkflow';
-import { GEOGRAPHY_DATA } from '../../data/geographyData';
-import { POPULAR_ATTRACTIONS } from '../../data/mockData';
-
-const { ATTRACTION_REGION_BY_ID, CITY_TO_REGION_MAP } = (() => {
-  const attractionRegionById: Record<string, string> = {};
-  const cityToRegion: Record<string, string> = {
-    bali: 'Asia',
-    ubud: 'Asia',
-    denpasar: 'Asia',
-    seminyak: 'Asia',
-    kuta: 'Asia',
-    phuket: 'Asia',
-    zurich: 'Europe',
-    geneva: 'Europe',
-    interlaken: 'Europe',
-    lucerne: 'Europe',
-    usa: 'The Americas',
-    doha: 'Middle East',
-    riyadh: 'Middle East',
-    jeddah: 'Middle East',
-    muscat: 'Middle East',
-    manama: 'Middle East',
-    'kuwait city': 'Middle East',
-    beirut: 'Middle East',
-  };
-
-  for (const [regionName, subRegions] of Object.entries(GEOGRAPHY_DATA)) {
-    for (const countries of Object.values(subRegions)) {
-      for (const [countryName, states] of Object.entries(countries)) {
-        const countryKey = countryName.trim().toLowerCase();
-        if (countryKey && !cityToRegion[countryKey]) {
-          cityToRegion[countryKey] = regionName;
-        }
-        for (const [stateName, cityList] of Object.entries(states)) {
-          const stateKey = stateName.trim().toLowerCase();
-          if (stateKey && !cityToRegion[stateKey]) {
-            cityToRegion[stateKey] = regionName;
-          }
-          for (const cityName of cityList) {
-            const cityKey = cityName.trim().toLowerCase();
-            if (cityKey) {
-              cityToRegion[cityKey] = regionName;
-            }
-          }
-        }
-      }
-    }
-  }
-
-  for (const attr of POPULAR_ATTRACTIONS) {
-    const cityKey = String(attr.city || '').trim().toLowerCase();
-    let reg = String(attr.region || '').trim();
-    if (reg === 'Other' && cityKey === 'usa') {
-      reg = 'The Americas';
-    }
-    if (attr.id && reg && reg !== 'Other') {
-      attractionRegionById[attr.id] = reg;
-    }
-    if (cityKey && reg && reg !== 'Other' && !cityToRegion[cityKey]) {
-      cityToRegion[cityKey] = reg;
-    }
-  }
-
-  return {
-    ATTRACTION_REGION_BY_ID: attractionRegionById,
-    CITY_TO_REGION_MAP: cityToRegion,
-  };
-})();
-
-function resolveBookingRegion(booking: { region?: string; attractionId?: string; city?: string }): string {
-  const explicitRegion = String(booking.region || '').trim();
-  if (explicitRegion && explicitRegion !== 'Other') {
-    return explicitRegion;
-  }
-  const attrId = String(booking.attractionId || '').trim();
-  if (attrId && ATTRACTION_REGION_BY_ID[attrId]) {
-    return ATTRACTION_REGION_BY_ID[attrId];
-  }
-  const cityKey = String(booking.city || '').trim().toLowerCase();
-  if (cityKey && CITY_TO_REGION_MAP[cityKey]) {
-    return CITY_TO_REGION_MAP[cityKey];
-  }
-  return '';
-}
+import { refreshAttractionsFromServer } from '../../data/mockData';
+import { buildSyncedGeographyCatalog } from '../../utils/locationSync';
+import { useAuth } from '../../contexts/AuthContext';
+import { useAdminPermission } from '../hooks/useAdminPermission';
+import { fetchAssignableAgents, type AssignableAgentSummary } from '../utils/agentsClient';
 
 function OrderThumbnail({ src, alt }: { src?: string; alt: string }) {
   const [hasError, setHasError] = useState(false);
@@ -203,12 +124,24 @@ interface AdminBooking {
   paymentCurrency?: string;
   paymentPrice?: number;
   paymentSymbol?: string;
+  assignedAgentId?: string;
+  assignedAgentName?: string;
+  assignedAgentEmail?: string;
 }
 
 export default function Bookings() {
+  const { user } = useAuth();
+  const {
+    isSuperAdmin,
+    isBookingAgent,
+    canManage: canManageBookings,
+  } = useAdminPermission('bookings');
+  const canAssignAgent = isSuperAdmin || canManageBookings;
   const { showLoader, hideLoader } = useAdminLoader();
   const { notify } = useAdminToast();
   const [bookings, setBookings] = useState<AdminBooking[]>([]);
+  const [assignableAgents, setAssignableAgents] = useState<AssignableAgentSummary[]>([]);
+  const [attractionsRev, setAttractionsRev] = useState(0);
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedOrderSystemTab, setSelectedOrderSystemTab] = useState<'orders' | 'old_system'>('orders');
@@ -419,6 +352,7 @@ export default function Bookings() {
   const loadBookings = async (silent = false) => {
     if (!silent) {
       setIsRefreshing(true);
+      void refreshAttractionsFromServer(true);
     }
     
     // Fetch bookings from backend database or directly from Supabase
@@ -468,7 +402,10 @@ export default function Bookings() {
               passengers: b.passengers || [],
               paymentCurrency: b.paymentCurrency,
               paymentPrice: b.paymentPrice,
-              paymentSymbol: b.paymentSymbol
+              paymentSymbol: b.paymentSymbol,
+              assignedAgentId: b.assignedAgentId || '',
+              assignedAgentName: b.assignedAgentName || '',
+              assignedAgentEmail: b.assignedAgentEmail || '',
             }));
           backendLoaded = true;
           setFetchError(null);
@@ -525,7 +462,10 @@ export default function Bookings() {
               vendorCurrency: b.vendor_currency || '',
               paymentCurrency: b.payment_currency || '',
               paymentPrice: b.payment_price,
-              paymentSymbol: b.payment_symbol || ''
+              paymentSymbol: b.payment_symbol || '',
+              assignedAgentId: b.assigned_agent_id || '',
+              assignedAgentName: b.assigned_agent_name || '',
+              assignedAgentEmail: b.assigned_agent_email || '',
             };
           });
           backendLoaded = true;
@@ -774,27 +714,42 @@ export default function Bookings() {
       }
     });
 
-    // Merge, preserving local admin notes & vendor metadata if backend record doesn't have them
-    let finalBookings = [...baseBookings];
-    allBookings.forEach((ab) => {
-      const existingIndex = finalBookings.findIndex((fb) => fb.id === ab.id || (fb.bookingRef && fb.bookingRef === ab.bookingRef));
-      if (existingIndex > -1) {
-        const prev = finalBookings[existingIndex];
-        finalBookings[existingIndex] = {
-          ...prev,
-          ...ab,
-          notes: ab.notes || prev.notes || '',
-          timeslot: ab.timeslot || prev.timeslot || '',
-          variant: ab.variant || prev.variant || 'General Admission Tickets',
-          vendorName: ab.vendorName || prev.vendorName || '',
-          vendorCurrency: ab.vendorCurrency || prev.vendorCurrency || '',
-          vendorPayable: ab.vendorPayable && ab.vendorPayable !== '--' ? ab.vendorPayable : prev.vendorPayable || '--',
-          children: ab.children ?? prev.children,
-        };
-      } else {
-        finalBookings.push(ab);
-      }
-    });
+    let finalBookings: AdminBooking[] = [];
+
+    if (isBookingAgent) {
+      const myAgentId = String(user?.agentId || '').trim();
+      const myEmail = String(user?.email || '').trim().toLowerCase();
+      finalBookings = backendBookings.filter((b) => {
+        if (myAgentId && b.assignedAgentId === myAgentId) return true;
+        if (myEmail && b.assignedAgentEmail?.toLowerCase() === myEmail) return true;
+        return false;
+      });
+    } else {
+      // Merge, preserving local admin notes & vendor metadata if backend record doesn't have them
+      finalBookings = [...baseBookings];
+      allBookings.forEach((ab) => {
+        const existingIndex = finalBookings.findIndex((fb) => fb.id === ab.id || (fb.bookingRef && fb.bookingRef === ab.bookingRef));
+        if (existingIndex > -1) {
+          const prev = finalBookings[existingIndex];
+          finalBookings[existingIndex] = {
+            ...prev,
+            ...ab,
+            notes: ab.notes || prev.notes || '',
+            timeslot: ab.timeslot || prev.timeslot || '',
+            variant: ab.variant || prev.variant || 'General Admission Tickets',
+            vendorName: ab.vendorName || prev.vendorName || '',
+            vendorCurrency: ab.vendorCurrency || prev.vendorCurrency || '',
+            vendorPayable: ab.vendorPayable && ab.vendorPayable !== '--' ? ab.vendorPayable : prev.vendorPayable || '--',
+            children: ab.children ?? prev.children,
+            assignedAgentId: ab.assignedAgentId ?? prev.assignedAgentId ?? '',
+            assignedAgentName: ab.assignedAgentName ?? prev.assignedAgentName ?? '',
+            assignedAgentEmail: ab.assignedAgentEmail ?? prev.assignedAgentEmail ?? '',
+          };
+        } else {
+          finalBookings.push(ab);
+        }
+      });
+    }
 
     // Distribute mock properties to ensure filters work
     const getMockIndex = (str: string, max: number) => {
@@ -805,8 +760,6 @@ export default function Bookings() {
     const mockSources = ['Direct Booking', 'Quotation Booking', 'Offline Booking', 'Custom Booking', 'Pay At Venue Booking', 'Agent Booking'];
     const mockTypes = ['B2B', 'B2C', 'B2B2B', 'B2B2C', 'Internal Booking'];
     const mockReviews = ['With Review', 'Without Review'];
-
-    const mockStatuses = ['cart_abandoned', 'payment_due', 'confirmed', 'completed', 'pending', 'cancelled', 'rejected', 'partial_paid', 'will_be_cart_abandoned'];
 
     finalBookings = finalBookings.map(b => {
       return {
@@ -841,8 +794,12 @@ export default function Bookings() {
     // Keep selectedBooking in sync in real-time if it is currently open
     if (selectedBookingRef.current) {
       const updatedSelected = finalBookings.find(b => b.id === selectedBookingRef.current?.id);
-      if (updatedSelected && JSON.stringify(updatedSelected) !== JSON.stringify(selectedBookingRef.current)) {
-        setSelectedBooking(updatedSelected);
+      if (updatedSelected) {
+        if (JSON.stringify(updatedSelected) !== JSON.stringify(selectedBookingRef.current)) {
+          setSelectedBooking(updatedSelected);
+        }
+      } else if (isBookingAgent) {
+        setSelectedBooking(null);
       }
     }
 
@@ -856,18 +813,51 @@ export default function Bookings() {
     selectedBookingRef.current = selectedBooking;
   }, [selectedBooking]);
 
-  // Load bookings on mount and set up low-frequency background refresh (5 min when tab is active)
+  // Load bookings & attractions catalog on mount and keep synchronized with backend updates
   useEffect(() => {
     loadBookings(false);
+    void refreshAttractionsFromServer(false);
+
+    const handleCatalogUpdate = () => setAttractionsRev((prev) => prev + 1);
+    const handleStorageUpdate = (e: StorageEvent) => {
+      if (!e.key || e.key === 'tiqsey_custom_attractions') {
+        setAttractionsRev((prev) => prev + 1);
+      }
+    };
+    window.addEventListener('tiqsey_attractions_updated', handleCatalogUpdate);
+    window.addEventListener('storage', handleStorageUpdate);
 
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible') {
         loadBookings(true);
+        void refreshAttractionsFromServer(false);
       }
     }, 300000);
 
-    return () => clearInterval(interval);
-  }, []);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('tiqsey_attractions_updated', handleCatalogUpdate);
+      window.removeEventListener('storage', handleStorageUpdate);
+    };
+  }, [isBookingAgent, user?.agentId, user?.email]);
+
+  useEffect(() => {
+    if (!canAssignAgent) {
+      setAssignableAgents([]);
+      return;
+    }
+    let cancelled = false;
+    fetchAssignableAgents()
+      .then((list) => {
+        if (!cancelled) setAssignableAgents(list);
+      })
+      .catch(() => {
+        // Non-blocking fallback when backend route is unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canAssignAgent]);
 
   // Sync state back to individual customer's bookings in localStorage if applicable
   const syncToCustomerStorage = (updatedBooking: AdminBooking) => {
@@ -1074,6 +1064,83 @@ export default function Bookings() {
     triggerToast('Booking details updated successfully', 'success');
   };
 
+  const assignBookingAgent = async (
+    bookingId: string,
+    agentId: string
+  ): Promise<{
+    ok: boolean;
+    assignedAgentName?: string;
+    assignedAgentEmail?: string;
+    error?: string;
+  }> => {
+    if (!canAssignAgent) {
+      triggerToast('Only Super Admin or Booking Manager can assign bookings.', 'error');
+      return { ok: false, error: 'Insufficient permissions to assign bookings.' };
+    }
+    try {
+      const { fetchJsonSafely } = await import('../../utils/safeFetch');
+      const res = await fetchJsonSafely<{
+        success?: boolean;
+        assignedAgentId?: string;
+        assignedAgentName?: string;
+        assignedAgentEmail?: string;
+        error?: string;
+      }>(`/api/bookings/${encodeURIComponent(bookingId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assignedAgentId: agentId }),
+      });
+
+      if (!res.ok || !res.isJson) {
+        const errMsg = res.data?.error || 'Could not assign booking to selected agent.';
+        triggerToast(errMsg, 'error');
+        return { ok: false, error: errMsg };
+      }
+
+      const nextAssignedId = res.data?.assignedAgentId ?? agentId;
+      const nextAssignedName = res.data?.assignedAgentName ?? '';
+      const nextAssignedEmail = res.data?.assignedAgentEmail ?? '';
+
+      setBookings((prev) =>
+        prev.map((b) =>
+          b.id === bookingId
+            ? {
+                ...b,
+                assignedAgentId: nextAssignedId,
+                assignedAgentName: nextAssignedName,
+                assignedAgentEmail: nextAssignedEmail,
+              }
+            : b
+        )
+      );
+      setSelectedBooking((prev) =>
+        prev && prev.id === bookingId
+          ? {
+              ...prev,
+              assignedAgentId: nextAssignedId,
+              assignedAgentName: nextAssignedName,
+              assignedAgentEmail: nextAssignedEmail,
+            }
+          : prev
+      );
+      triggerToast(
+        nextAssignedName
+          ? `Assigned booking to ${nextAssignedName}.`
+          : 'Booking assignment cleared.',
+        'success'
+      );
+      return {
+        ok: true,
+        assignedAgentName: nextAssignedName,
+        assignedAgentEmail: nextAssignedEmail,
+      };
+    } catch (err: any) {
+      const errMsg = err?.message || 'Unable to assign booking.';
+      triggerToast(errMsg, 'error');
+      return { ok: false, error: errMsg };
+    }
+  };
+
   const handleCancel = async (id: string) => {
     if (!cancellationReason.trim()) {
       triggerToast('A cancellation reason is required.', 'error');
@@ -1108,6 +1175,18 @@ export default function Bookings() {
     return new Date(d.getFullYear(), d.getMonth(), d.getDate());
   };
 
+  // Synchronized Regions & Destinations catalog (frontend + backend attractions + bookings)
+  const syncedCatalog = useMemo(
+    () => buildSyncedGeographyCatalog(bookings),
+    [bookings, attractionsRev]
+  );
+
+  const regions = syncedCatalog.regions;
+  const destinations = useMemo(
+    () => syncedCatalog.getDestinationsForRegion(drawerRegion),
+    [syncedCatalog, drawerRegion]
+  );
+
   // Filter & Search logic
   const filteredBookings = useMemo(() => {
     return bookings.filter((b) => {
@@ -1131,7 +1210,7 @@ export default function Bookings() {
         selectedOrderSystemTab === 'orders' ? !isLegacyOrder : isLegacyOrder;
 
       // 3. Region, Destination & GEO Filter
-      const bookingRegion = resolveBookingRegion(b);
+      const bookingRegion = syncedCatalog.resolveRegionForRecord(b);
       const matchesLocation = appliedWithoutGeo
         ? !b.city || b.city.trim() === ''
         : (regionFilter === 'All' || bookingRegion.toLowerCase() === regionFilter.toLowerCase()) &&
@@ -1141,6 +1220,7 @@ export default function Bookings() {
       const matchesAgent =
         !appliedAgent ||
         (b.vendorName || '').toLowerCase() === appliedAgent.toLowerCase() ||
+        (b.assignedAgentName || '').toLowerCase() === appliedAgent.toLowerCase() ||
         (b.source || '').toLowerCase() === appliedAgent.toLowerCase();
         
       // 4. Drawer Status Filters
@@ -1245,37 +1325,15 @@ export default function Bookings() {
     appliedTravelEnd,
     appliedDrawerTypes,
     appliedDrawerSources,
-    appliedDrawerReviews
+    appliedDrawerReviews,
+    syncedCatalog
   ]);
-
-  // Unique Regions, Destinations & Agents for filters
-  const regions = useMemo(() => {
-    const set = new Set<string>();
-    bookings.forEach((b) => {
-      const reg = resolveBookingRegion(b);
-      if (reg) set.add(reg);
-    });
-    return ['All', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
-  }, [bookings]);
-
-  const destinations = useMemo(() => {
-    const set = new Set<string>();
-    bookings.forEach((b) => {
-      const cityName = (b.city || '').trim();
-      if (!cityName) return;
-      if (drawerRegion !== 'All') {
-        const reg = resolveBookingRegion(b);
-        if (reg.toLowerCase() !== drawerRegion.toLowerCase()) return;
-      }
-      set.add(cityName);
-    });
-    return ['All', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
-  }, [bookings, drawerRegion]);
 
   const agents = useMemo(() => {
     const set = new Set<string>();
     bookings.forEach(b => {
       if (b.vendorName && b.vendorName.trim()) set.add(b.vendorName.trim());
+      if (b.assignedAgentName && b.assignedAgentName.trim()) set.add(b.assignedAgentName.trim());
     });
     return Array.from(set).sort();
   }, [bookings]);
@@ -1384,6 +1442,9 @@ export default function Bookings() {
           onUpdateStatus={updateBookingStatus}
           onTransitionStatus={transitionBookingStatus}
           onUpdateBooking={updateBookingDetails}
+          assignableAgents={assignableAgents}
+          canAssignAgent={canAssignAgent}
+          onAssignAgent={assignBookingAgent}
         />
       </div>
     );
@@ -1431,6 +1492,15 @@ export default function Bookings() {
             >
               Retry Connection
             </button>
+          </div>
+        )}
+
+        {isBookingAgent && (
+          <div className="bg-[#edf4ff] dark:bg-sky-950/30 border border-blue-200/80 dark:border-sky-800/60 text-slate-700 dark:text-sky-200 px-4 py-2.5 rounded-xl flex items-center gap-2.5 text-xs font-medium font-sans">
+            <ShieldCheck className="w-4 h-4 text-[#0b66f5] dark:text-sky-400 shrink-0" />
+            <span>
+              Showing bookings assigned to your Booking Agent account ({user?.name || user?.email}).
+            </span>
           </div>
         )}
 
@@ -1749,9 +1819,15 @@ export default function Bookings() {
                       <h3 className="text-[15px] sm:text-[16px] font-bold text-slate-900 dark:text-white leading-snug line-clamp-2">
                         {booking.attractionName}
                       </h3>
-                      <p className="text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
-                        Variant: {booking.variant}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                        <span className="truncate">Variant: {booking.variant}</span>
+                        {(booking.assignedAgentName || booking.assignedAgentEmail) && (
+                          <span className="inline-flex items-center gap-1 text-[#0b66f5] dark:text-sky-400 font-semibold">
+                            <User className="w-3 h-3 shrink-0" />
+                            Assigned: {booking.assignedAgentName || booking.assignedAgentEmail}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {/* Bottom Financial Row */}
@@ -2151,17 +2227,11 @@ export default function Bookings() {
                           setDrawerRegion(nextRegion);
                           if (nextRegion !== 'All') {
                             setDrawerWithoutGeo(false);
-                            if (drawerDestination !== 'All') {
-                              const stillMatchesRegion = bookings.some((b) => {
-                                const cityName = (b.city || '').trim();
-                                return (
-                                  cityName.toLowerCase() === drawerDestination.toLowerCase() &&
-                                  resolveBookingRegion(b).toLowerCase() === nextRegion.toLowerCase()
-                                );
-                              });
-                              if (!stillMatchesRegion) {
-                                setDrawerDestination('All');
-                              }
+                            if (
+                              drawerDestination !== 'All' &&
+                              !syncedCatalog.doesDestinationMatchRegion(drawerDestination, nextRegion)
+                            ) {
+                              setDrawerDestination('All');
                             }
                           }
                         }}

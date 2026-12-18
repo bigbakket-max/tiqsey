@@ -55,7 +55,7 @@ import {
   Film,
   FolderOpen
 } from "lucide-react";
-import { POPULAR_ATTRACTIONS, syncCustomAttractions, deduplicateAttractions } from "../../data/mockData";
+import { POPULAR_ATTRACTIONS, syncCustomAttractions, deduplicateAttractions, refreshAttractionsFromServer } from "../../data/mockData";
 import { uploadAndOptimizeImage, uploadMediaFile, uploadMultipleMediaFiles } from "../../utils/imageUpload";
 import { MediaLibraryPickerModal } from "../components/MediaLibraryPickerModal";
 import { DiamondDotsSpinner, ADMIN_EASE } from "../components/AdminMotion";
@@ -65,6 +65,7 @@ import { AFFILIATE_VENDORS, isValidAffiliateUrl, buildAffiliateUrl, resolveAffil
 import AttractionCard from "../../components/AttractionCard";
 import { GEOGRAPHY_DATA } from "../../data/geographyData";
 import { CURRENCIES } from "../../contexts/SettingsContext";
+import { buildSyncedGeographyCatalog } from "../../utils/locationSync";
 
 export const DEFAULT_STANDARD_HIGHLIGHTS = [
   "Enjoy hassle-free entry with pre-booked entry tickets.",
@@ -453,9 +454,27 @@ export default function Inventory() {
   const allowDeleteActivity = isSuperAdmin || canDeleteActivities;
 
   const [attractions, setAttractions] = useState<Attraction[]>(() => {
-    // Return live reference of POPULAR_ATTRACTIONS
-    return [...POPULAR_ATTRACTIONS];
+    // Return live deduplicated reference of POPULAR_ATTRACTIONS
+    return deduplicateAttractions(POPULAR_ATTRACTIONS);
   });
+
+  useEffect(() => {
+    const syncLocal = () => setAttractions(deduplicateAttractions(POPULAR_ATTRACTIONS));
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === "tiqsey_custom_attractions") {
+        syncLocal();
+      }
+    };
+    window.addEventListener("tiqsey_attractions_updated", syncLocal);
+    window.addEventListener("storage", handleStorage);
+    void refreshAttractionsFromServer(false).then((updated) => {
+      if (updated) syncLocal();
+    });
+    return () => {
+      window.removeEventListener("tiqsey_attractions_updated", syncLocal);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
 
   const navigate = useNavigate();
   const locationObj = useLocation();
@@ -1354,17 +1373,18 @@ export default function Inventory() {
     return ["All", ...Array.from(cats)];
   }, [attractions]);
 
-  // All unique regions dynamically
-  const regions = useMemo(() => {
-    const regs = new Set(attractions.map((a) => a.region).filter(Boolean));
-    return ["All", ...Array.from(regs)];
-  }, [attractions]);
+  // Synchronized Regions & Destinations catalog aligned across Frontend & Backend
+  const syncedGeoCatalog = useMemo(
+    () => buildSyncedGeographyCatalog([], { baseAttractions: attractions }),
+    [attractions]
+  );
 
-  // All unique locations (cities) dynamically
-  const locations = useMemo(() => {
-    const locs = new Set(attractions.map((a) => a.city).filter(Boolean));
-    return ["All", ...Array.from(locs)];
-  }, [attractions]);
+  const regions = syncedGeoCatalog.regions;
+
+  const locations = useMemo(
+    () => syncedGeoCatalog.getDestinationsForRegion(selectedRegion),
+    [syncedGeoCatalog, selectedRegion]
+  );
 
   // Preset popular categories for easy selection
   const categoryPresets = ["Museum", "Landmark", "Cruise", "Architecture", "Food & Drink", "Adventure", "Day Tour", "Nature"];
@@ -2073,7 +2093,17 @@ export default function Inventory() {
           <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex items-center gap-2">
             <select
               value={selectedRegion}
-              onChange={(e) => setSelectedRegion(e.target.value)}
+              onChange={(e) => {
+                const nextRegion = e.target.value;
+                setSelectedRegion(nextRegion);
+                if (
+                  nextRegion !== "All" &&
+                  selectedLocation !== "All" &&
+                  !syncedGeoCatalog.doesDestinationMatchRegion(selectedLocation, nextRegion)
+                ) {
+                  setSelectedLocation("All");
+                }
+              }}
               className="w-full lg:w-auto min-h-[40px] sm:min-h-[36px] bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold px-3 py-1.5 rounded-xl focus:outline-none focus:border-blue-500 cursor-pointer"
             >
               <option value="All">All Regions</option>

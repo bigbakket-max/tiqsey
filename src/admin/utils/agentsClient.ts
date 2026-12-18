@@ -16,6 +16,19 @@ export interface AgentsDashboardSummary {
   recentlyActiveAgents: number;
 }
 
+export interface AssignableAgentSummary {
+  id: string;
+  employeeId: string;
+  fullName: string;
+  email: string;
+  jobTitle: string;
+  department: string;
+  roleId: string;
+  roleName: string;
+  roleSlug: string;
+  status: AgentStatus;
+}
+
 export interface AgentMutationPayload {
   fullName?: string;
   email?: string;
@@ -78,6 +91,21 @@ export async function fetchAgentsDashboard(params?: {
     agents: Array.isArray(res.data.agents) ? res.data.agents : [],
     roles: Array.isArray(res.data.roles) ? res.data.roles : [],
   };
+}
+
+export async function fetchAssignableAgents(): Promise<AssignableAgentSummary[]> {
+  const res = await fetchJsonSafely<{
+    success?: boolean;
+    agents?: AssignableAgentSummary[];
+    error?: string;
+  }>('/api/admin/agents/assignable', {
+    method: 'GET',
+    credentials: 'include',
+  });
+  if (!res.ok || !res.data?.success) {
+    throwApiError(res, 'Failed to load assignable booking agents.');
+  }
+  return Array.isArray(res.data.agents) ? res.data.agents : [];
 }
 
 export async function fetchAgentDetail(id: string): Promise<{

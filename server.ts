@@ -35,7 +35,9 @@ import {
   hashAgentPassword,
 } from './server/agentsService';
 import {
+  canManageEmployeePermissionsRole,
   createEmptyPermissionMatrix,
+  isBookingAgentRoleSlug,
   mapAdminConfigSectionToModule,
   type RbacActionId,
   type RbacModuleId,
@@ -658,7 +660,10 @@ function mapRowToBooking(row: any) {
     notes: row.notes || "",
     vendorName: row.vendor_name || "",
     vendorPayable: row.vendor_payable !== null && row.vendor_payable !== undefined ? row.vendor_payable : undefined,
-    vendorCurrency: row.vendor_currency || ""
+    vendorCurrency: row.vendor_currency || "",
+    assignedAgentId: row.assigned_agent_id || "",
+    assignedAgentName: row.assigned_agent_name || "",
+    assignedAgentEmail: row.assigned_agent_email || ""
   };
 }
 
@@ -752,6 +757,9 @@ async function saveToSupabase(booking: any) {
       ? Number(booking.vendorPayable)
       : null,
     vendor_currency: booking.vendorCurrency !== undefined ? String(booking.vendorCurrency) : "",
+    assigned_agent_id: booking.assignedAgentId !== undefined ? String(booking.assignedAgentId) : "",
+    assigned_agent_name: booking.assignedAgentName !== undefined ? String(booking.assignedAgentName) : "",
+    assigned_agent_email: booking.assignedAgentEmail !== undefined ? String(booking.assignedAgentEmail) : "",
   };
 
   const upsertWithTimeout = async (payloadToWrite: Record<string, any>) => {
@@ -929,6 +937,9 @@ try {
     { name: 'payer_email', sqlType: 'TEXT' },
     { name: 'refund_id', sqlType: 'TEXT' },
     { name: 'refunded_at', sqlType: 'TEXT' },
+    { name: 'assigned_agent_id', sqlType: 'TEXT' },
+    { name: 'assigned_agent_name', sqlType: 'TEXT' },
+    { name: 'assigned_agent_email', sqlType: 'TEXT' },
   ];
   for (const col of optionalBookingCols) {
     if (tableInfo.length > 0 && !tableInfo.some(existing => existing.name === col.name)) {
@@ -979,7 +990,10 @@ db.exec(`
     notes TEXT,
     vendor_name TEXT,
     vendor_payable REAL,
-    vendor_currency TEXT
+    vendor_currency TEXT,
+    assigned_agent_id TEXT,
+    assigned_agent_name TEXT,
+    assigned_agent_email TEXT
   );
   DELETE FROM bookings WHERE id LIKE 'temp-%';
   CREATE UNIQUE INDEX IF NOT EXISTS idx_order_number ON bookings(order_number);
@@ -1742,6 +1756,31 @@ async function startServer() {
       }
     }
     return { isAuthorized: false, isAdmin: false, agentId: '', name: '', email: '', role: '' };
+  };
+
+  const isRestrictedBookingAgent = (
+    staffCtx: ReturnType<ReturnType<typeof initAgentsService>['resolveStaffContext']> | null | undefined
+  ): boolean => {
+    if (!staffCtx || !staffCtx.isAuthenticated || staffCtx.isSuperAdmin) return false;
+    return isBookingAgentRoleSlug(staffCtx.roleSlug);
+  };
+
+  const isBookingAssignedToStaff = (
+    rowOrBooking: any,
+    staffCtx: ReturnType<ReturnType<typeof initAgentsService>['resolveStaffContext']> | null | undefined
+  ): boolean => {
+    if (!staffCtx || !staffCtx.isAuthenticated) return false;
+    if (!isRestrictedBookingAgent(staffCtx)) return true;
+    const assignedId = String(rowOrBooking?.assigned_agent_id ?? rowOrBooking?.assignedAgentId ?? '').trim();
+    const assignedEmail = String(rowOrBooking?.assigned_agent_email ?? rowOrBooking?.assignedAgentEmail ?? '')
+      .trim()
+      .toLowerCase();
+    const staffAgentId = String(staffCtx.agentId || staffCtx.userId || '').trim();
+    const staffEmail = String(staffCtx.email || '').trim().toLowerCase();
+    return Boolean(
+      (assignedId && staffAgentId && assignedId === staffAgentId) ||
+        (assignedEmail && staffEmail && assignedEmail === staffEmail)
+    );
   };
 
   const recordBookingActivityLog = (entry: {
@@ -2596,35 +2635,100 @@ async function startServer() {
       return res.status(400).json({ error: `Invalid configuration section "${section}".` });
     }
     const targetModule = mapAdminConfigSectionToModule(section);
-    const staffCtx = requireAdminPermission(req, res, targetModule, 'edit');
-    if (!staffCtx) return;
+    let staffCtx: ReturnType<ReturnType<typeof initAgentsService>['resolveStaffContext']> | null = null;
+    let isDirectoryOnlyAdminManagerSave = false;
+
+    if (section === 'platform_settings') {
+      if (!agentsRuntime) {
+        return res.status(503).json({ error: 'Authorization service initializing.' });
+      }
+      const ctx = agentsRuntime.resolveStaffContext(req);
+      if (!ctx.isAuthenticated) {
+        return res.status(401).json({ error: ctx.reason || 'Unauthorized: Staff sign-in required.' });
+      }
+      if (agentsRuntime.canAccessModule(ctx, 'settings', 'edit')) {
+        staffCtx = ctx;
+      } else if (canManageEmployeePermissionsRole(ctx)) {
+        staffCtx = ctx;
+        isDirectoryOnlyAdminManagerSave = true;
+      } else {
+        return res.status(403).json({ error: 'Permission denied: requires "settings.edit" or employee management access.' });
+      }
+    } else {
+      staffCtx = requireAdminPermission(req, res, targetModule, 'edit');
+      if (!staffCtx) return;
+    }
+
     const payload = req.body?.value;
     if (payload === undefined || payload === null || typeof payload !== 'object') {
       return res.status(400).json({ error: "Missing or invalid configuration payload." });
     }
 
+    let effectivePayload = payload;
+    if (isDirectoryOnlyAdminManagerSave) {
+      if (!Array.isArray(payload.adminDirectory)) {
+        return res.status(403).json({
+          error: 'Permission denied: Admin Manager may only update Admin Users & Roles directory entries.',
+        });
+      }
+      // Preserve all non-directory platform settings and protect super_admin/admin_manager entries
+      let existingConfig: Record<string, any> = {};
+      try {
+        const existingRow = db
+          .prepare("SELECT value FROM site_settings WHERE key = 'admin_platform_settings'")
+          .get() as { value?: string } | undefined;
+        if (existingRow?.value) {
+          existingConfig = JSON.parse(existingRow.value);
+        }
+      } catch {}
+
+      const existingDir = Array.isArray(existingConfig.adminDirectory) ? existingConfig.adminDirectory : [];
+      const protectedEntries = existingDir.filter((entry: any) => {
+        const roleLower = String(entry?.role || '').toLowerCase().trim();
+        const emailLower = String(entry?.email || '').toLowerCase().trim();
+        return roleLower === 'super_admin' || roleLower === 'admin_manager' || ADMIN_EMAILS.includes(emailLower);
+      });
+      const protectedEmailSet = new Set(
+        protectedEntries.map((e: any) => String(e?.email || '').toLowerCase().trim()).filter(Boolean)
+      );
+
+      const safeNonProtectedEntries = payload.adminDirectory.filter((entry: any) => {
+        const roleLower = String(entry?.role || '').toLowerCase().trim();
+        const emailLower = String(entry?.email || '').toLowerCase().trim();
+        if (!emailLower) return false;
+        if (protectedEmailSet.has(emailLower)) return false;
+        if (roleLower === 'super_admin' || roleLower === 'admin_manager') return false;
+        return true;
+      });
+
+      effectivePayload = {
+        ...existingConfig,
+        adminDirectory: [...protectedEntries, ...safeNonProtectedEntries],
+      };
+    }
+
     // Validate URLs in navigation_menus and website_settings socialLinks
     if (section === 'navigation_menus') {
       const lists = [
-        ...(Array.isArray(payload.headerItems) ? payload.headerItems : []),
-        ...(Array.isArray(payload.footerItems) ? payload.footerItems : []),
+        ...(Array.isArray(effectivePayload.headerItems) ? effectivePayload.headerItems : []),
+        ...(Array.isArray(effectivePayload.footerItems) ? effectivePayload.footerItems : []),
       ];
       for (const item of lists) {
         if (item && typeof item.url === 'string' && !isSafeExternalOrRelativeUrl(item.url)) {
           return res.status(400).json({ error: `Unsafe menu URL rejected: "${item.url}". Use relative paths or http/https URLs.` });
         }
       }
-    } else if (section === 'website_settings' && payload.socialLinks && typeof payload.socialLinks === 'object') {
-      for (const [, linkVal] of Object.entries(payload.socialLinks)) {
+    } else if (section === 'website_settings' && effectivePayload.socialLinks && typeof effectivePayload.socialLinks === 'object') {
+      for (const [, linkVal] of Object.entries(effectivePayload.socialLinks)) {
         if (typeof linkVal === 'string' && linkVal.trim() && !isSafeExternalOrRelativeUrl(linkVal)) {
           return res.status(400).json({ error: "Social links must use valid http:// or https:// URLs." });
         }
       }
     } else if (section === 'announcement_bar') {
-      if (typeof payload.linkUrl === 'string' && payload.linkUrl.trim() && !isSafeExternalOrRelativeUrl(payload.linkUrl)) {
+      if (typeof effectivePayload.linkUrl === 'string' && effectivePayload.linkUrl.trim() && !isSafeExternalOrRelativeUrl(effectivePayload.linkUrl)) {
         return res.status(400).json({ error: "Announcement bar link must be a relative path (e.g. /hot-deals) or valid http/https URL." });
       }
-      if (payload.customColors && typeof payload.customColors === 'object') {
+      if (effectivePayload.customColors && typeof effectivePayload.customColors === 'object') {
         const hexFields = [
           'solidColor',
           'gradientFrom',
@@ -2635,20 +2739,25 @@ async function startServer() {
           'timerTextColor',
         ] as const;
         for (const field of hexFields) {
-          const val = payload.customColors[field];
+          const val = effectivePayload.customColors[field];
           if (val !== undefined && (typeof val !== 'string' || !/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(val.trim()))) {
             return res.status(400).json({ error: `Invalid hex color for ${field}. Use #RRGGBB format.` });
           }
         }
-        if (payload.customColors.gradientAngle !== undefined) {
-          const angle = Number(payload.customColors.gradientAngle);
+        if (effectivePayload.customColors.gradientAngle !== undefined) {
+          const angle = Number(effectivePayload.customColors.gradientAngle);
           if (!Number.isFinite(angle) || angle < 0 || angle > 360) {
             return res.status(400).json({ error: "Gradient angle must be a number between 0 and 360." });
           }
         }
       }
-    } else if (section === 'platform_settings' && payload.currencySettings && typeof payload.currencySettings === 'object') {
-      const cs = payload.currencySettings;
+    } else if (
+      section === 'platform_settings' &&
+      !isDirectoryOnlyAdminManagerSave &&
+      effectivePayload.currencySettings &&
+      typeof effectivePayload.currencySettings === 'object'
+    ) {
+      const cs = effectivePayload.currencySettings;
       if (cs.enabledCurrencies !== undefined) {
         if (
           !Array.isArray(cs.enabledCurrencies) ||
@@ -2679,7 +2788,7 @@ async function startServer() {
       }
     }
 
-    const serialized = JSON.stringify(payload);
+    const serialized = JSON.stringify(effectivePayload);
     if (serialized.length > 500_000) {
       return res.status(413).json({ error: "Configuration payload exceeds the 500 KB size limit." });
     }
@@ -2699,58 +2808,71 @@ async function startServer() {
           type: 'config',
           section,
           updatedAt: now,
-          payload,
+          payload: effectivePayload,
         });
       } else if (section === 'platform_settings') {
-        if (apiIntegrationsRuntime) {
-          apiIntegrationsRuntime.invalidateExchangeRatesCache();
+        if (!isDirectoryOnlyAdminManagerSave) {
+          if (apiIntegrationsRuntime) {
+            apiIntegrationsRuntime.invalidateExchangeRatesCache();
+          }
+          const cs = effectivePayload.currencySettings && typeof effectivePayload.currencySettings === 'object'
+            ? effectivePayload.currencySettings
+            : {};
+          const publicCurrencySlice = {
+            defaultCurrency:
+              typeof effectivePayload.defaultCurrency === 'string' && /^[A-Z]{3}$/.test(effectivePayload.defaultCurrency)
+                ? effectivePayload.defaultCurrency
+                : 'EUR',
+            defaultLanguage:
+              typeof effectivePayload.defaultLanguage === 'string' && effectivePayload.defaultLanguage.length >= 2
+                ? effectivePayload.defaultLanguage
+                : 'en',
+            enabledCurrencies: Array.isArray(cs.enabledCurrencies) ? cs.enabledCurrencies : null,
+            autoDetectCurrency: cs.autoDetectCurrency !== false,
+            showLanguageBanner: cs.showLanguageBanner !== false,
+            refreshIntervalMinutes:
+              Number.isFinite(Number(cs.refreshIntervalMinutes))
+                ? Math.min(1440, Math.max(5, Math.round(Number(cs.refreshIntervalMinutes))))
+                : 30,
+          };
+          version = broadcastLiveSiteEvent({
+            type: 'config',
+            section: 'currency_settings',
+            updatedAt: now,
+            payload: publicCurrencySlice,
+          });
         }
-        const cs = payload.currencySettings && typeof payload.currencySettings === 'object'
-          ? payload.currencySettings
-          : {};
-        const publicCurrencySlice = {
-          defaultCurrency:
-            typeof payload.defaultCurrency === 'string' && /^[A-Z]{3}$/.test(payload.defaultCurrency)
-              ? payload.defaultCurrency
-              : 'EUR',
-          defaultLanguage:
-            typeof payload.defaultLanguage === 'string' && payload.defaultLanguage.length >= 2
-              ? payload.defaultLanguage
-              : 'en',
-          enabledCurrencies: Array.isArray(cs.enabledCurrencies) ? cs.enabledCurrencies : null,
-          autoDetectCurrency: cs.autoDetectCurrency !== false,
-          showLanguageBanner: cs.showLanguageBanner !== false,
-          refreshIntervalMinutes:
-            Number.isFinite(Number(cs.refreshIntervalMinutes))
-              ? Math.min(1440, Math.max(5, Math.round(Number(cs.refreshIntervalMinutes))))
-              : 30,
-        };
-        version = broadcastLiveSiteEvent({
-          type: 'config',
-          section: 'currency_settings',
-          updatedAt: now,
-          payload: publicCurrencySlice,
-        });
-        if (Array.isArray(payload.adminDirectory) && agentsRuntime && staffCtx.isSuperAdmin) {
-          agentsRuntime.syncPlatformSettingsDirectoryToAgents(payload.adminDirectory, staffCtx.email);
+        if (
+          Array.isArray(effectivePayload.adminDirectory) &&
+          agentsRuntime &&
+          staffCtx &&
+          (staffCtx.isSuperAdmin || canManageEmployeePermissionsRole(staffCtx))
+        ) {
+          agentsRuntime.syncPlatformSettingsDirectoryToAgents(
+            effectivePayload.adminDirectory,
+            staffCtx.email,
+            staffCtx.isSuperAdmin
+          );
         }
       }
-      if (agentsRuntime) {
+      if (agentsRuntime && staffCtx) {
         agentsRuntime.recordAgentActivity({
           agentId: staffCtx.agentId || staffCtx.userId,
           agentName: staffCtx.name,
           agentEmail: staffCtx.email,
-          module: targetModule,
+          module: isDirectoryOnlyAdminManagerSave ? 'agents' : targetModule,
           action: 'edit',
           recordId: section,
-          summary: `Updated ${section.replace(/_/g, ' ')} configuration.`,
+          summary: isDirectoryOnlyAdminManagerSave
+            ? 'Updated Admin Users & Roles directory.'
+            : `Updated ${section.replace(/_/g, ' ')} configuration.`,
           req,
         });
       }
       return res.json({
         success: true,
         section,
-        value: payload,
+        value: effectivePayload,
         updatedAt: now,
         syncedToSupabase,
         version,
@@ -5646,8 +5768,11 @@ async function startServer() {
 
     const filterBookingsForCaller = (list: any[]) => {
       if (isStaff) {
-        if (canSeeCustomerPii && canSeePaymentMeta) return list;
-        return list.map((b) => {
+        const roleScopedList = isRestrictedBookingAgent(staffCtx)
+          ? list.filter((b) => isBookingAssignedToStaff(b, staffCtx))
+          : list;
+        if (canSeeCustomerPii && canSeePaymentMeta) return roleScopedList;
+        return roleScopedList.map((b) => {
           const clone = { ...b };
           if (!canSeeCustomerPii) {
             if (clone.guestInfo) {
@@ -5672,7 +5797,7 @@ async function startServer() {
       const callerEmail = String(sessionUser?.email || '').trim().toLowerCase();
       return list
         .filter((b) => String(b?.guestInfo?.email || b?.customerEmail || '').trim().toLowerCase() === callerEmail)
-        .map(({ notes: _n, vendorName: _vn, vendorPayable: _vp, vendorCurrency: _vc, ...safeBooking }) => safeBooking);
+        .map(({ notes: _n, vendorName: _vn, vendorPayable: _vp, vendorCurrency: _vc, assignedAgentId: _aid, assignedAgentName: _aname, assignedAgentEmail: _aem, ...safeBooking }) => safeBooking);
     };
     try {
       console.log("[Database] Fetching bookings...");
@@ -5724,6 +5849,9 @@ async function startServer() {
                   payerEmail: b.payerEmail || localMatch.payerEmail || "",
                   refundId: b.refundId || localMatch.refundId || "",
                   refundedAt: b.refundedAt || localMatch.refundedAt || "",
+                  assignedAgentId: b.assignedAgentId || localMatch.assignedAgentId || "",
+                  assignedAgentName: b.assignedAgentName || localMatch.assignedAgentName || "",
+                  assignedAgentEmail: b.assignedAgentEmail || localMatch.assignedAgentEmail || "",
                 }
               : b;
             mergedMap.set(b.id, mergedBooking);
@@ -5741,8 +5869,9 @@ async function startServer() {
                     payment_currency, payment_price, payment_symbol,
                     payment_method, payment_provider, payment_status,
                     paypal_order_id, paypal_capture_id, payer_email, refund_id, refunded_at,
-                    notes, vendor_name, vendor_payable, vendor_currency
-                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    notes, vendor_name, vendor_payable, vendor_currency,
+                    assigned_agent_id, assigned_agent_name, assigned_agent_email
+                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 `);
                 stmt.run(
                   mergedBooking.id, mergedBooking.order_number, mergedBooking.pnr_number, mergedBooking.attractionId, mergedBooking.attractionName,
@@ -5764,7 +5893,10 @@ async function startServer() {
                   mergedBooking.notes || "",
                   mergedBooking.vendorName || "",
                   mergedBooking.vendorPayable !== undefined ? mergedBooking.vendorPayable : null,
-                  mergedBooking.vendorCurrency || ""
+                  mergedBooking.vendorCurrency || "",
+                  mergedBooking.assignedAgentId || "",
+                  mergedBooking.assignedAgentName || "",
+                  mergedBooking.assignedAgentEmail || ""
                 );
                 console.log(`[Sync] Cached remote booking ${mergedBooking.id} to SQLite database.`);
               } catch (e) {
@@ -5837,6 +5969,9 @@ async function startServer() {
       const vendor_name = booking.vendorName !== undefined ? String(booking.vendorName) : "";
       const vendor_payable = booking.vendorPayable !== undefined && booking.vendorPayable !== null && booking.vendorPayable !== "" ? Number(booking.vendorPayable) : null;
       const vendor_currency = booking.vendorCurrency !== undefined ? String(booking.vendorCurrency) : "";
+      let assigned_agent_id = "";
+      let assigned_agent_name = "";
+      let assigned_agent_email = "";
 
       // Prevent reusing an already-claimed PayPal order or capture across distinct bookings
       if (paypal_order_id) {
@@ -5862,8 +5997,36 @@ async function startServer() {
           return res.status(403).json({ error: "Invalid request origin" });
         }
         const staffActor = resolveBookingStaffActor(req);
+        const staffCtx = agentsRuntime ? agentsRuntime.resolveStaffContext(req) : null;
         if (!staffActor.isAuthorized) {
           return res.status(403).json({ error: "Unauthorized: Admin or Agent sign-in required to modify existing bookings." });
+        }
+        if (staffCtx && isRestrictedBookingAgent(staffCtx) && !isBookingAssignedToStaff(existing, staffCtx)) {
+          return res.status(403).json({ error: "Booking Agents can only view and process bookings assigned to them." });
+        }
+
+        const canManageAssign = Boolean(
+          staffCtx?.isSuperAdmin ||
+            (staffCtx && agentsRuntime?.canAccessModule(staffCtx, 'bookings', 'manage')) ||
+            (staffCtx && agentsRuntime?.canAccessModule(staffCtx, 'agents', 'manage'))
+        );
+        assigned_agent_id = existing.assigned_agent_id || "";
+        assigned_agent_name = existing.assigned_agent_name || "";
+        assigned_agent_email = existing.assigned_agent_email || "";
+        if (canManageAssign && booking.assignedAgentId !== undefined) {
+          const reqAgentId = String(booking.assignedAgentId || '').trim();
+          if (!reqAgentId) {
+            assigned_agent_id = "";
+            assigned_agent_name = "";
+            assigned_agent_email = "";
+          } else {
+            const agRow = db.prepare('SELECT id, full_name, email FROM agent_profiles WHERE id = ?').get(reqAgentId) as any;
+            if (agRow) {
+              assigned_agent_id = agRow.id;
+              assigned_agent_name = agRow.full_name;
+              assigned_agent_email = agRow.email;
+            }
+          }
         }
 
         const existingNormStatus = normalizeBookingStatus(existing.status);
@@ -5945,7 +6108,10 @@ async function startServer() {
             notes = ?,
             vendor_name = ?,
             vendor_payable = ?,
-            vendor_currency = ?
+            vendor_currency = ?,
+            assigned_agent_id = ?,
+            assigned_agent_name = ?,
+            assigned_agent_email = ?
           WHERE id = ?
         `);
         stmt.run(
@@ -5982,6 +6148,9 @@ async function startServer() {
           vendor_name,
           vendor_payable,
           vendor_currency,
+          assigned_agent_id,
+          assigned_agent_name,
+          assigned_agent_email,
           existing.id
         );
       } else {
@@ -5994,8 +6163,9 @@ async function startServer() {
             payment_currency, payment_price, payment_symbol,
             payment_method, payment_provider, payment_status,
             paypal_order_id, paypal_capture_id, payer_email, refund_id, refunded_at,
-            notes, vendor_name, vendor_payable, vendor_currency
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            notes, vendor_name, vendor_payable, vendor_currency,
+            assigned_agent_id, assigned_agent_name, assigned_agent_email
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
         stmt.run(
           id,
@@ -6031,7 +6201,10 @@ async function startServer() {
           notes,
           vendor_name,
           vendor_payable,
-          vendor_currency
+          vendor_currency,
+          assigned_agent_id,
+          assigned_agent_name,
+          assigned_agent_email
         );
       }
 
@@ -6071,6 +6244,9 @@ async function startServer() {
         vendorName: vendor_name,
         vendorPayable: vendor_payable,
         vendorCurrency: vendor_currency,
+        assignedAgentId: assigned_agent_id,
+        assignedAgentName: assigned_agent_name,
+        assignedAgentEmail: assigned_agent_email,
       };
       const supabaseSuccess = await saveToSupabase(normalizedForSupabase);
       if (supabaseSuccess) {
@@ -6132,6 +6308,9 @@ async function startServer() {
 
       if (!existing) {
         return res.status(404).json({ error: "Booking not found." });
+      }
+      if (isRestrictedBookingAgent(staffCtx) && !isBookingAssignedToStaff(existing, staffCtx)) {
+        return res.status(403).json({ error: "Booking Agents can only process bookings assigned to them." });
       }
 
       const rawAction = String(body.action || '').trim().toLowerCase();
@@ -6357,6 +6536,9 @@ async function startServer() {
         vendorName: existing.vendor_name || "",
         vendorPayable: existing.vendor_payable,
         vendorCurrency: existing.vendor_currency || "",
+        assignedAgentId: existing.assigned_agent_id || "",
+        assignedAgentName: existing.assigned_agent_name || "",
+        assignedAgentEmail: existing.assigned_agent_email || "",
       });
 
       const updatedPermissions = getBookingPermissions({
@@ -6417,6 +6599,9 @@ async function startServer() {
 
       if (!existing) {
         return res.status(404).json({ error: "Booking not found." });
+      }
+      if (isRestrictedBookingAgent(staffCtx) && !isBookingAssignedToStaff(existing, staffCtx)) {
+        return res.status(403).json({ error: "Booking Agents can only send vouchers for assigned bookings." });
       }
 
       const recipientEmail = String(req.body?.recipientEmail || existing.guest_email || '').trim();
@@ -6496,6 +6681,11 @@ async function startServer() {
         const ownerEmail = String(existing.guest_email || '').trim().toLowerCase();
         if (!ownerEmail || callerEmail !== ownerEmail) {
           return res.status(403).json({ error: "You are not authorized to view this booking's activity log." });
+        }
+      } else {
+        const staffCtx = agentsRuntime ? agentsRuntime.resolveStaffContext(req) : null;
+        if (staffCtx && isRestrictedBookingAgent(staffCtx) && !isBookingAssignedToStaff(existing, staffCtx)) {
+          return res.status(403).json({ error: "Booking Agents can only inspect activity for assigned bookings." });
         }
       }
 
@@ -6577,12 +6767,19 @@ async function startServer() {
       return res.status(401).json({ error: "Authentication required to update booking." });
     }
     if (isStaff && staffCtx && !staffCtx.isSuperAdmin && agentsRuntime) {
-      const canEdit =
-        agentsRuntime.canAccessModule(staffCtx, 'bookings', 'edit') ||
-        agentsRuntime.canAccessModule(staffCtx, 'customers', 'edit') ||
-        agentsRuntime.canAccessModule(staffCtx, 'bookings', 'approve');
+      const updatesBody = req.body || {};
+      const onlyAssignmentUpdate =
+        updatesBody.assignedAgentId !== undefined &&
+        Object.keys(updatesBody).every((k) => k === 'assignedAgentId' || k === 'reason');
+      const canEdit = onlyAssignmentUpdate
+        ? agentsRuntime.canAccessModule(staffCtx, 'bookings', 'manage') ||
+          agentsRuntime.canAccessModule(staffCtx, 'agents', 'manage')
+        : agentsRuntime.canAccessModule(staffCtx, 'bookings', 'edit') ||
+          agentsRuntime.canAccessModule(staffCtx, 'customers', 'edit') ||
+          agentsRuntime.canAccessModule(staffCtx, 'bookings', 'approve') ||
+          agentsRuntime.canAccessModule(staffCtx, 'bookings', 'manage');
       if (!canEdit) {
-        return res.status(403).json({ error: 'Permission denied: requires Bookings or Customers "Edit" permission.' });
+        return res.status(403).json({ error: 'Permission denied: insufficient Bookings permissions for this update.' });
       }
     }
     try {
@@ -6604,6 +6801,47 @@ async function startServer() {
         const requestedStatus = normalizeBookingStatus(updates.status);
         if (requestedStatus !== 'cancelled') {
           return res.status(403).json({ error: "Only administrators or agents can modify booking details." });
+        }
+      } else if (staffCtx && isRestrictedBookingAgent(staffCtx) && !isBookingAssignedToStaff(existing, staffCtx)) {
+        return res.status(403).json({ error: "Booking Agents can only view and process bookings assigned to them." });
+      }
+
+      // Booking assignment validation & enforcement
+      let newAssignedAgentId = existing.assigned_agent_id || '';
+      let newAssignedAgentName = existing.assigned_agent_name || '';
+      let newAssignedAgentEmail = existing.assigned_agent_email || '';
+      let assignmentChanged = false;
+      if (isStaff && updates.assignedAgentId !== undefined) {
+        const canAssign = Boolean(
+          staffCtx?.isSuperAdmin ||
+            (staffCtx && agentsRuntime?.canAccessModule(staffCtx, 'bookings', 'manage')) ||
+            (staffCtx && agentsRuntime?.canAccessModule(staffCtx, 'agents', 'manage'))
+        );
+        if (!canAssign || isRestrictedBookingAgent(staffCtx)) {
+          return res.status(403).json({
+            error: 'Permission denied: requires Bookings "Manage" permission (Booking Manager or Super Admin) to assign bookings.',
+          });
+        }
+        const reqAgentId = String(updates.assignedAgentId || '').trim();
+        if (!reqAgentId) {
+          assignmentChanged = Boolean(newAssignedAgentId || newAssignedAgentEmail);
+          newAssignedAgentId = '';
+          newAssignedAgentName = '';
+          newAssignedAgentEmail = '';
+        } else {
+          const targetAgent = db
+            .prepare('SELECT id, full_name, email, status FROM agent_profiles WHERE id = ?')
+            .get(reqAgentId) as { id: string; full_name: string; email: string; status: string } | undefined;
+          if (!targetAgent) {
+            return res.status(404).json({ error: 'Selected agent was not found.' });
+          }
+          if (targetAgent.status === 'suspended' || targetAgent.status === 'inactive') {
+            return res.status(400).json({ error: `Cannot assign booking to an ${targetAgent.status} agent.` });
+          }
+          assignmentChanged = reqAgentId !== newAssignedAgentId;
+          newAssignedAgentId = targetAgent.id;
+          newAssignedAgentName = targetAgent.full_name;
+          newAssignedAgentEmail = targetAgent.email;
         }
       }
 
@@ -6672,7 +6910,10 @@ async function startServer() {
           notes = ?,
           vendor_name = ?,
           vendor_payable = ?,
-          vendor_currency = ?
+          vendor_currency = ?,
+          assigned_agent_id = ?,
+          assigned_agent_name = ?,
+          assigned_agent_email = ?
         WHERE id = ?
       `).run(
         newStatus,
@@ -6688,6 +6929,9 @@ async function startServer() {
         newVendorName,
         newVendorPayable,
         newVendorCurrency,
+        newAssignedAgentId,
+        newAssignedAgentName,
+        newAssignedAgentEmail,
         targetId
       );
 
@@ -6736,6 +6980,23 @@ async function startServer() {
           emailSent: Boolean(emailNotification),
           emailRecipient: emailNotification?.recipientEmail || newGuestEmail || '',
         });
+      } else if (assignmentChanged && isStaff) {
+        activityLog = recordBookingActivityLog({
+          bookingId: targetId,
+          orderNumber: existing.order_number || '',
+          pnrNumber: existing.pnr_number || '',
+          action: newAssignedAgentId ? 'assigned' : 'unassigned',
+          previousStatus: existingNormStatus,
+          newStatus: existingNormStatus,
+          reason: newAssignedAgentId
+            ? `Assigned to ${newAssignedAgentName} (${newAssignedAgentEmail})`
+            : 'Booking agent assignment cleared',
+          actorName: staffActor.name,
+          actorEmail: staffActor.email,
+          actorRole: staffActor.role,
+          emailSent: false,
+          emailRecipient: '',
+        });
       }
 
       // Sync full updated row to Supabase via upsert (creates row if missing, updates if present, with column fallback)
@@ -6772,6 +7033,9 @@ async function startServer() {
         vendorName: newVendorName,
         vendorPayable: newVendorPayable,
         vendorCurrency: newVendorCurrency,
+        assignedAgentId: newAssignedAgentId,
+        assignedAgentName: newAssignedAgentName,
+        assignedAgentEmail: newAssignedAgentEmail,
       });
 
       if (isStaff && agentsRuntime) {
@@ -6781,16 +7045,30 @@ async function startServer() {
           agentName: staffActor.name,
           agentEmail: staffActor.email,
           module: touchedCustomer ? 'customers' : 'bookings',
-          action: statusChanged ? `booking_${newStatus}` : 'edit',
+          action: statusChanged ? `booking_${newStatus}` : assignmentChanged ? 'booking_assign' : 'edit',
           recordId: existing.pnr_number || existing.order_number || targetId,
           summary: statusChanged
             ? `Updated booking ${existing.pnr_number || targetId} status to ${newStatus}.`
+            : assignmentChanged
+            ? (newAssignedAgentId
+                ? `Assigned booking ${existing.pnr_number || targetId} to ${newAssignedAgentName}.`
+                : `Cleared agent assignment on booking ${existing.pnr_number || targetId}.`)
             : `Edited booking/customer record ${existing.pnr_number || targetId}.`,
           req,
         });
       }
 
-      res.json({ success: true, id: targetId, status: newStatus, activityLog, emailNotification, supabaseSynced });
+      res.json({
+        success: true,
+        id: targetId,
+        status: newStatus,
+        assignedAgentId: newAssignedAgentId,
+        assignedAgentName: newAssignedAgentName,
+        assignedAgentEmail: newAssignedAgentEmail,
+        activityLog,
+        emailNotification,
+        supabaseSynced,
+      });
     } catch (err: any) {
       console.error("[Database Error] Failed to patch booking:", err);
       res.status(500).json({ error: "Failed to update booking", details: err.message });
@@ -7728,6 +8006,7 @@ async function startServer() {
       isSuperAdmin: isSuper,
       agentId: mappedAgent?.id || undefined,
       agentRoleId: mappedAgent?.roleId || (isSuper ? 'super_admin' : undefined),
+      agentRoleSlug: mappedAgent?.roleSlug || (isSuper ? 'super_admin' : undefined),
       agentRoleName: mappedAgent?.roleName || (isSuper ? 'Super Admin' : undefined),
       agentStatus: mappedAgent?.status || (isSuper ? 'active' : undefined),
       permissions: isSuper

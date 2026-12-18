@@ -261,6 +261,31 @@ export function mapAdminConfigSectionToModule(section: string): RbacModuleId {
   return 'settings';
 }
 
+export const SUPER_ADMIN_ROLE_INFO = {
+  id: 'role-super-admin',
+  name: 'Super Admin',
+  slug: 'super_admin',
+  description: 'Full system access across all modules, settings, financial controls, and security policies.',
+  accessSummary: 'Full system access',
+  isSystem: true,
+  isRoot: true,
+} as const;
+
+export const CORE_ROLE_ACCESS_STRUCTURE: Array<{
+  id: string;
+  role: string;
+  slug: string;
+  access: string;
+}> = [
+  { id: 'role-super-admin', role: 'Super Admin', slug: 'super_admin', access: 'Full system access' },
+  { id: 'role-admin-manager', role: 'Admin Manager', slug: 'admin_manager', access: 'Manage employees and assigned permissions' },
+  { id: 'role-booking-manager', role: 'Booking Manager', slug: 'booking_manager', access: 'Manage bookings and agents' },
+  { id: 'role-booking-agent', role: 'Booking Agent', slug: 'booking_agent', access: 'View and process assigned bookings' },
+  { id: 'role-customer-support', role: 'Customer Support', slug: 'customer_support', access: 'Manage customer queries' },
+  { id: 'role-content-manager', role: 'Content Manager', slug: 'content_manager', access: 'Manage destinations and activities' },
+  { id: 'role-finance-manager', role: 'Finance Manager', slug: 'finance_manager', access: 'Manage payments and refunds' },
+];
+
 export const BUILTIN_AGENT_ROLES: Array<{
   id: string;
   name: string;
@@ -270,18 +295,88 @@ export const BUILTIN_AGENT_ROLES: Array<{
   permissions: PermissionMatrix;
 }> = [
   {
-    id: 'role-booking-manager',
-    name: 'Booking Manager',
-    slug: 'booking_manager',
-    description: 'Confirms, updates, exports, and cancels customer bookings and dispatches admission vouchers.',
+    id: 'role-admin-manager',
+    name: 'Admin Manager',
+    slug: 'admin_manager',
+    description: 'Manage employees and assigned permissions across departments, custom roles, and audit logs.',
     isSystem: true,
     permissions: buildMatrix({
       dashboard: ['view'],
-      bookings: ['view', 'create', 'edit', 'approve', 'export', 'manage'],
+      agents: ['view', 'create', 'edit', 'delete', 'approve', 'export', 'manage'],
+      settings: ['view'],
+      reports: ['view'],
+    }),
+  },
+  {
+    id: 'role-booking-manager',
+    name: 'Booking Manager',
+    slug: 'booking_manager',
+    description: 'Manage bookings and agents: confirm, reject, cancel, assign bookings, and oversee booking agents.',
+    isSystem: true,
+    permissions: buildMatrix({
+      dashboard: ['view'],
+      bookings: ['view', 'create', 'edit', 'delete', 'approve', 'export', 'manage'],
+      agents: ['view', 'create', 'edit', 'approve', 'export', 'manage'],
       activities: ['view'],
       customers: ['view', 'create', 'edit', 'export'],
       reports: ['view', 'export'],
       support: ['view', 'create', 'edit'],
+    }),
+  },
+  {
+    id: 'role-booking-agent',
+    name: 'Booking Agent',
+    slug: 'booking_agent',
+    description: 'View and process assigned bookings, update traveler details, confirm vouchers, and track assigned orders.',
+    isSystem: true,
+    permissions: buildMatrix({
+      dashboard: ['view'],
+      bookings: ['view', 'edit', 'approve', 'export'],
+      customers: ['view'],
+      activities: ['view'],
+      support: ['view'],
+    }),
+  },
+  {
+    id: 'role-customer-support',
+    name: 'Customer Support',
+    slug: 'customer_support',
+    description: 'Manage customer queries, resolve support tickets, look up bookings, and assist travelers.',
+    isSystem: true,
+    permissions: buildMatrix({
+      dashboard: ['view'],
+      support: ['view', 'create', 'edit', 'delete', 'approve', 'export', 'manage'],
+      customers: ['view', 'create', 'edit'],
+      bookings: ['view', 'edit'],
+      activities: ['view'],
+    }),
+  },
+  {
+    id: 'role-content-manager',
+    name: 'Content Manager',
+    slug: 'content_manager',
+    description: 'Manage destinations and activities, pricing, schedules, editorial blogs, and storefront appearance.',
+    isSystem: true,
+    permissions: buildMatrix({
+      dashboard: ['view'],
+      activities: ['view', 'create', 'edit', 'delete', 'approve', 'export', 'manage'],
+      content: ['view', 'create', 'edit', 'delete', 'approve', 'export', 'manage'],
+      appearance: ['view', 'create', 'edit', 'manage'],
+      marketing: ['view', 'edit'],
+    }),
+  },
+  {
+    id: 'role-finance-manager',
+    name: 'Finance Manager',
+    slug: 'finance_manager',
+    description: 'Manage payments and refunds, PayPal capture settlements, financial exports, and revenue reporting.',
+    isSystem: true,
+    permissions: buildMatrix({
+      dashboard: ['view', 'export'],
+      payments: ['view', 'create', 'edit', 'approve', 'export', 'manage'],
+      bookings: ['view', 'approve', 'export'],
+      reports: ['view', 'export', 'manage'],
+      customers: ['view', 'export'],
     }),
   },
   {
@@ -298,20 +393,6 @@ export const BUILTIN_AGENT_ROLES: Array<{
     }),
   },
   {
-    id: 'role-customer-support',
-    name: 'Customer Support Agent',
-    slug: 'customer_support_agent',
-    description: 'Handles traveler support tickets, reservation lookups, and guest contact updates.',
-    isSystem: true,
-    permissions: buildMatrix({
-      dashboard: ['view'],
-      bookings: ['view', 'edit'],
-      customers: ['view', 'create', 'edit'],
-      support: ['view', 'create', 'edit', 'approve', 'manage'],
-      activities: ['view'],
-    }),
-  },
-  {
     id: 'role-marketing-manager',
     name: 'Marketing Manager',
     slug: 'marketing_manager',
@@ -324,34 +405,6 @@ export const BUILTIN_AGENT_ROLES: Array<{
       appearance: ['view', 'edit'],
       reports: ['view', 'export'],
       activities: ['view'],
-    }),
-  },
-  {
-    id: 'role-content-manager',
-    name: 'Content Manager',
-    slug: 'content_manager',
-    description: 'Publishes editorial blog stories, manages media storage, and maintains storefront appearance.',
-    isSystem: true,
-    permissions: buildMatrix({
-      dashboard: ['view'],
-      content: ['view', 'create', 'edit', 'delete', 'approve', 'manage'],
-      appearance: ['view', 'edit'],
-      activities: ['view', 'edit'],
-      marketing: ['view', 'edit'],
-    }),
-  },
-  {
-    id: 'role-finance-manager',
-    name: 'Finance Manager',
-    slug: 'finance_manager',
-    description: 'Oversees payment settlements, PayPal capture refunds, financial exports, and revenue reporting.',
-    isSystem: true,
-    permissions: buildMatrix({
-      dashboard: ['view', 'export'],
-      payments: ['view', 'create', 'edit', 'approve', 'export', 'manage'],
-      bookings: ['view', 'approve', 'export'],
-      reports: ['view', 'export', 'manage'],
-      customers: ['view', 'export'],
     }),
   },
   {
@@ -371,22 +424,61 @@ export const BUILTIN_AGENT_ROLES: Array<{
   },
 ];
 
+export function canManageEmployeePermissionsRole(options: {
+  isSuperAdmin?: boolean;
+  roleSlug?: string | null;
+  permissions?: PermissionMatrix | null;
+}): boolean {
+  if (options.isSuperAdmin) return true;
+  const slug = String(options.roleSlug || '').trim().toLowerCase();
+  if (slug === 'admin_manager' || slug === 'super_admin') return true;
+  // Also allow custom roles explicitly granted full agents management + deletion
+  return Boolean(
+    options.permissions?.agents?.manage &&
+      options.permissions?.agents?.delete &&
+      options.permissions?.agents?.edit
+  );
+}
+
+export function isBookingAgentRoleSlug(slug?: string | null): boolean {
+  return String(slug || '').trim().toLowerCase() === 'booking_agent';
+}
+
 export function mapLegacyRoleToDefaultAgentRoleId(legacyRole?: string): string {
   const r = String(legacyRole || '').toLowerCase().trim();
-  if (r === 'support') return 'role-customer-support';
-  if (r === 'content_editor') return 'role-content-manager';
-  if (r === 'operations') return 'role-booking-manager';
+  if (r === 'admin_manager') return 'role-admin-manager';
+  if (r === 'booking_agent') return 'role-booking-agent';
+  if (r === 'finance_manager') return 'role-finance-manager';
+  if (r === 'support' || r === 'customer_support' || r === 'customer_support_agent') {
+    return 'role-customer-support';
+  }
+  if (r === 'content_editor' || r === 'content_manager') return 'role-content-manager';
+  if (r === 'operations' || r === 'booking_manager') return 'role-booking-manager';
   return 'role-booking-manager';
 }
 
 export function mapAgentRoleSlugToLegacyAdminRole(
   slug?: string
-): 'super_admin' | 'admin' | 'operations' | 'content_editor' | 'support' {
+):
+  | 'super_admin'
+  | 'admin_manager'
+  | 'booking_manager'
+  | 'booking_agent'
+  | 'customer_support'
+  | 'content_manager'
+  | 'finance_manager'
+  | 'operations'
+  | 'content_editor'
+  | 'support' {
   const s = String(slug || '').toLowerCase().trim();
   if (s === 'super_admin') return 'super_admin';
-  if (s === 'customer_support_agent' || s === 'support') return 'support';
-  if (s === 'content_manager' || s === 'marketing_manager' || s === 'content_editor') {
-    return 'content_editor';
+  if (s === 'admin_manager' || s === 'admin') return 'admin_manager';
+  if (s === 'booking_agent') return 'booking_agent';
+  if (s === 'booking_manager' || s === 'operations') return 'booking_manager';
+  if (s === 'customer_support' || s === 'customer_support_agent' || s === 'support') return 'customer_support';
+  if (s === 'content_manager' || s === 'marketing_manager' || s === 'activity_manager' || s === 'content_editor') {
+    return 'content_manager';
   }
-  return 'operations';
+  if (s === 'finance_manager') return 'finance_manager';
+  return 'booking_manager';
 }
