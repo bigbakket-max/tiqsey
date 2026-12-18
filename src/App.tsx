@@ -738,6 +738,8 @@ export default function App() {
     );
   };
 
+  const isSplitAuthView = currentPage === "sign-in";
+
   return (
     <ErrorBoundary>
       <div className="min-h-screen max-w-full overflow-x-clip bg-[#f0f4f8] dark:bg-slate-950 font-sans selection:bg-brand/10 selection:text-brand transition-colors duration-300">
@@ -749,7 +751,7 @@ export default function App() {
             {websiteSettings.maintenanceMessage}
           </div>
         )}
-        {!selectedAttractionId && (
+        {!selectedAttractionId && !isSplitAuthView && (
           <PromotionalAnnouncementBar
             onNavigate={(url) => {
               if (url === "/") {
@@ -766,8 +768,8 @@ export default function App() {
             }}
           />
         )}
-        {!selectedAttractionId && <LanguageDetectionBanner />}
-        {selectedAttractionId ? (
+        {!selectedAttractionId && !isSplitAuthView && <LanguageDetectionBanner />}
+        {isSplitAuthView ? null : selectedAttractionId ? (
           <BookingPortalHeader
             onNavigateHome={navigateHome}
             onNavigateSignIn={() => {
@@ -824,20 +826,22 @@ export default function App() {
         <Suspense fallback={<StorefrontRouteFallback />}>
           {mainContent()}
         </Suspense>
-        <Footer
-          onExplore={navigateHome}
-          onNavigate={(page) => {
-            setSelectedDestination(null);
-            setSelectedAttractionId(null);
-            setCurrentPage(page);
-            if (page === "home") {
-              window.history.pushState({}, "", "/");
-            } else {
-              window.history.pushState({}, "", `/${page}`);
-            }
-            window.scrollTo(0, 0);
-          }}
-        />
+        {!isSplitAuthView && (
+          <Footer
+            onExplore={navigateHome}
+            onNavigate={(page) => {
+              setSelectedDestination(null);
+              setSelectedAttractionId(null);
+              setCurrentPage(page);
+              if (page === "home") {
+                window.history.pushState({}, "", "/");
+              } else {
+                window.history.pushState({}, "", `/${page}`);
+              }
+              window.scrollTo(0, 0);
+            }}
+          />
+        )}
 
         <AnimatePresence>
           {wishlistOpen && (
@@ -858,7 +862,7 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {!selectedAttractionId && !wishlistOpen && (
+        {!selectedAttractionId && !wishlistOpen && !isSplitAuthView && (
           <MobileBottomNav
             activePage={currentPage}
             activeDestination={selectedDestination}
