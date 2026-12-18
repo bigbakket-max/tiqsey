@@ -1446,14 +1446,46 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
               ? 'https://api.resend.com/domains'
               : check.url.toString();
           const { response, latencyMs } = await fetchWithTimeout(probeUrl, { method: 'GET', headers });
-          if (response.status === 401) {
+          const rawBody = !response.ok ? await response.text().catch(() => '') : '';
+          let parsedErr: any = null;
+          if (rawBody) {
+            try {
+              parsedErr = JSON.parse(rawBody);
+            } catch {
+              parsedErr = null;
+            }
+          }
+          const providerMessage = String(parsedErr?.message || parsedErr?.error?.message || '').trim();
+          const lowerMsg = providerMessage.toLowerCase();
+
+          // A Resend "Sending access" key validly returns restricted-to-send on /domains; allow it cleanly
+          if (
+            check.url.hostname.toLowerCase() === 'api.resend.com' &&
+            (response.status === 401 || response.status === 403 || response.status === 400) &&
+            lowerMsg.includes('restricted') &&
+            lowerMsg.includes('send')
+          ) {
+            return makeResult({
+              ok: true,
+              status: 'connected',
+              errorCategory: 'none',
+              message: 'Resend sending-access API key is active (ready to send transactional emails).',
+              troubleshooting: 'Sending-only key verified. Full-access keys also allow domain listing.',
+              httpStatus: response.status,
+              latencyMs,
+            });
+          }
+
+          if (response.status === 401 || lowerMsg.includes('api key is invalid')) {
             return makeResult({
               ok: false,
               status: 'error',
               errorCategory: 'auth_failure',
-              message: 'Resend API rejected authentication credentials (HTTP 401).',
-              troubleshooting: 'Verify RESEND_API_KEY for this environment and ensure tiqsey.com is verified in Resend.',
-              httpStatus: 401,
+              message: providerMessage
+                ? `Resend rejected RESEND_API_KEY: ${providerMessage}`
+                : 'Resend API rejected authentication credentials (HTTP 401).',
+              troubleshooting: 'Verify the full, active RESEND_API_KEY (without truncation) in AI Studio Secrets or API Integrations and ensure tiqsey.com is verified in Resend.',
+              httpStatus: response.status,
               latencyMs,
             });
           }
@@ -1462,19 +1494,21 @@ export function initApiIntegrationsModule(opts: ApiIntegrationsMountOptions): Ap
               ok: false,
               status: 'error',
               errorCategory: 'permission_error',
-              message: 'Email API key lacks required sending permissions (HTTP 403).',
+              message: providerMessage || 'Email API key lacks required sending permissions (HTTP 403).',
               troubleshooting: 'Enable mail send / domain verification scopes for this key in your email provider dashboard.',
               httpStatus: 403,
               latencyMs,
             });
           }
-          if (response.status >= 500 || response.status === 404) {
+          if (!response.ok) {
             return makeResult({
               ok: false,
               status: 'error',
-              errorCategory: 'endpoint_error',
-              message: `Email API endpoint returned HTTP ${response.status}.`,
-              troubleshooting: 'Check the provider API base URL and verify the service is healthy.',
+              errorCategory: response.status >= 500 || response.status === 404 ? 'endpoint_error' : 'auth_failure',
+              message: providerMessage
+                ? `Email API rejected request (HTTP ${response.status}): ${providerMessage}`
+                : `Email API endpoint returned HTTP ${response.status}.`,
+              troubleshooting: 'Check RESEND_API_KEY validity, Resend account permissions, and endpoint URL.',
               httpStatus: response.status,
               latencyMs,
             });
