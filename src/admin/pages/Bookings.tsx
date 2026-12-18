@@ -1,52 +1,28 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useAdminLoader } from '../contexts/AdminLoaderContext';
 import { buildAdminUrl, resolveApiUrl } from '../../utils/appConfig';
-import { 
-  Search, 
-  RefreshCw, 
-  SlidersHorizontal, 
-  Ticket, 
-  User, 
-  Calendar, 
-  Clock, 
-  FileText, 
-  Users, 
-  Tag, 
-  DollarSign, 
-  ArrowUpRight, 
-  CheckCircle2, 
-  XCircle, 
-  AlertCircle, 
-  Download, 
-  Undo2, 
-  Check, 
-  Trash2, 
-  ChevronRight, 
-  Lock, 
-  Coins, 
-  Phone, 
-  Mail, 
-  Plus, 
-  MapPin,
-  X,
-  Sparkles,
-  Lightbulb,
+import {
+  Search,
+  RefreshCw,
+  SlidersHorizontal,
+  Ticket,
+  AlertCircle,
+  Download,
+  Check,
+  ChevronRight,
   ExternalLink,
-  PenTool,
-  Wallet,
-  ShoppingCart,
-  Filter,
+  X,
   ChevronDown,
-  Info,
   ShieldCheck,
-  CalendarCheck2,
-  ArrowRight
 } from 'lucide-react';
-import { downloadTicketVoucher } from '../../utils/ticketDownloader';
 import { motion, AnimatePresence } from 'motion/react';
-import BookingDetailsView, { BookingTransitionRequest, BookingTransitionResponse } from '../components/BookingDetailsView';
-import { TableSkeleton, ADMIN_EASE } from '../components/AdminMotion';
+import BookingDetailsView, {
+  BookingTransitionRequest,
+  BookingTransitionResponse,
+} from '../components/BookingDetailsView';
+import { TableSkeleton } from '../components/AdminMotion';
+import { AdminPagination } from '../components/AdminPagination';
 import { useAdminToast } from '../contexts/AdminToastContext';
 import {
   validateBookingStatusTransition,
@@ -58,27 +34,29 @@ import { buildSyncedGeographyCatalog } from '../../utils/locationSync';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminPermission } from '../hooks/useAdminPermission';
 import { fetchAssignableAgents, type AssignableAgentSummary } from '../utils/agentsClient';
+import { exportRowsToCsv } from '../../utils/adminConfigClient';
+import { downloadTicketVoucher } from '../../utils/ticketDownloader';
 
 function OrderThumbnail({ src, alt }: { src?: string; alt: string }) {
   const [hasError, setHasError] = useState(false);
 
   if (!src || hasError) {
     return (
-      <div className="w-full h-36 sm:w-[116px] sm:h-[116px] shrink-0 rounded-xl bg-gradient-to-br from-[#e8f1ff] to-[#d5e6ff] dark:from-slate-800 dark:to-slate-800/70 border border-blue-100/80 dark:border-slate-700 flex flex-col items-center justify-center text-[#0b66f5] dark:text-blue-400">
-        <Ticket className="w-7 h-7 opacity-80" strokeWidth={1.8} />
+      <div className="w-10 h-10 shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center text-slate-400 dark:text-slate-500">
+        <Ticket className="w-4 h-4" strokeWidth={1.8} />
       </div>
     );
   }
 
   return (
-    <div className="w-full h-40 sm:w-[116px] sm:h-[116px] shrink-0 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/80 shadow-[0_2px_8px_rgba(15,23,42,0.08)]">
+    <div className="w-10 h-10 shrink-0 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700">
       <img
         src={src}
         alt={alt}
         loading="lazy"
         referrerPolicy="no-referrer"
         onError={() => setHasError(true)}
-        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+        className="w-full h-full object-cover"
       />
     </div>
   );
@@ -129,14 +107,26 @@ interface AdminBooking {
   assignedAgentEmail?: string;
 }
 
+type QuickStatusKey = 'all' | 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'custom';
+
+const QUICK_STATUS_TABS: Array<{ key: Exclude<QuickStatusKey, 'custom'>; label: string; drawerValues: string[] }> = [
+  { key: 'all', label: 'All', drawerValues: [] },
+  { key: 'pending', label: 'Pending', drawerValues: ['Confirmation Pending'] },
+  { key: 'confirmed', label: 'Confirmed', drawerValues: ['Confirmed'] },
+  { key: 'completed', label: 'Completed', drawerValues: ['Completed'] },
+  { key: 'cancelled', label: 'Cancelled', drawerValues: ['Cancelled'] },
+];
+
 export default function Bookings() {
   const { user } = useAuth();
   const {
     isSuperAdmin,
     isBookingAgent,
     canManage: canManageBookings,
+    canExport: canExportBookings,
   } = useAdminPermission('bookings');
   const canAssignAgent = isSuperAdmin || canManageBookings;
+  const canExport = isSuperAdmin || canExportBookings;
   const { showLoader, hideLoader } = useAdminLoader();
   const { notify } = useAdminToast();
   const [bookings, setBookings] = useState<AdminBooking[]>([]);
@@ -150,17 +140,21 @@ export default function Bookings() {
   const [regionFilter, setRegionFilter] = useState('All');
   const [destinationFilter, setDestinationFilter] = useState('All');
   const [fetchError, setFetchError] = useState<string | null>(null);
-  
-  // Drawer filter states (defaulting to Confirmation Pending to match operations workflow)
+
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(15);
+
+  // Drawer filter states (default to All orders so nothing is hidden unexpectedly)
   const [drawerRegion, setDrawerRegion] = useState('All');
   const [drawerDestination, setDrawerDestination] = useState('All');
   const [drawerWithoutGeo, setDrawerWithoutGeo] = useState(false);
   const [drawerAgent, setDrawerAgent] = useState('');
   const [drawerTypes, setDrawerTypes] = useState<string[]>([]);
-  const [drawerStatuses, setDrawerStatuses] = useState<string[]>(['Confirmation Pending']);
+  const [drawerStatuses, setDrawerStatuses] = useState<string[]>([]);
   const [drawerSources, setDrawerSources] = useState<string[]>([]);
   const [drawerReviews, setDrawerReviews] = useState<string[]>([]);
-  
+
   // Date states in drawer (unapplied)
   const [drawerCreatedAtStart, setDrawerCreatedAtStart] = useState('');
   const [drawerCreatedAtEnd, setDrawerCreatedAtEnd] = useState('');
@@ -173,7 +167,7 @@ export default function Bookings() {
   const [appliedWithoutGeo, setAppliedWithoutGeo] = useState(false);
   const [appliedAgent, setAppliedAgent] = useState('');
   const [appliedDrawerTypes, setAppliedDrawerTypes] = useState<string[]>([]);
-  const [appliedDrawerStatuses, setAppliedDrawerStatuses] = useState<string[]>(['Confirmation Pending']);
+  const [appliedDrawerStatuses, setAppliedDrawerStatuses] = useState<string[]>([]);
   const [appliedDrawerSources, setAppliedDrawerSources] = useState<string[]>([]);
   const [appliedDrawerReviews, setAppliedDrawerReviews] = useState<string[]>([]);
 
@@ -185,9 +179,16 @@ export default function Bookings() {
   const [appliedTravelStart, setAppliedTravelStart] = useState('');
   const [appliedTravelEnd, setAppliedTravelEnd] = useState('');
 
-  const toggleArrayItem = (state: string[], setter: React.Dispatch<React.SetStateAction<string[]>>, val: string) => {
+  const [selectedBooking, setSelectedBooking] = useState<AdminBooking | null>(null);
+  const [downloadingBookingId, setDownloadingBookingId] = useState<string | null>(null);
+
+  const toggleArrayItem = (
+    state: string[],
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    val: string
+  ) => {
     if (state.includes(val)) {
-      setter(state.filter(item => item !== val));
+      setter(state.filter((item) => item !== val));
     } else {
       setter([...state, val]);
     }
@@ -210,9 +211,38 @@ export default function Bookings() {
     setDrawerTravelEnd(appliedTravelEnd);
     setShowFilters(false);
   };
-  
-  // Modal states
-  const [selectedBooking, setSelectedBooking] = useState<AdminBooking | null>(null);
+
+  const clearAllFilters = () => {
+    setSearchQuery('');
+    setRegionFilter('All');
+    setDrawerRegion('All');
+    setDestinationFilter('All');
+    setDrawerDestination('All');
+    setDrawerWithoutGeo(false);
+    setAppliedWithoutGeo(false);
+    setDrawerAgent('');
+    setAppliedAgent('');
+    setDrawerTypes([]);
+    setDrawerStatuses([]);
+    setDrawerSources([]);
+    setDrawerReviews([]);
+    setDrawerCreatedAtStart('');
+    setDrawerCreatedAtEnd('');
+    setDrawerInvoiceDueStart('');
+    setDrawerInvoiceDueEnd('');
+    setDrawerTravelStart('');
+    setDrawerTravelEnd('');
+    setAppliedDrawerTypes([]);
+    setAppliedDrawerStatuses([]);
+    setAppliedDrawerSources([]);
+    setAppliedDrawerReviews([]);
+    setAppliedCreatedAtStart('');
+    setAppliedCreatedAtEnd('');
+    setAppliedInvoiceDueStart('');
+    setAppliedInvoiceDueEnd('');
+    setAppliedTravelStart('');
+    setAppliedTravelEnd('');
+  };
 
   const handleSelectBooking = (booking: AdminBooking | null) => {
     setSelectedBooking(booking);
@@ -234,7 +264,7 @@ export default function Bookings() {
     const orderIdParam = searchParams.get('orderId');
     if (orderIdParam && bookings.length > 0) {
       const b = bookings.find(
-        x =>
+        (x) =>
           x.orderId === orderIdParam ||
           x.id === orderIdParam ||
           x.order_number === orderIdParam ||
@@ -249,21 +279,21 @@ export default function Bookings() {
     }
   }, [searchParams, bookings]);
 
-  const [isRescheduling, setIsRescheduling] = useState(false);
-  const [newTravelDate, setNewTravelDate] = useState('');
-  const [cancellationReason, setCancellationReason] = useState('');
-  const [isCancelling, setIsCancelling] = useState(false);
-  const [downloadingBookingId, setDownloadingBookingId] = useState<string | null>(null);
-
-  // Trigger unified animated toast alert
   const triggerToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
     notify(type, message, {
-      title: type === 'error' ? 'Booking Action Failed' : type === 'info' ? 'Booking Notice' : 'Booking Updated',
+      title:
+        type === 'error'
+          ? 'Booking Action Failed'
+          : type === 'info'
+          ? 'Booking Notice'
+          : 'Booking Updated',
     });
   };
 
   const saveBookingToBackend = async (booking: AdminBooking) => {
-    const parsedVendorPayable = parseFloat(String(booking.vendorPayable || '').replace(/[^0-9.]/g, ''));
+    const parsedVendorPayable = parseFloat(
+      String(booking.vendorPayable || '').replace(/[^0-9.]/g, '')
+    );
     const normalizedVendorPayable = !isNaN(parsedVendorPayable) ? parsedVendorPayable : null;
     let backendSyncedToSupabase = false;
 
@@ -276,7 +306,7 @@ export default function Bookings() {
       const postRes = await fetchJsonSafely<{ supabaseSynced?: boolean }>('/api/bookings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
       });
       if (postRes.isJson && postRes.ok) {
         backendSyncedToSupabase = Boolean(postRes.data?.supabaseSynced);
@@ -286,7 +316,7 @@ export default function Bookings() {
           {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
+            body: JSON.stringify(payload),
           }
         );
         if (patchRes.isJson && patchRes.ok) {
@@ -297,49 +327,48 @@ export default function Bookings() {
       // Backend unavailable on static host — fall back directly to Supabase below
     }
 
-    // Direct Supabase sync fallback from admin panel (only if backend did not already sync)
     if (!backendSyncedToSupabase) {
       try {
         const { supabase, isSupabaseConfigured } = await import('../../lib/supabase');
         if (isSupabaseConfigured && supabase) {
           const basePayload = {
             id: booking.id,
-            order_number: booking.order_number || booking.orderId || "",
-            pnr_number: booking.pnr_number || booking.bookingRef || "",
-            attraction_id: booking.attractionId || "",
-            attraction_name: booking.attractionName || "",
-            attraction_image_url: booking.attractionImageUrl || "",
-            city: booking.city || "",
-            booking_date: booking.bookingDate || "",
+            order_number: booking.order_number || booking.orderId || '',
+            pnr_number: booking.pnr_number || booking.bookingRef || '',
+            attraction_id: booking.attractionId || '',
+            attraction_name: booking.attractionName || '',
+            attraction_image_url: booking.attractionImageUrl || '',
+            city: booking.city || '',
+            booking_date: booking.bookingDate || '',
             tickets_count: Number(booking.travelers || 1),
             total_price: Number(booking.totalPrice || booking.collectedAmount || 0),
-            status: booking.status || "confirmed",
+            status: booking.status || 'confirmed',
             child_count: Number(booking.children || 0),
-            guest_name: booking.customerName || "",
-            guest_email: booking.customerEmail || "",
-            guest_phone: booking.customerPhone || "",
+            guest_name: booking.customerName || '',
+            guest_email: booking.customerEmail || '',
+            guest_phone: booking.customerPhone || '',
             passengers_json: JSON.stringify(booking.passengers || []),
-            created_at: booking.createdAt || "",
-            timeslot: booking.timeslot || "",
-            payment_currency: booking.paymentCurrency || "",
+            created_at: booking.createdAt || '',
+            timeslot: booking.timeslot || '',
+            payment_currency: booking.paymentCurrency || '',
             payment_price: booking.paymentPrice ?? null,
-            payment_symbol: booking.paymentSymbol || ""
+            payment_symbol: booking.paymentSymbol || '',
           };
           const extendedPayload = {
             ...basePayload,
-            notes: booking.notes || "",
-            vendor_name: booking.vendorName || "",
+            notes: booking.notes || '',
+            vendor_name: booking.vendorName || '',
             vendor_payable: normalizedVendorPayable,
-            vendor_currency: booking.vendorCurrency || ""
+            vendor_currency: booking.vendorCurrency || '',
           };
-          let { error } = await supabase.from('bookings').upsert(extendedPayload, { onConflict: 'id' });
+          let { error } = await supabase
+            .from('bookings')
+            .upsert(extendedPayload, { onConflict: 'id' });
           if (error && /schema cache|column .* does not exist|PGRST204/i.test(error.message || '')) {
             ({ error } = await supabase.from('bookings').upsert(basePayload, { onConflict: 'id' }));
           }
           if (error) {
             console.warn('[Admin Supabase Sync Warning]:', error.message);
-          } else {
-            console.log(`[Admin Supabase Sync] Booking ${booking.id} synced to Supabase.`);
           }
         }
       } catch (e) {
@@ -348,14 +377,12 @@ export default function Bookings() {
     }
   };
 
-  // Load and merge default mock bookings & user bookings
   const loadBookings = async (silent = false) => {
     if (!silent) {
       setIsRefreshing(true);
       void refreshAttractionsFromServer(true);
     }
-    
-    // Fetch bookings from backend database or directly from Supabase
+
     let backendBookings: AdminBooking[] = [];
     let backendLoaded = false;
 
@@ -364,8 +391,8 @@ export default function Bookings() {
         credentials: 'include',
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
       });
-      const contentType = response.headers.get("content-type") || "";
-      if (response.ok && contentType.includes("application/json")) {
+      const contentType = response.headers.get('content-type') || '';
+      if (response.ok && contentType.includes('application/json')) {
         const data = await response.json();
         if (data.success && Array.isArray(data.bookings)) {
           backendBookings = data.bookings
@@ -383,9 +410,10 @@ export default function Bookings() {
               attractionId: b.attractionId || '',
               attractionName: b.attractionName || '',
               variant: b.variant || 'General Admission Tickets',
-              vendorPayable: b.vendorPayable !== undefined && b.vendorPayable !== null && b.vendorPayable !== ''
-                ? `${b.vendorCurrency || b.paymentCurrency || 'USD'} ${Number(b.vendorPayable).toFixed(2)}`
-                : '--',
+              vendorPayable:
+                b.vendorPayable !== undefined && b.vendorPayable !== null && b.vendorPayable !== ''
+                  ? `${b.vendorCurrency || b.paymentCurrency || 'USD'} ${Number(b.vendorPayable).toFixed(2)}`
+                  : '--',
               vendorName: b.vendorName || '',
               vendorCurrency: b.vendorCurrency || '',
               totalPrice: Number(b.totalPrice) || 0,
@@ -398,7 +426,7 @@ export default function Bookings() {
               status: b.status || 'confirmed',
               city: b.city || 'Paris',
               region: b.region || '',
-              attractionImageUrl: b.attractionImageUrl || "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&q=80&w=600",
+              attractionImageUrl: b.attractionImageUrl || '',
               passengers: b.passengers || [],
               paymentCurrency: b.paymentCurrency,
               paymentPrice: b.paymentPrice,
@@ -411,77 +439,85 @@ export default function Bookings() {
           setFetchError(null);
         }
       }
-    } catch (_) {
-      // Backend not running on static host
+    } catch {
+      // Backend unavailable on static host
     }
 
-    // Direct Supabase query fallback (if configured, ensures admin can see live customer bookings on Hostinger static hosting!)
     if (!backendLoaded) {
       try {
         const { supabase, isSupabaseConfigured } = await import('../../lib/supabase');
         if (isSupabaseConfigured && supabase) {
           const { data, error } = await supabase.from('bookings').select('*');
           if (!error && Array.isArray(data)) {
-          backendBookings = data
-            .filter((b: any) => b && b.id && !String(b.id).startsWith('temp-'))
-            .map((b: any) => {
-            let passengers = [];
-            try {
-              if (b.passengers_json) {
-                passengers = typeof b.passengers_json === 'string' ? JSON.parse(b.passengers_json) : b.passengers_json;
-              }
-            } catch (_) {}
+            backendBookings = data
+              .filter((b: any) => b && b.id && !String(b.id).startsWith('temp-'))
+              .map((b: any) => {
+                let passengers = [];
+                try {
+                  if (b.passengers_json) {
+                    passengers =
+                      typeof b.passengers_json === 'string'
+                        ? JSON.parse(b.passengers_json)
+                        : b.passengers_json;
+                  }
+                } catch {
+                  // Ignore malformed JSON
+                }
 
-            return {
-              id: b.id,
-              bookingRef: b.pnr_number || b.id,
-              orderId: b.order_number || b.id,
-              order_number: b.order_number,
-              pnr_number: b.pnr_number,
-              customerName: b.guest_name || 'Registered Customer',
-              customerEmail: b.guest_email || 'customer@tiqsey.com',
-              customerPhone: b.guest_phone || '',
-              createdAt: b.created_at || '',
-              attractionId: b.attraction_id || '',
-              attractionName: b.attraction_name || '',
-              variant: 'General Admission Tickets',
-              vendorPayable: b.vendor_payable !== null && b.vendor_payable !== undefined && b.vendor_payable !== '' ? String(b.vendor_payable) : '--',
-              totalPrice: Number(b.total_price) || 0,
-              collectedAmount: Number(b.total_price) || 0,
-              travelers: Number(b.tickets_count) || 1,
-              children: Number(b.child_count) || 0,
-              bookingDate: b.booking_date || '',
-              status: b.status || 'confirmed',
-              city: b.city || '',
-              region: b.region || '',
-              attractionImageUrl: b.attraction_image_url || "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&q=80&w=600",
-              passengers,
-              timeslot: b.timeslot || '',
-              notes: b.notes || '',
-              vendorName: b.vendor_name || '',
-              vendorCurrency: b.vendor_currency || '',
-              paymentCurrency: b.payment_currency || '',
-              paymentPrice: b.payment_price,
-              paymentSymbol: b.payment_symbol || '',
-              assignedAgentId: b.assigned_agent_id || '',
-              assignedAgentName: b.assigned_agent_name || '',
-              assignedAgentEmail: b.assigned_agent_email || '',
-            };
-          });
-          backendLoaded = true;
-          setFetchError(null);
+                return {
+                  id: b.id,
+                  bookingRef: b.pnr_number || b.id,
+                  orderId: b.order_number || b.id,
+                  order_number: b.order_number,
+                  pnr_number: b.pnr_number,
+                  customerName: b.guest_name || 'Registered Customer',
+                  customerEmail: b.guest_email || 'customer@tiqsey.com',
+                  customerPhone: b.guest_phone || '',
+                  createdAt: b.created_at || '',
+                  attractionId: b.attraction_id || '',
+                  attractionName: b.attraction_name || '',
+                  variant: 'General Admission Tickets',
+                  vendorPayable:
+                    b.vendor_payable !== null &&
+                    b.vendor_payable !== undefined &&
+                    b.vendor_payable !== ''
+                      ? String(b.vendor_payable)
+                      : '--',
+                  totalPrice: Number(b.total_price) || 0,
+                  collectedAmount: Number(b.total_price) || 0,
+                  travelers: Number(b.tickets_count) || 1,
+                  children: Number(b.child_count) || 0,
+                  bookingDate: b.booking_date || '',
+                  status: b.status || 'confirmed',
+                  city: b.city || '',
+                  region: b.region || '',
+                  attractionImageUrl: b.attraction_image_url || '',
+                  passengers,
+                  timeslot: b.timeslot || '',
+                  notes: b.notes || '',
+                  vendorName: b.vendor_name || '',
+                  vendorCurrency: b.vendor_currency || '',
+                  paymentCurrency: b.payment_currency || '',
+                  paymentPrice: b.payment_price,
+                  paymentSymbol: b.payment_symbol || '',
+                  assignedAgentId: b.assigned_agent_id || '',
+                  assignedAgentName: b.assigned_agent_name || '',
+                  assignedAgentEmail: b.assigned_agent_email || '',
+                };
+              });
+            backendLoaded = true;
+            setFetchError(null);
+          }
         }
+      } catch (err) {
+        console.warn('[Admin Supabase Query Notice]:', err);
       }
-    } catch (err: any) {
-      console.warn("[Admin Supabase Query Notice]:", err);
     }
-  }
 
     if (!silent) {
-      await new Promise(r => setTimeout(r, 300));
+      await new Promise((r) => setTimeout(r, 200));
     }
-    
-    // Default High-Fidelity Mock Bookings based on screenshot & system data
+
     const defaultBookings: AdminBooking[] = [
       {
         id: 'book-default-2',
@@ -503,14 +539,13 @@ export default function Bookings() {
         timeslot: '12:00 AM',
         status: 'pending',
         city: 'Paris',
-        attractionImageUrl: 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&q=80&w=600',
         passengers: [
           { name: 'Bob Johnson', type: 'Adult' },
           { name: 'Jane Johnson', type: 'Adult' },
           { name: 'Billy Johnson', type: 'Child' },
-          { name: 'Sally Johnson', type: 'Child' }
+          { name: 'Sally Johnson', type: 'Child' },
         ],
-        notes: 'Requested morning slot if possible. Customer travels with two small children.'
+        notes: 'Requested morning slot if possible. Customer travels with two small children.',
       },
       {
         id: 'book-default-3',
@@ -531,13 +566,12 @@ export default function Bookings() {
         timeslot: '10:00 AM',
         status: 'confirmed',
         city: 'Paris',
-        attractionImageUrl: 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&q=80&w=600',
         passengers: [
           { name: 'Alice Smith', type: 'Adult' },
           { name: 'Tom Smith', type: 'Adult' },
-          { name: 'Lily Smith', type: 'Child' }
+          { name: 'Lily Smith', type: 'Child' },
         ],
-        notes: 'Auto-confirmed via Instant Booking API connection.'
+        notes: 'Auto-confirmed via Instant Booking API connection.',
       },
       {
         id: 'book-default-4',
@@ -557,12 +591,11 @@ export default function Bookings() {
         bookingDate: '2026-07-22',
         status: 'cancelled',
         city: 'Bali',
-        attractionImageUrl: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&q=80&w=600',
         passengers: [
           { name: 'Bob Johnson', type: 'Adult' },
-          { name: 'Jack Johnson', type: 'Adult' }
+          { name: 'Jack Johnson', type: 'Adult' },
         ],
-        notes: 'Cancelled by user due to sudden scheduling conflict. 100% refund voucher generated.'
+        notes: 'Cancelled by user due to sudden scheduling conflict. 100% refund voucher generated.',
       },
       {
         id: 'book-default-1',
@@ -582,11 +615,8 @@ export default function Bookings() {
         bookingDate: '2026-07-08',
         status: 'completed',
         city: 'Paris',
-        attractionImageUrl: 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&q=85&w=1200',
-        passengers: [
-          { name: 'Emma Watson', type: 'Adult' }
-        ],
-        notes: 'Standard priority ticket issued.'
+        passengers: [{ name: 'Emma Watson', type: 'Adult' }],
+        notes: 'Standard priority ticket issued.',
       },
       {
         id: 'book-default-5',
@@ -606,35 +636,33 @@ export default function Bookings() {
         bookingDate: '2026-07-28',
         status: 'rejected',
         city: 'Barcelona',
-        attractionImageUrl: 'https://images.unsplash.com/photo-1511527661048-7fe73d85e9a4?auto=format&fit=crop&q=85&w=1200',
         passengers: [
           { name: 'David Beckham', type: 'Adult' },
           { name: 'Victoria Beckham', type: 'Adult' },
           { name: 'Brooklyn Beckham', type: 'Adult' },
           { name: 'Romeo Beckham', type: 'Youth' },
-          { name: 'Cruz Beckham', type: 'Youth' }
+          { name: 'Cruz Beckham', type: 'Youth' },
         ],
-        notes: 'Prefers audio guides in English and Spanish.'
-      }
+        notes: 'Prefers audio guides in English and Spanish.',
+      },
     ];
 
-    
-    // Try to load cached admin state to preserve status changes on mock data
     let baseBookings = [...defaultBookings];
     try {
       const cached = localStorage.getItem('tiqsey_admin_bookings');
       if (cached) {
-         const parsed = JSON.parse(cached);
-         baseBookings = baseBookings.map(db => {
-           const found = parsed.find((p) => p.id === db.id);
-           return found ? { ...db, ...found } : db;
-         });
+        const parsed = JSON.parse(cached);
+        baseBookings = baseBookings.map((db) => {
+          const found = parsed.find((p: any) => p.id === db.id);
+          return found ? { ...db, ...found } : db;
+        });
       }
-    } catch(e) {}
+    } catch {
+      // Ignore malformed cache
+    }
 
     const allBookings: AdminBooking[] = [];
 
-    // Scan localStorage for real client bookings
     for (let i = 0; i < localStorage.length; i++) {
       try {
         const key = localStorage.key(i);
@@ -646,9 +674,8 @@ export default function Bookings() {
               const userId = key.replace('tiqsey_bookings_', '');
               let userName = 'Registered User';
               let userEmail = 'user@tiqsey.com';
-              let userPhone = '+1 (555) 123-4567';
-              
-              // Resolve real user details
+              const userPhone = '+1 (555) 123-4567';
+
               try {
                 const usersRaw = localStorage.getItem('tiqsey_users');
                 if (usersRaw) {
@@ -659,11 +686,12 @@ export default function Bookings() {
                     userEmail = found.email;
                   }
                 }
-              } catch (_) {}
+              } catch {
+                // Ignore
+              }
 
               userBookings.forEach((b: any, idx: number) => {
                 const bId = b.id || `real-${userId}-${idx}`;
-                // Avoid duplicating
                 if (!allBookings.some((ab) => ab.id === bId)) {
                   allBookings.push({
                     id: bId,
@@ -674,7 +702,11 @@ export default function Bookings() {
                     customerName: b.guestInfo?.name || userName,
                     customerEmail: b.guestInfo?.email || userEmail,
                     customerPhone: b.guestInfo?.phone || userPhone,
-                    createdAt: b.createdAt || (b.bookingDate && !isNaN(new Date(b.bookingDate).getTime()) ? new Date(b.bookingDate).toLocaleDateString() : new Date().toLocaleDateString()) + ' 09:15 AM',
+                    createdAt:
+                      b.createdAt ||
+                      (b.bookingDate && !isNaN(new Date(b.bookingDate).getTime())
+                        ? new Date(b.bookingDate).toLocaleDateString()
+                        : new Date().toLocaleDateString()) + ' 09:15 AM',
                     attractionId: b.attractionId,
                     attractionName: b.attractionName,
                     variant: b.variant || 'General Admission Tickets',
@@ -685,13 +717,12 @@ export default function Bookings() {
                     bookingDate: b.bookingDate,
                     status: b.status || 'confirmed',
                     city: b.city || 'Paris',
-                    attractionImageUrl: b.attractionImageUrl || "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&q=80&w=600",
-                    passengers: b.passengers || b.guestInfo?.passengers || [
-                      { name: b.guestInfo?.name || userName, type: 'Adult' }
-                    ],
+                    attractionImageUrl: b.attractionImageUrl || '',
+                    passengers: b.passengers ||
+                      b.guestInfo?.passengers || [{ name: b.guestInfo?.name || userName, type: 'Adult' }],
                     paymentCurrency: b.paymentCurrency,
                     paymentPrice: b.paymentPrice,
-                    paymentSymbol: b.paymentSymbol
+                    paymentSymbol: b.paymentSymbol,
                   });
                 }
               });
@@ -703,12 +734,10 @@ export default function Bookings() {
       }
     }
 
-    // Merge backend bookings into allBookings if they aren't already there
     backendBookings.forEach((bb) => {
       if (!allBookings.some((ab) => ab.id === bb.id)) {
         allBookings.push(bb);
       } else {
-        // Prefer the backend database version since it's the single source of truth for the system
         const idx = allBookings.findIndex((ab) => ab.id === bb.id);
         allBookings[idx] = bb;
       }
@@ -725,10 +754,11 @@ export default function Bookings() {
         return false;
       });
     } else {
-      // Merge, preserving local admin notes & vendor metadata if backend record doesn't have them
       finalBookings = [...baseBookings];
       allBookings.forEach((ab) => {
-        const existingIndex = finalBookings.findIndex((fb) => fb.id === ab.id || (fb.bookingRef && fb.bookingRef === ab.bookingRef));
+        const existingIndex = finalBookings.findIndex(
+          (fb) => fb.id === ab.id || (fb.bookingRef && fb.bookingRef === ab.bookingRef)
+        );
         if (existingIndex > -1) {
           const prev = finalBookings[existingIndex];
           finalBookings[existingIndex] = {
@@ -739,7 +769,10 @@ export default function Bookings() {
             variant: ab.variant || prev.variant || 'General Admission Tickets',
             vendorName: ab.vendorName || prev.vendorName || '',
             vendorCurrency: ab.vendorCurrency || prev.vendorCurrency || '',
-            vendorPayable: ab.vendorPayable && ab.vendorPayable !== '--' ? ab.vendorPayable : prev.vendorPayable || '--',
+            vendorPayable:
+              ab.vendorPayable && ab.vendorPayable !== '--'
+                ? ab.vendorPayable
+                : prev.vendorPayable || '--',
             children: ab.children ?? prev.children,
             assignedAgentId: ab.assignedAgentId ?? prev.assignedAgentId ?? '',
             assignedAgentName: ab.assignedAgentName ?? prev.assignedAgentName ?? '',
@@ -751,49 +784,50 @@ export default function Bookings() {
       });
     }
 
-    // Distribute mock properties to ensure filters work
     const getMockIndex = (str: string, max: number) => {
       let sum = 0;
       for (let i = 0; i < str.length; i++) sum += str.charCodeAt(i);
       return sum % max;
     };
-    const mockSources = ['Direct Booking', 'Quotation Booking', 'Offline Booking', 'Custom Booking', 'Pay At Venue Booking', 'Agent Booking'];
-    const mockTypes = ['B2B', 'B2C', 'B2B2B', 'B2B2C', 'Internal Booking'];
+    const mockSources = [
+      'Direct Booking',
+      'Quotation Booking',
+      'Offline Booking',
+      'Custom Booking',
+      'Pay At Venue Booking',
+      'Agent Booking',
+    ];
+    const mockTypes = ['Owned', 'Resold via Partner', 'Resold via Us'];
     const mockReviews = ['With Review', 'Without Review'];
 
-    finalBookings = finalBookings.map(b => {
-      return {
-        ...b,
-        status: b.status || 'confirmed',
-        source: b.source || mockSources[getMockIndex(b.id, mockSources.length)],
-        type: b.type || mockTypes[getMockIndex(b.id + 't', mockTypes.length)],
-        review: b.review || mockReviews[getMockIndex(b.id + 'r', mockReviews.length)]
-      };
-    });
+    finalBookings = finalBookings.map((b) => ({
+      ...b,
+      status: b.status || 'confirmed',
+      source: b.source || mockSources[getMockIndex(b.id, mockSources.length)],
+      type: b.type || mockTypes[getMockIndex(b.id + 't', mockTypes.length)],
+      review: b.review || mockReviews[getMockIndex(b.id + 'r', mockReviews.length)],
+    }));
 
-    // Sort by Created At reverse (or ID reverse) to make newest first
     finalBookings.sort((a, b) => {
       const dateA = new Date(a.createdAt).getTime();
       const dateB = new Date(b.createdAt).getTime();
       const hasA = !isNaN(dateA);
       const hasB = !isNaN(dateB);
-      
-      if (hasA && hasB) {
-        if (dateB !== dateA) {
-          return dateB - dateA;
-        }
-      } else if (hasA) {
-        return -1; // Place valid dates first
-      } else if (hasB) {
+
+      if (hasA && hasB && dateB !== dateA) {
+        return dateB - dateA;
+      } else if (hasA && !hasB) {
+        return -1;
+      } else if (!hasA && hasB) {
         return 1;
       }
       return b.id.localeCompare(a.id);
     });
+
     setBookings(finalBookings);
 
-    // Keep selectedBooking in sync in real-time if it is currently open
     if (selectedBookingRef.current) {
-      const updatedSelected = finalBookings.find(b => b.id === selectedBookingRef.current?.id);
+      const updatedSelected = finalBookings.find((b) => b.id === selectedBookingRef.current?.id);
       if (updatedSelected) {
         if (JSON.stringify(updatedSelected) !== JSON.stringify(selectedBookingRef.current)) {
           setSelectedBooking(updatedSelected);
@@ -813,7 +847,6 @@ export default function Bookings() {
     selectedBookingRef.current = selectedBooking;
   }, [selectedBooking]);
 
-  // Load bookings & attractions catalog on mount and keep synchronized with backend updates
   useEffect(() => {
     loadBookings(false);
     void refreshAttractionsFromServer(false);
@@ -852,14 +885,13 @@ export default function Bookings() {
         if (!cancelled) setAssignableAgents(list);
       })
       .catch(() => {
-        // Non-blocking fallback when backend route is unavailable
+        // Non-blocking fallback
       });
     return () => {
       cancelled = true;
     };
   }, [canAssignAgent]);
 
-  // Sync state back to individual customer's bookings in localStorage if applicable
   const syncToCustomerStorage = (updatedBooking: AdminBooking) => {
     try {
       for (let i = 0; i < localStorage.length; i++) {
@@ -878,14 +910,13 @@ export default function Bookings() {
                     status: updatedBooking.status,
                     bookingDate: updatedBooking.bookingDate,
                     ticketsCount: updatedBooking.travelers,
-                    totalPrice: updatedBooking.totalPrice
+                    totalPrice: updatedBooking.totalPrice,
                   };
                 }
                 return b;
               });
               if (changed) {
                 localStorage.setItem(key, JSON.stringify(updatedList));
-                console.log('Successfully synced customer booking in localStorage:', key);
               }
             }
           }
@@ -896,12 +927,13 @@ export default function Bookings() {
     }
   };
 
-  // Authoritative Booking Status Transition handler (Confirm / Reject / Cancel)
   const transitionBookingStatus = async (
     id: string,
     request: BookingTransitionRequest
   ): Promise<BookingTransitionResponse> => {
-    const targetBooking = bookings.find((b) => b.id === id) || (selectedBooking?.id === id ? selectedBooking : null);
+    const targetBooking =
+      bookings.find((b) => b.id === id) ||
+      (selectedBooking?.id === id ? selectedBooking : null);
     if (!targetBooking) {
       triggerToast('Booking record could not be found.', 'error');
       return { ok: false, error: 'Booking not found.' };
@@ -915,7 +947,6 @@ export default function Bookings() {
         ? 'rejected'
         : 'cancelled');
 
-    // Frontend state-machine & policy pre-validation
     const localValidation = validateBookingStatusTransition({
       currentStatus: targetBooking.status,
       targetStatus,
@@ -976,7 +1007,6 @@ export default function Bookings() {
         apiActivityLog = res.data?.activityLog;
         apiEmailNotification = res.data?.emailNotification;
       } else {
-        // Static/offline preview fallback: keep strict local state & sync directly to Supabase
         const fallbackNote = `[${resolvedStatus.toUpperCase()}]${
           request.reason ? ` Reason: ${request.reason}` : ''
         }${request.comment ? ` | Note: ${request.comment}` : ''}`;
@@ -1002,11 +1032,12 @@ export default function Bookings() {
     }
     try {
       localStorage.setItem('tiqsey_admin_bookings', JSON.stringify(updatedList));
-    } catch (_) {}
+    } catch {
+      // Ignore storage errors
+    }
     syncToCustomerStorage(updatedRecord);
 
     if (!apiActivityLog) {
-      // Best-effort Supabase mirror when backend API is unavailable
       saveBookingToBackend(updatedRecord);
     }
 
@@ -1019,7 +1050,6 @@ export default function Bookings() {
     };
   };
 
-  // Save/Update operations (still validates transitions via shared workflow rules)
   const updateBookingStatus = (id: string, newStatus: string) => {
     const targetBooking = bookings.find((b) => b.id === id);
     if (!targetBooking) return;
@@ -1050,16 +1080,17 @@ export default function Bookings() {
   };
 
   const updateBookingDetails = (updatedBooking: AdminBooking) => {
-    const updated = bookings.map((b) => b.id === updatedBooking.id ? updatedBooking : b);
+    const updated = bookings.map((b) => (b.id === updatedBooking.id ? updatedBooking : b));
     setBookings(updated);
     if (selectedBooking?.id === updatedBooking.id) {
       setSelectedBooking(updatedBooking);
     }
     try {
       localStorage.setItem('tiqsey_admin_bookings', JSON.stringify(updated));
-    } catch (_) {}
+    } catch {
+      // Ignore
+    }
     syncToCustomerStorage(updatedBooking);
-    // Sync to Backend Database
     saveBookingToBackend(updatedBooking);
     triggerToast('Booking details updated successfully', 'success');
   };
@@ -1141,25 +1172,6 @@ export default function Bookings() {
     }
   };
 
-  const handleCancel = async (id: string) => {
-    if (!cancellationReason.trim()) {
-      triggerToast('A cancellation reason is required.', 'error');
-      return;
-    }
-    showLoader();
-    const res = await transitionBookingStatus(id, {
-      action: 'cancel',
-      targetStatus: 'cancelled',
-      reason: cancellationReason.trim(),
-    });
-    if (res.ok) {
-      setIsCancelling(false);
-      setCancellationReason('');
-    }
-    hideLoader();
-  };
-
-  // Helper to parse date string into Local date format for comparison
   const getLocalDate = (dStr: string) => {
     if (!dStr) return null;
     const ymdRegex = /^(\d{4})-(\d{2})-(\d{2})/;
@@ -1175,7 +1187,6 @@ export default function Bookings() {
     return new Date(d.getFullYear(), d.getMonth(), d.getDate());
   };
 
-  // Synchronized Regions & Destinations catalog (frontend + backend attractions + bookings)
   const syncedCatalog = useMemo(
     () => buildSyncedGeographyCatalog(bookings),
     [bookings, attractionsRev]
@@ -1187,12 +1198,11 @@ export default function Bookings() {
     [syncedCatalog, drawerRegion]
   );
 
-  // Filter & Search logic
   const filteredBookings = useMemo(() => {
     return bookings.filter((b) => {
-      // 1. Search Query
       const q = searchQuery.toLowerCase().trim();
-      const matchesSearch = !q || 
+      const matchesSearch =
+        !q ||
         (b.orderId || '').toLowerCase().includes(q) ||
         (b.bookingRef || '').toLowerCase().includes(q) ||
         (b.order_number || '').toLowerCase().includes(q) ||
@@ -1202,69 +1212,51 @@ export default function Bookings() {
         (b.customerPhone || '').toLowerCase().includes(q) ||
         (b.attractionName || '').toLowerCase().includes(q);
 
-      // 2. Order System Tab (Orders vs Old System Orders)
       const isLegacyOrder =
         ['old_system', 'old system', 'legacy'].includes((b.source || '').toLowerCase()) ||
         String(b.orderId || '').toUpperCase().startsWith('OLD-');
       const matchesSystemTab =
         selectedOrderSystemTab === 'orders' ? !isLegacyOrder : isLegacyOrder;
 
-      // 3. Region, Destination & GEO Filter
       const bookingRegion = syncedCatalog.resolveRegionForRecord(b);
       const matchesLocation = appliedWithoutGeo
         ? !b.city || b.city.trim() === ''
         : (regionFilter === 'All' || bookingRegion.toLowerCase() === regionFilter.toLowerCase()) &&
-          (destinationFilter === 'All' || (b.city || '').trim().toLowerCase() === destinationFilter.toLowerCase());
+          (destinationFilter === 'All' ||
+            (b.city || '').trim().toLowerCase() === destinationFilter.toLowerCase());
 
-      // 3b. Agent / Vendor Filter
       const matchesAgent =
         !appliedAgent ||
         (b.vendorName || '').toLowerCase() === appliedAgent.toLowerCase() ||
         (b.assignedAgentName || '').toLowerCase() === appliedAgent.toLowerCase() ||
         (b.source || '').toLowerCase() === appliedAgent.toLowerCase();
-        
-      // 4. Drawer Status Filters
+
       let matchesDrawerStatus = true;
       if (appliedDrawerStatuses.length > 0) {
-        // Map drawer readable statuses to actual data statuses
         const statusMap: Record<string, string> = {
           'Cart Abandoned': 'cart_abandoned',
           'Payment Due': 'payment_due',
-          'Confirmed': 'confirmed',
-          'Completed': 'completed',
+          Confirmed: 'confirmed',
+          Completed: 'completed',
           'Confirmation Pending': 'pending',
-          'Cancelled': 'cancelled',
-          'Rejected': 'rejected',
+          Cancelled: 'cancelled',
+          Rejected: 'rejected',
           'Partial Paid': 'partial_paid',
-          'Will Be Cart Abandoned': 'will_be_cart_abandoned'
+          'Will Be Cart Abandoned': 'will_be_cart_abandoned',
         };
-        const activeDataStatuses = appliedDrawerStatuses.map(s => statusMap[s] || s.toLowerCase().replace(/ /g, '_'));
-        if (activeDataStatuses.length > 0) {
-          matchesDrawerStatus = activeDataStatuses.includes(b.status);
-        } else {
-          matchesDrawerStatus = false;
-        }
+        const activeDataStatuses = appliedDrawerStatuses.map(
+          (s) => statusMap[s] || s.toLowerCase().replace(/ /g, '_')
+        );
+        matchesDrawerStatus = activeDataStatuses.includes(b.status);
       }
 
-      // Drawer Types Filter
-      let matchesDrawerType = true;
-      if (appliedDrawerTypes.length > 0) {
-        matchesDrawerType = appliedDrawerTypes.includes(b.type || '');
-      }
+      const matchesDrawerType =
+        appliedDrawerTypes.length === 0 || appliedDrawerTypes.includes(b.type || '');
+      const matchesDrawerSource =
+        appliedDrawerSources.length === 0 || appliedDrawerSources.includes(b.source || '');
+      const matchesDrawerReview =
+        appliedDrawerReviews.length === 0 || appliedDrawerReviews.includes(b.review || '');
 
-      // Drawer Sources Filter
-      let matchesDrawerSource = true;
-      if (appliedDrawerSources.length > 0) {
-        matchesDrawerSource = appliedDrawerSources.includes(b.source || '');
-      }
-
-      // Drawer Reviews Filter
-      let matchesDrawerReview = true;
-      if (appliedDrawerReviews.length > 0) {
-        matchesDrawerReview = appliedDrawerReviews.includes(b.review || '');
-      }
-
-      // 5. Created At Date Filter
       let matchesCreatedAt = true;
       const bCreated = getLocalDate(b.createdAt);
       if (bCreated) {
@@ -1278,9 +1270,8 @@ export default function Bookings() {
         }
       }
 
-      // 6. Invoice Due Date Filter
       let matchesInvoiceDue = true;
-      const bInvoiceDue = getLocalDate(b.bookingDate); // Defaulting to travel date as mock due date proxy
+      const bInvoiceDue = getLocalDate(b.bookingDate);
       if (bInvoiceDue) {
         if (appliedInvoiceDueStart) {
           const start = getLocalDate(appliedInvoiceDueStart);
@@ -1292,7 +1283,6 @@ export default function Bookings() {
         }
       }
 
-      // 7. Date of Travel Filter
       let matchesTravelDate = true;
       const bTravel = getLocalDate(b.bookingDate);
       if (bTravel) {
@@ -1306,12 +1296,24 @@ export default function Bookings() {
         }
       }
 
-      return matchesSearch && matchesSystemTab && matchesLocation && matchesAgent && matchesDrawerStatus && matchesCreatedAt && matchesInvoiceDue && matchesTravelDate && matchesDrawerType && matchesDrawerSource && matchesDrawerReview;
+      return (
+        matchesSearch &&
+        matchesSystemTab &&
+        matchesLocation &&
+        matchesAgent &&
+        matchesDrawerStatus &&
+        matchesCreatedAt &&
+        matchesInvoiceDue &&
+        matchesTravelDate &&
+        matchesDrawerType &&
+        matchesDrawerSource &&
+        matchesDrawerReview
+      );
     });
   }, [
-    bookings, 
-    searchQuery, 
-    selectedOrderSystemTab, 
+    bookings,
+    searchQuery,
+    selectedOrderSystemTab,
     regionFilter,
     destinationFilter,
     appliedWithoutGeo,
@@ -1326,36 +1328,61 @@ export default function Bookings() {
     appliedDrawerTypes,
     appliedDrawerSources,
     appliedDrawerReviews,
-    syncedCatalog
+    syncedCatalog,
   ]);
+
+  // Reset pagination whenever filters/search/tab change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    searchQuery,
+    selectedOrderSystemTab,
+    regionFilter,
+    destinationFilter,
+    appliedWithoutGeo,
+    appliedAgent,
+    appliedDrawerStatuses,
+    appliedCreatedAtStart,
+    appliedCreatedAtEnd,
+    appliedInvoiceDueStart,
+    appliedInvoiceDueEnd,
+    appliedTravelStart,
+    appliedTravelEnd,
+    appliedDrawerTypes,
+    appliedDrawerSources,
+    appliedDrawerReviews,
+  ]);
+
+  const paginatedBookings = useMemo(() => {
+    const start = (currentPage - 1) * itemsPerPage;
+    return filteredBookings.slice(start, start + itemsPerPage);
+  }, [filteredBookings, currentPage, itemsPerPage]);
 
   const agents = useMemo(() => {
     const set = new Set<string>();
-    bookings.forEach(b => {
+    bookings.forEach((b) => {
       if (b.vendorName && b.vendorName.trim()) set.add(b.vendorName.trim());
       if (b.assignedAgentName && b.assignedAgentName.trim()) set.add(b.assignedAgentName.trim());
     });
     return Array.from(set).sort();
   }, [bookings]);
 
-  // Statistics (tab-scoped KPI counts + system tab counts)
   const stats = useMemo(() => {
     const isLegacy = (b: AdminBooking) =>
       ['old_system', 'old system', 'legacy'].includes((b.source || '').toLowerCase()) ||
       String(b.orderId || '').toUpperCase().startsWith('OLD-');
 
-    const currentSystemOrders = bookings.filter(b => !isLegacy(b));
-    const oldSystemOrders = bookings.filter(b => isLegacy(b));
+    const currentSystemOrders = bookings.filter((b) => !isLegacy(b));
+    const oldSystemOrders = bookings.filter((b) => isLegacy(b));
     const scoped = selectedOrderSystemTab === 'orders' ? currentSystemOrders : oldSystemOrders;
 
     const totalCount = scoped.length;
-    const pendingCount = scoped.filter(b => b.status === 'pending').length;
-    const confirmedCount = scoped.filter(b => b.status === 'confirmed').length;
-    const completedCount = scoped.filter(b => b.status === 'completed').length;
-    const cancelledCount = scoped.filter(b => b.status === 'cancelled').length;
-    const rejectedCount = scoped.filter(b => b.status === 'rejected').length;
+    const pendingCount = scoped.filter((b) => b.status === 'pending').length;
+    const confirmedCount = scoped.filter((b) => b.status === 'confirmed').length;
+    const completedCount = scoped.filter((b) => b.status === 'completed').length;
+    const cancelledCount = scoped.filter((b) => b.status === 'cancelled').length;
     const totalRev = scoped
-      .filter(b => b.status === 'confirmed' || b.status === 'completed')
+      .filter((b) => b.status === 'confirmed' || b.status === 'completed')
       .reduce((sum, b) => sum + b.totalPrice, 0);
 
     return {
@@ -1366,10 +1393,25 @@ export default function Bookings() {
       confirmed: confirmedCount,
       completed: completedCount,
       cancelled: cancelledCount,
-      rejected: rejectedCount,
-      revenue: totalRev
+      revenue: totalRev,
     };
   }, [bookings, selectedOrderSystemTab]);
+
+  const activeQuickStatus: QuickStatusKey = useMemo(() => {
+    if (appliedDrawerStatuses.length === 0) return 'all';
+    if (appliedDrawerStatuses.length === 1) {
+      const match = QUICK_STATUS_TABS.find(
+        (t) => t.drawerValues.length === 1 && t.drawerValues[0] === appliedDrawerStatuses[0]
+      );
+      if (match) return match.key;
+    }
+    return 'custom';
+  }, [appliedDrawerStatuses]);
+
+  const handleQuickStatusClick = (tab: (typeof QUICK_STATUS_TABS)[number]) => {
+    setAppliedDrawerStatuses(tab.drawerValues);
+    setDrawerStatuses(tab.drawerValues);
+  };
 
   const formatRoundedAmount = (booking: AdminBooking, amount: number) => {
     if (booking.paymentCurrency && booking.paymentPrice !== undefined) {
@@ -1383,13 +1425,43 @@ export default function Bookings() {
     return `USD ${Math.round(amount).toLocaleString('en-US')}`;
   };
 
-  // Download ticket proxy with duplicate-click guard
+  const formatTravelDate = (dateStr?: string) => {
+    if (!dateStr) return '—';
+    const parsed = new Date(dateStr);
+    if (isNaN(parsed.getTime())) return dateStr;
+    return parsed.toLocaleDateString('en-US', {
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+    });
+  };
+
+  const getStatusTextStyle = (rawStatus: string) => {
+    const norm = normalizeBookingStatus(rawStatus);
+    if (norm === 'pending') {
+      return 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300';
+    }
+    if (norm === 'confirmed') {
+      return 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
+    }
+    if (norm === 'completed' || norm === 'voucher_sent') {
+      return 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300';
+    }
+    if (norm === 'refunded') {
+      return 'bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300';
+    }
+    if (norm === 'cancelled' || norm === 'rejected') {
+      return 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300';
+    }
+    return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+  };
+
   const handleDownload = async (booking: AdminBooking) => {
     if (downloadingBookingId === booking.id) return;
     setDownloadingBookingId(booking.id);
     showLoader();
     try {
-      await new Promise(resolve => setTimeout(resolve, 240));
+      await new Promise((resolve) => setTimeout(resolve, 200));
       downloadTicketVoucher({
         bookingId: booking.id,
         bookingRef: booking.bookingRef,
@@ -1402,24 +1474,26 @@ export default function Bookings() {
         timeSlot: booking.timeslot || '11:15 AM - Standard Admission',
         passengerName: booking.customerName,
         ticketsCount: booking.travelers,
-        totalPrice: booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-          new Intl.NumberFormat('en-US', {
-            style: 'currency',
-            currency: booking.paymentCurrency,
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2
-          }).format(booking.paymentPrice)
-        ) : booking.totalPrice,
-        additionalPassengers: booking.passengers?.map(p => {
-          const names = p.name.split(' ');
-          return {
-            firstName: names[0] || 'Passenger',
-            lastName: names.slice(1).join(' ') || 'User',
-            type: p.type || 'Adult'
-          };
-        }) || []
+        totalPrice:
+          booking.paymentCurrency && booking.paymentPrice !== undefined
+            ? new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: booking.paymentCurrency,
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              }).format(booking.paymentPrice)
+            : booking.totalPrice,
+        additionalPassengers:
+          booking.passengers?.map((p) => {
+            const names = p.name.split(' ');
+            return {
+              firstName: names[0] || 'Passenger',
+              lastName: names.slice(1).join(' ') || 'User',
+              type: p.type || 'Adult',
+            };
+          }) || [],
       });
-      triggerToast(`Ticket Voucher downloaded successfully for ${booking.bookingRef}!`, 'success');
+      triggerToast(`Voucher downloaded for ${booking.bookingRef || booking.orderId}.`, 'success');
     } catch (e) {
       console.error('Error generating ticket download', e);
       triggerToast('Error issuing voucher. Please try again.', 'error');
@@ -1429,16 +1503,49 @@ export default function Bookings() {
     }
   };
 
+  const handleExportCsv = () => {
+    if (filteredBookings.length === 0) {
+      triggerToast('No orders to export for the current filters.', 'info');
+      return;
+    }
+    exportRowsToCsv(
+      `tiqsey-orders-${new Date().toISOString().slice(0, 10)}.csv`,
+      [
+        'Order ID',
+        'PNR',
+        'Activity',
+        'Destination',
+        'Customer Name',
+        'Customer Email',
+        'Travel Date',
+        'Guests',
+        'Amount',
+        'Status',
+        'Assigned Agent',
+      ],
+      filteredBookings.map((b) => [
+        b.orderId,
+        b.bookingRef || '',
+        b.attractionName,
+        b.city || '',
+        b.customerName,
+        b.customerEmail,
+        b.bookingDate || '',
+        b.travelers,
+        formatRoundedAmount(b, b.totalPrice),
+        formatBookingStatusLabel(b.status),
+        b.assignedAgentName || b.assignedAgentEmail || '',
+      ])
+    );
+    triggerToast(`Exported ${filteredBookings.length} orders to CSV.`, 'success');
+  };
+
   if (selectedBooking) {
     return (
       <div className="w-full pb-24 md:pb-12 overflow-x-clip">
         <BookingDetailsView
           booking={selectedBooking}
-          onBack={() => {
-            handleSelectBooking(null);
-            setIsRescheduling(false);
-            setIsCancelling(false);
-          }}
+          onBack={() => handleSelectBooking(null)}
           onUpdateStatus={updateBookingStatus}
           onTransitionStatus={transitionBookingStatus}
           onUpdateBooking={updateBookingDetails}
@@ -1450,16 +1557,21 @@ export default function Bookings() {
     );
   }
 
+  const advancedFilterCount =
+    (regionFilter !== 'All' ? 1 : 0) +
+    (destinationFilter !== 'All' ? 1 : 0) +
+    (appliedWithoutGeo ? 1 : 0) +
+    (appliedAgent ? 1 : 0) +
+    (activeQuickStatus === 'custom' ? appliedDrawerStatuses.length : 0) +
+    appliedDrawerTypes.length +
+    appliedDrawerSources.length +
+    appliedDrawerReviews.length +
+    (appliedCreatedAtStart || appliedCreatedAtEnd ? 1 : 0) +
+    (appliedInvoiceDueStart || appliedInvoiceDueEnd ? 1 : 0) +
+    (appliedTravelStart || appliedTravelEnd ? 1 : 0);
+
   const hasAnyActiveFilter =
-    regionFilter !== 'All' ||
-    destinationFilter !== 'All' ||
-    appliedWithoutGeo ||
-    Boolean(appliedAgent) ||
-    appliedDrawerStatuses.length > 0 ||
-    appliedDrawerTypes.length > 0 ||
-    appliedDrawerSources.length > 0 ||
-    appliedDrawerReviews.length > 0 ||
-    Boolean(appliedCreatedAtStart || appliedCreatedAtEnd || appliedInvoiceDueStart || appliedInvoiceDueEnd || appliedTravelStart || appliedTravelEnd);
+    advancedFilterCount > 0 || appliedDrawerStatuses.length > 0 || searchQuery.trim() !== '';
 
   const drawerSelectedCount =
     (drawerRegion !== 'All' ? 1 : 0) +
@@ -1474,62 +1586,294 @@ export default function Bookings() {
     (drawerInvoiceDueStart || drawerInvoiceDueEnd ? 1 : 0) +
     (drawerTravelStart || drawerTravelEnd ? 1 : 0);
 
+  // Active chips only for filters not already shown in the segmented status bar
+  const extraFilterChips = (() => {
+    const chips: Array<{ type: string; label: string; value: string }> = [];
+    if (activeQuickStatus === 'custom') {
+      appliedDrawerStatuses.forEach((s) =>
+        chips.push({ type: 'status', label: `Status: ${s}`, value: s })
+      );
+    }
+    appliedDrawerTypes.forEach((s) => chips.push({ type: 'type', label: s, value: s }));
+    appliedDrawerSources.forEach((s) => chips.push({ type: 'source', label: s, value: s }));
+    appliedDrawerReviews.forEach((s) => chips.push({ type: 'review', label: s, value: s }));
+    if (regionFilter !== 'All') {
+      chips.push({ type: 'region', label: `Region: ${regionFilter}`, value: regionFilter });
+    }
+    if (destinationFilter !== 'All') {
+      chips.push({
+        type: 'destination',
+        label: `Destination: ${destinationFilter}`,
+        value: destinationFilter,
+      });
+    }
+    if (appliedWithoutGeo) {
+      chips.push({ type: 'withoutGeo', label: 'Without GEO', value: 'withoutGeo' });
+    }
+    if (appliedAgent) {
+      chips.push({ type: 'agent', label: `Agent: ${appliedAgent}`, value: appliedAgent });
+    }
+    if (appliedCreatedAtStart || appliedCreatedAtEnd) {
+      chips.push({
+        type: 'createdAt',
+        label: `Created: ${appliedCreatedAtStart || 'Any'} – ${appliedCreatedAtEnd || 'Any'}`,
+        value: 'createdAt',
+      });
+    }
+    if (appliedInvoiceDueStart || appliedInvoiceDueEnd) {
+      chips.push({
+        type: 'invoiceDue',
+        label: `Due: ${appliedInvoiceDueStart || 'Any'} – ${appliedInvoiceDueEnd || 'Any'}`,
+        value: 'invoiceDue',
+      });
+    }
+    if (appliedTravelStart || appliedTravelEnd) {
+      chips.push({
+        type: 'travel',
+        label: `Travel: ${appliedTravelStart || 'Any'} – ${appliedTravelEnd || 'Any'}`,
+        value: 'travel',
+      });
+    }
+    return chips;
+  })();
+
+  const handleRemoveChip = (chip: { type: string; value: string }) => {
+    if (chip.type === 'status') {
+      const next = appliedDrawerStatuses.filter((s) => s !== chip.value);
+      setAppliedDrawerStatuses(next);
+      setDrawerStatuses(next);
+    } else if (chip.type === 'type') {
+      const next = appliedDrawerTypes.filter((s) => s !== chip.value);
+      setAppliedDrawerTypes(next);
+      setDrawerTypes(next);
+    } else if (chip.type === 'source') {
+      const next = appliedDrawerSources.filter((s) => s !== chip.value);
+      setAppliedDrawerSources(next);
+      setDrawerSources(next);
+    } else if (chip.type === 'review') {
+      const next = appliedDrawerReviews.filter((s) => s !== chip.value);
+      setAppliedDrawerReviews(next);
+      setDrawerReviews(next);
+    } else if (chip.type === 'region') {
+      setRegionFilter('All');
+      setDrawerRegion('All');
+    } else if (chip.type === 'destination') {
+      setDestinationFilter('All');
+      setDrawerDestination('All');
+    } else if (chip.type === 'withoutGeo') {
+      setAppliedWithoutGeo(false);
+      setDrawerWithoutGeo(false);
+    } else if (chip.type === 'agent') {
+      setAppliedAgent('');
+      setDrawerAgent('');
+    } else if (chip.type === 'createdAt') {
+      setAppliedCreatedAtStart('');
+      setAppliedCreatedAtEnd('');
+      setDrawerCreatedAtStart('');
+      setDrawerCreatedAtEnd('');
+    } else if (chip.type === 'invoiceDue') {
+      setAppliedInvoiceDueStart('');
+      setAppliedInvoiceDueEnd('');
+      setDrawerInvoiceDueStart('');
+      setDrawerInvoiceDueEnd('');
+    } else if (chip.type === 'travel') {
+      setAppliedTravelStart('');
+      setAppliedTravelEnd('');
+      setDrawerTravelStart('');
+      setDrawerTravelEnd('');
+    }
+  };
+
   return (
-    <div className="w-full pb-24 md:pb-12 overflow-x-clip">
-      <div className="space-y-5 bg-gradient-to-b from-[#f2f7ff] via-[#f6f9ff] to-[#f8fafc] dark:from-slate-950 dark:via-slate-950 dark:to-slate-900/90 rounded-2xl p-4 sm:p-6 border border-blue-100/70 dark:border-slate-800/80">
-
-        {fetchError && (
-          <div className="bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-medium font-sans">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
-              <span>
-                <strong>Database Connection Issue:</strong> Showing cached offline data only (Reason: {fetchError}). If you just started or deployed the app, the server may still be booting.
-              </span>
-            </div>
-            <button
-              onClick={() => loadBookings()}
-              className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap"
-            >
-              Retry Connection
-            </button>
+    <div className="w-full max-w-7xl mx-auto pb-20 md:pb-10 space-y-5 font-sans">
+      {fetchError && (
+        <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 px-4 py-3 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-medium">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>Showing cached offline data ({fetchError}).</span>
           </div>
-        )}
+          <button
+            type="button"
+            onClick={() => loadBookings(false)}
+            className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
-        {isBookingAgent && (
-          <div className="bg-[#edf4ff] dark:bg-sky-950/30 border border-blue-200/80 dark:border-sky-800/60 text-slate-700 dark:text-sky-200 px-4 py-2.5 rounded-xl flex items-center gap-2.5 text-xs font-medium font-sans">
-            <ShieldCheck className="w-4 h-4 text-[#0b66f5] dark:text-sky-400 shrink-0" />
-            <span>
-              Showing bookings assigned to your Booking Agent account ({user?.name || user?.email}).
-            </span>
-          </div>
-        )}
+      {isBookingAgent && (
+        <div className="bg-slate-100/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 px-4 py-2.5 rounded-xl flex items-center gap-2 text-xs font-medium">
+          <ShieldCheck className="w-4 h-4 text-[#0b66f5] dark:text-sky-400 shrink-0" />
+          <span>
+            Viewing bookings assigned to {user?.name || user?.email}.
+          </span>
+        </div>
+      )}
 
-        {/* Row 1: Page Header with Icon, Subtitle & Pill Actions */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#0b66f5] text-white flex items-center justify-center shadow-[0_4px_12px_rgba(11,102,245,0.28)] shrink-0">
-                <CalendarCheck2 className="w-5 h-5" strokeWidth={2.2} />
-              </div>
-              <h1 className="text-[24px] sm:text-[27px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
-                Orders
-              </h1>
-            </div>
-            <p className="text-[13px] sm:text-[13.5px] text-slate-500 dark:text-slate-400 font-medium">
-              Manage and track all orders from your travel platform
-            </p>
-          </div>
+      {/* Header Row */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            Orders
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+            Track customer bookings, review statuses, and manage ticket fulfillment.
+          </p>
+        </div>
 
-          <div className="flex items-center gap-2.5 self-start sm:self-auto">
+        <div className="flex items-center gap-2 shrink-0">
+          {canExport && (
             <button
               type="button"
-              onClick={() => loadBookings(false)}
-              disabled={isRefreshing}
-              className="h-[38px] px-4 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-[13px] font-semibold text-slate-700 dark:text-slate-200 transition-all cursor-pointer shadow-[0_2px_8px_rgba(15,23,42,0.05)] inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+              onClick={handleExportCsv}
+              className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400 ${isRefreshing ? 'animate-spin' : ''}`} strokeWidth={2.2} />
-              Refresh
+              <Download className="w-3.5 h-3.5 text-slate-500" />
+              <span>Export CSV</span>
             </button>
+          )}
+          <button
+            type="button"
+            onClick={() => loadBookings(false)}
+            disabled={isRefreshing}
+            className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 text-slate-500 ${isRefreshing ? 'animate-spin' : ''}`}
+            />
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Compact Single-Surface Summary Strip */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 rounded-xl grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 dark:divide-slate-800">
+        <div className="px-4 py-3.5">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Orders</p>
+          <p className="text-xl font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
+            {stats.total.toLocaleString()}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => handleQuickStatusClick(QUICK_STATUS_TABS[1])}
+          className="px-4 py-3.5 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+        >
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Pending Review</p>
+          <p className="text-xl font-bold text-amber-600 dark:text-amber-400 mt-0.5 tabular-nums">
+            {stats.pending.toLocaleString()}
+          </p>
+        </button>
+
+        <div className="px-4 py-3.5">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            Confirmed & Completed
+          </p>
+          <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 tabular-nums">
+            {(stats.confirmed + stats.completed).toLocaleString()}
+          </p>
+        </div>
+
+        <div className="px-4 py-3.5">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            Confirmed Revenue
+          </p>
+          <p className="text-xl font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
+            ${Math.round(stats.revenue).toLocaleString('en-US')}
+          </p>
+        </div>
+      </div>
+
+      {/* Unified Filter & Search Toolbar */}
+      <div className="space-y-2.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          {/* Status Quick Filter Tabs */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center p-1 bg-slate-100/90 dark:bg-slate-800/80 rounded-lg border border-slate-200/60 dark:border-slate-800 overflow-x-auto max-w-full">
+              {QUICK_STATUS_TABS.map((tab) => {
+                const isActive = activeQuickStatus === tab.key;
+                const count =
+                  tab.key === 'all'
+                    ? stats.total
+                    : tab.key === 'pending'
+                    ? stats.pending
+                    : tab.key === 'confirmed'
+                    ? stats.confirmed
+                    : tab.key === 'completed'
+                    ? stats.completed
+                    : stats.cancelled;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => handleQuickStatusClick(tab)}
+                    className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+                      isActive
+                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-semibold'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span className="text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {stats.oldSystemCount > 0 && (
+              <div className="inline-flex items-center p-1 bg-slate-100/90 dark:bg-slate-800/80 rounded-lg border border-slate-200/60 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrderSystemTab('orders')}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    selectedOrderSystemTab === 'orders'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-semibold'
+                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                  }`}
+                >
+                  Current
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrderSystemTab('old_system')}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    selectedOrderSystemTab === 'old_system'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-semibold'
+                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                  }`}
+                >
+                  Legacy ({stats.oldSystemCount})
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Search & Filters Button */}
+          <div className="flex items-center gap-2 w-full lg:w-auto">
+            <div className="relative flex-1 lg:w-72">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search order ID, PNR, customer..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full h-9 pl-9 pr-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 transition-all"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
 
             <button
               type="button"
@@ -1552,560 +1896,493 @@ export default function Bookings() {
                 }
                 setShowFilters(!showFilters);
               }}
-              className={`h-[38px] px-4 rounded-full border text-[13px] font-semibold transition-all cursor-pointer shadow-[0_2px_8px_rgba(15,23,42,0.05)] inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 ${
-                showFilters || hasAnyActiveFilter
-                  ? 'bg-[#edf4ff] dark:bg-blue-500/15 border-[#0b66f5]/50 text-[#0b66f5] dark:text-blue-300'
-                  : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+              className={`h-9 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                showFilters || advancedFilterCount > 0
+                  ? 'border-[#0b66f5] bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
+                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             >
-              <Filter className="w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400" strokeWidth={2.2} />
+              <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Filters</span>
-              {hasAnyActiveFilter && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[#0b66f5]" />
+              {advancedFilterCount > 0 && (
+                <span className="text-[11px] font-bold tabular-nums">({advancedFilterCount})</span>
               )}
-              <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
             </button>
           </div>
         </div>
 
-        {/* Row 2: Joined Search Bar */}
-        <div className="w-full">
-          <form
-            onSubmit={(e) => e.preventDefault()}
-            className="flex items-stretch w-full sm:max-w-[420px] h-[46px] bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-700 rounded-xl focus-within:border-[#0b66f5] focus-within:ring-2 focus-within:ring-[#0b66f5]/15 transition-all overflow-hidden shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
-          >
-            <div className="relative flex-1 min-w-0 flex items-center h-full">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Search for Orders..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-full bg-transparent pl-10 pr-8 text-[13.5px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-            <button
-              type="submit"
-              aria-label="Search orders"
-              className="w-[48px] shrink-0 bg-[#0b66f5] hover:bg-[#0955cf] active:bg-[#0849b3] text-white flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <Search className="w-4 h-4" strokeWidth={2.4} />
-            </button>
-          </form>
-        </div>
-
-        {/* Row 3: Applied Filter Chips (warm soft amber pill style with info icon) */}
-        {(() => {
-          const activeFilters = [
-            ...appliedDrawerStatuses.map(s => ({ type: 'status', label: s, value: s })),
-            ...appliedDrawerTypes.map(s => ({ type: 'type', label: s, value: s })),
-            ...appliedDrawerSources.map(s => ({ type: 'source', label: s, value: s })),
-            ...appliedDrawerReviews.map(s => ({ type: 'review', label: s, value: s })),
-          ];
-
-          if (appliedCreatedAtStart || appliedCreatedAtEnd) {
-            activeFilters.push({ type: 'createdAt', label: `Created: ${appliedCreatedAtStart || 'Any'} - ${appliedCreatedAtEnd || 'Any'}`, value: 'createdAt' });
-          }
-          if (appliedInvoiceDueStart || appliedInvoiceDueEnd) {
-            activeFilters.push({ type: 'invoiceDue', label: `Due: ${appliedInvoiceDueStart || 'Any'} - ${appliedInvoiceDueEnd || 'Any'}`, value: 'invoiceDue' });
-          }
-          if (appliedTravelStart || appliedTravelEnd) {
-            activeFilters.push({ type: 'travel', label: `Travel: ${appliedTravelStart || 'Any'} - ${appliedTravelEnd || 'Any'}`, value: 'travel' });
-          }
-          if (regionFilter !== 'All') {
-            activeFilters.push({ type: 'region', label: `Region: ${regionFilter}`, value: regionFilter });
-          }
-          if (destinationFilter !== 'All') {
-            activeFilters.push({ type: 'destination', label: `Destination: ${destinationFilter}`, value: destinationFilter });
-          }
-          if (appliedWithoutGeo) {
-            activeFilters.push({ type: 'withoutGeo', label: 'Without GEO', value: 'withoutGeo' });
-          }
-          if (appliedAgent) {
-            activeFilters.push({ type: 'agent', label: `Agent: ${appliedAgent}`, value: appliedAgent });
-          }
-
-          const handleRemoveFilter = (filter: { type: string; value: string }) => {
-            if (filter.type === 'status') {
-              const newStatuses = appliedDrawerStatuses.filter(s => s !== filter.value);
-              setAppliedDrawerStatuses(newStatuses);
-              setDrawerStatuses(newStatuses);
-            } else if (filter.type === 'type') {
-              const newTypes = appliedDrawerTypes.filter(s => s !== filter.value);
-              setAppliedDrawerTypes(newTypes);
-              setDrawerTypes(newTypes);
-            } else if (filter.type === 'source') {
-              const newSources = appliedDrawerSources.filter(s => s !== filter.value);
-              setAppliedDrawerSources(newSources);
-              setDrawerSources(newSources);
-            } else if (filter.type === 'review') {
-              const newReviews = appliedDrawerReviews.filter(s => s !== filter.value);
-              setAppliedDrawerReviews(newReviews);
-              setDrawerReviews(newReviews);
-            } else if (filter.type === 'createdAt') {
-              setAppliedCreatedAtStart('');
-              setAppliedCreatedAtEnd('');
-              setDrawerCreatedAtStart('');
-              setDrawerCreatedAtEnd('');
-            } else if (filter.type === 'invoiceDue') {
-              setAppliedInvoiceDueStart('');
-              setAppliedInvoiceDueEnd('');
-              setDrawerInvoiceDueStart('');
-              setDrawerInvoiceDueEnd('');
-            } else if (filter.type === 'travel') {
-              setAppliedTravelStart('');
-              setAppliedTravelEnd('');
-              setDrawerTravelStart('');
-              setDrawerTravelEnd('');
-            } else if (filter.type === 'region') {
-              setRegionFilter('All');
-              setDrawerRegion('All');
-            } else if (filter.type === 'destination') {
-              setDestinationFilter('All');
-              setDrawerDestination('All');
-            } else if (filter.type === 'withoutGeo') {
-              setAppliedWithoutGeo(false);
-              setDrawerWithoutGeo(false);
-            } else if (filter.type === 'agent') {
-              setAppliedAgent('');
-              setDrawerAgent('');
-            }
-          };
-
-          if (activeFilters.length === 0) return null;
-
-          return (
-            <div className="flex flex-wrap items-center gap-2">
-              {activeFilters.map((filter, idx) => (
-                <span
-                  key={`${filter.type}-${filter.value}-${idx}`}
-                  className="inline-flex items-center gap-2 px-3 py-1.5 bg-[#ffefd1] dark:bg-amber-500/15 border border-[#f8d79b] dark:border-amber-500/30 text-slate-800 dark:text-amber-100 rounded-lg text-[12.5px] font-semibold whitespace-nowrap shadow-[0_1px_2px_rgba(245,158,11,0.08)]"
-                >
-                  <span className="w-4 h-4 rounded-full bg-amber-500 text-white inline-flex items-center justify-center shrink-0">
-                    <Info className="w-2.5 h-2.5" strokeWidth={3} />
-                  </span>
-                  <span>{filter.label}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveFilter(filter)}
-                    aria-label={`Remove ${filter.label} filter`}
-                    className="text-slate-600 hover:text-slate-900 dark:text-amber-200 dark:hover:text-white p-0.5 transition-colors cursor-pointer focus:outline-none inline-flex items-center justify-center"
-                  >
-                    <X className="w-3.5 h-3.5" strokeWidth={2.3} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          );
-        })()}
-
-        {/* Row 4: Tabs Bar with Count Pills */}
-        <div className="border-b border-slate-200/90 dark:border-slate-800 overflow-x-auto scrollbar-none">
-          <div className="flex items-center gap-6 min-w-max -mb-px">
-            {[
-              { id: 'orders' as const, label: 'Orders', count: stats.ordersTabCount },
-              { id: 'old_system' as const, label: 'Old System Orders', count: stats.oldSystemCount },
-            ].map((tab) => {
-              const isActive = selectedOrderSystemTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setSelectedOrderSystemTab(tab.id)}
-                  className={`relative pb-3 text-[14px] inline-flex items-center gap-2 transition-colors cursor-pointer ${
-                    isActive
-                      ? 'text-[#0b66f5] dark:text-blue-400 font-bold'
-                      : 'text-slate-500 dark:text-slate-400 font-semibold hover:text-slate-800 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums leading-tight ${
-                      isActive
-                        ? 'bg-[#0b66f5] text-white'
-                        : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {tab.count.toLocaleString()}
-                  </span>
-                  {isActive && (
-                    <motion.span
-                      layoutId="bookings-orders-tab-indicator"
-                      transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-                      className="absolute left-0 right-0 bottom-0 h-[2.5px] bg-[#0b66f5] dark:bg-blue-400 rounded-full"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Row 5: Orders List */}
-        <div className="space-y-4">
-          {isRefreshing && bookings.length === 0 ? (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
-              <TableSkeleton rows={5} cols={4} />
-            </div>
-          ) : filteredBookings.length > 0 ? (
-            filteredBookings.map((booking, idx) => (
-              <motion.div
-                key={booking.id}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2, delay: Math.min(idx, 6) * 0.025, ease: ADMIN_EASE }}
-                className="group tiqsey-admin-card bg-white dark:bg-slate-900 border border-slate-200/75 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] hover:shadow-[0_10px_28px_-6px_rgba(11,102,245,0.11)] hover:border-blue-200/80 dark:hover:border-slate-700 transition-all font-sans"
+        {/* Active Advanced Filter Strip */}
+        {extraFilterChips.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {extraFilterChips.map((chip, idx) => (
+              <span
+                key={`${chip.type}-${chip.value}-${idx}`}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium"
               >
-                <div className="flex flex-col lg:flex-row lg:items-center gap-4 xl:gap-5">
-                  {/* Left: Activity Thumbnail */}
-                  <OrderThumbnail src={booking.attractionImageUrl} alt={booking.attractionName} />
-
-                  {/* Middle-Left: Order Identifiers, Title/Variant, Financial Metrics */}
-                  <div className="flex-1 min-w-0 space-y-3">
-                    {/* Top Metadata Row */}
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                      {/* Order ID */}
-                      <div className="flex items-start gap-2 sm:pr-5 sm:border-r border-slate-200/80 dark:border-slate-800 min-w-0">
-                        <FileText className="w-3.5 h-3.5 text-[#5b8def] dark:text-blue-400 mt-0.5 shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
-                            Order ID
-                          </p>
-                          <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 mt-1 truncate tabular-nums">
-                            {booking.orderId}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Customer Name */}
-                      <div className="flex items-start gap-2 sm:pr-5 sm:border-r border-slate-200/80 dark:border-slate-800 min-w-0">
-                        <User className="w-3.5 h-3.5 text-[#5b8def] dark:text-blue-400 mt-0.5 shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
-                            Customer Name
-                          </p>
-                          <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 mt-1 truncate">
-                            {booking.customerName}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Created At */}
-                      <div className="flex items-start gap-2 min-w-0">
-                        <Calendar className="w-3.5 h-3.5 text-[#5b8def] dark:text-blue-400 mt-0.5 shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
-                            Created At
-                          </p>
-                          <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 mt-1 tabular-nums">
-                            {booking.createdAt || '--'}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Attraction Title & Variant */}
-                    <div className="min-w-0">
-                      <h3 className="text-[15px] sm:text-[16px] font-bold text-slate-900 dark:text-white leading-snug line-clamp-2">
-                        {booking.attractionName}
-                      </h3>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-                        <span className="truncate">Variant: {booking.variant}</span>
-                        {(booking.assignedAgentName || booking.assignedAgentEmail) && (
-                          <span className="inline-flex items-center gap-1 text-[#0b66f5] dark:text-sky-400 font-semibold">
-                            <User className="w-3 h-3 shrink-0" />
-                            Assigned: {booking.assignedAgentName || booking.assignedAgentEmail}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Bottom Financial Row */}
-                    <div className="flex flex-wrap items-center gap-x-6 sm:gap-x-8 gap-y-2 pt-0.5">
-                      {/* Vendor Payable */}
-                      <div className="flex items-center gap-2">
-                        <Wallet className="w-4 h-4 text-[#5b8def] dark:text-blue-400 shrink-0" />
-                        <div>
-                          <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
-                            Vendor Payable
-                          </p>
-                          <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 mt-1 tabular-nums">
-                            {booking.vendorPayable}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Total Amount */}
-                      <div className="flex items-center gap-2">
-                        <Coins className="w-4 h-4 text-[#5b8def] dark:text-blue-400 shrink-0" />
-                        <div>
-                          <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
-                            Total Amount
-                          </p>
-                          <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 mt-1 tabular-nums">
-                            {formatRoundedAmount(booking, booking.totalPrice)}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Collected/Authorized */}
-                      <div className="flex items-center gap-2">
-                        <ShieldCheck className="w-4 h-4 text-[#0b66f5] dark:text-blue-400 shrink-0" />
-                        <div>
-                          <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
-                            Collected/Authorized
-                          </p>
-                          <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 mt-1 tabular-nums">
-                            {formatRoundedAmount(booking, booking.collectedAmount)}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Middle-Right: PNR, Travelers, Date of Travel */}
-                  <div className="lg:border-l border-slate-200/80 dark:border-slate-800 lg:pl-5 xl:pl-6 pt-3 lg:pt-0 border-t lg:border-t-0 shrink-0">
-                    <div className="grid grid-cols-3 sm:flex sm:items-center gap-4 xl:gap-6">
-                      {/* PNR */}
-                      <div className="min-w-[74px]">
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
-                          <Ticket className="w-3.5 h-3.5 text-[#5b8def] dark:text-blue-400 shrink-0" />
-                          <span>PNR</span>
-                        </div>
-                        <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 mt-1.5 tracking-wide tabular-nums truncate">
-                          {booking.bookingRef || '--'}
-                        </p>
-                      </div>
-
-                      {/* Travelers */}
-                      <div className="min-w-[66px]">
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
-                          <Users className="w-3.5 h-3.5 text-[#5b8def] dark:text-blue-400 shrink-0" />
-                          <span>Travelers</span>
-                        </div>
-                        <p className="text-[12.5px] font-bold text-[#0b66f5] dark:text-blue-400 mt-1.5 tabular-nums">
-                          {booking.travelers}
-                        </p>
-                      </div>
-
-                      {/* Date of Travel */}
-                      <div className="min-w-[96px]">
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
-                          <Calendar className="w-3.5 h-3.5 text-[#5b8def] dark:text-blue-400 shrink-0" />
-                          <span className="whitespace-nowrap">Date of Travel</span>
-                        </div>
-                        <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 mt-1.5 tabular-nums whitespace-nowrap">
-                          {booking.bookingDate && !isNaN(new Date(booking.bookingDate).getTime())
-                            ? new Date(booking.bookingDate).toLocaleDateString('en-US', {
-                                month: 'short',
-                                day: '2-digit',
-                                year: 'numeric',
-                              })
-                            : booking.bookingDate || '--'}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Far-Right: Primary Actions & Inline Status */}
-                  <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-stretch justify-between gap-2.5 lg:w-[168px] shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-slate-800">
-                    {/* View Details Primary CTA */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleSelectBooking(booking);
-                        setNewTravelDate(booking.bookingDate);
-                      }}
-                      className="h-[38px] px-4 bg-[#0b66f5] hover:bg-[#0955cf] active:scale-[0.98] text-white text-[13px] font-semibold rounded-xl transition-all cursor-pointer shadow-[0_4px_12px_rgba(11,102,245,0.28)] flex items-center justify-center gap-2 whitespace-nowrap"
-                    >
-                      <span>View Details</span>
-                      <ArrowRight className="w-4 h-4" strokeWidth={2.2} />
-                    </button>
-
-                    {/* Booking Status Badge + External Link */}
-                    <div className="flex items-center gap-1.5">
-                      {(() => {
-                        const normStatus = normalizeBookingStatus(booking.status);
-                        const statusStyle =
-                          normStatus === 'pending'
-                            ? 'bg-[#fff2d6] dark:bg-amber-500/15 text-[#d97706] dark:text-amber-300 border border-[#fde0a3] dark:border-amber-500/30'
-                            : normStatus === 'confirmed'
-                            ? 'bg-[#e5f7ec] dark:bg-emerald-500/15 text-[#15803d] dark:text-emerald-300 border border-[#bce9cd] dark:border-emerald-500/30'
-                            : normStatus === 'completed'
-                            ? 'bg-[#e8f3ff] dark:bg-sky-500/15 text-[#0369a1] dark:text-sky-300 border border-[#c2e0ff] dark:border-sky-500/30'
-                            : normStatus === 'voucher_sent'
-                            ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30'
-                            : normStatus === 'refund_processing'
-                            ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30'
-                            : normStatus === 'refunded'
-                            ? 'bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30'
-                            : normStatus === 'cancelled' || normStatus === 'rejected'
-                            ? 'bg-[#feecef] dark:bg-rose-500/15 text-[#be123c] dark:text-rose-300 border border-[#fecdd3] dark:border-rose-500/30'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700';
-                        return (
-                          <span
-                            className={`flex-1 min-w-0 h-[34px] px-2.5 rounded-lg text-[10.5px] font-bold uppercase tracking-wider inline-flex items-center justify-center whitespace-nowrap truncate select-none ${statusStyle}`}
-                            title={formatBookingStatusLabel(booking.status)}
-                          >
-                            {normStatus === 'pending' ? 'PENDING' : formatBookingStatusLabel(booking.status)}
-                          </span>
-                        );
-                      })()}
-
-                      <a
-                        href={buildAdminUrl(`/bookings?orderId=${encodeURIComponent(booking.orderId)}`)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-[34px] h-[34px] shrink-0 text-slate-500 hover:text-[#0b66f5] dark:text-slate-400 dark:hover:text-blue-400 transition-colors rounded-lg hover:bg-blue-50/70 dark:hover:bg-slate-800 inline-flex items-center justify-center border border-transparent hover:border-blue-100 dark:hover:border-slate-700"
-                        title="Open booking in new tab"
-                      >
-                        <ExternalLink className="w-4 h-4" strokeWidth={2.2} />
-                      </a>
-                    </div>
-
-                    {/* Direct Booking Outlined Button */}
-                    <button
-                      type="button"
-                      onClick={() => triggerToast(`Connecting direct API to operator for booking reference: ${booking.bookingRef}`, 'info')}
-                      className="h-[36px] px-3.5 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700 hover:border-[#0b66f5] hover:text-[#0b66f5] dark:hover:border-blue-400 dark:hover:text-blue-400 text-slate-700 dark:text-slate-200 text-[12.5px] font-semibold rounded-xl transition-colors cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.03)] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-                    >
-                      <Ticket className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#0b66f5] transition-colors" />
-                      <span>Direct Booking</span>
-                    </button>
-                  </div>
-                </div>
-              </motion.div>
-            ))
-          ) : (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl py-20 px-6 text-center flex flex-col items-center justify-center shadow-[0_2px_12px_-2px_rgba(15,23,42,0.04)]">
-              <div className="w-14 h-14 rounded-2xl bg-[#eaf2ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-400 flex items-center justify-center mb-4">
-                <Ticket className="w-7 h-7" strokeWidth={1.8} />
-              </div>
-              <p className="text-slate-800 dark:text-slate-200 font-bold text-[15px]">
-                {selectedOrderSystemTab === 'old_system'
-                  ? 'No old system orders found'
-                  : 'No matching orders found'}
-              </p>
-              <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1.5 max-w-sm">
-                Try updating your search query or clearing active filters to view all orders.
-              </p>
-              {(hasAnyActiveFilter || searchQuery.trim() !== '') && (
+                <span>{chip.label}</span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setRegionFilter('All');
-                    setDrawerRegion('All');
-                    setDestinationFilter('All');
-                    setDrawerDestination('All');
-                    setDrawerWithoutGeo(false);
-                    setAppliedWithoutGeo(false);
-                    setDrawerAgent('');
-                    setAppliedAgent('');
-                    setDrawerStatuses([]);
-                    setAppliedDrawerStatuses([]);
-                    setDrawerTypes([]);
-                    setAppliedDrawerTypes([]);
-                    setDrawerSources([]);
-                    setAppliedDrawerSources([]);
-                    setDrawerReviews([]);
-                    setAppliedDrawerReviews([]);
-                    setDrawerCreatedAtStart('');
-                    setDrawerCreatedAtEnd('');
-                    setAppliedCreatedAtStart('');
-                    setAppliedCreatedAtEnd('');
-                    setDrawerInvoiceDueStart('');
-                    setDrawerInvoiceDueEnd('');
-                    setAppliedInvoiceDueStart('');
-                    setAppliedInvoiceDueEnd('');
-                    setDrawerTravelStart('');
-                    setDrawerTravelEnd('');
-                    setAppliedTravelStart('');
-                    setAppliedTravelEnd('');
-                  }}
-                  className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-[#0b66f5] hover:bg-[#0955cf] rounded-xl transition-colors cursor-pointer shadow-sm"
+                  onClick={() => handleRemoveChip(chip)}
+                  aria-label={`Remove ${chip.label}`}
+                  className="text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
                 >
-                  View All Orders
+                  <X className="w-3 h-3" />
                 </button>
-              )}
-            </div>
-          )}
-        </div>
+              </span>
+            ))}
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="text-xs font-medium text-[#0b66f5] hover:underline cursor-pointer px-1"
+            >
+              Clear all
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* SIDE DRAWER FILTERS */}
+      {/* Main Orders Table Surface */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 rounded-xl overflow-hidden">
+        {isRefreshing && bookings.length === 0 ? (
+          <div className="p-4">
+            <TableSkeleton rows={6} cols={5} />
+          </div>
+        ) : filteredBookings.length > 0 ? (
+          <>
+            {/* Desktop Data Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200/85 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/40 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <th className="py-3 pl-5 pr-3 whitespace-nowrap">Order</th>
+                    <th className="py-3 px-3">Experience</th>
+                    <th className="py-3 px-3">Customer</th>
+                    <th className="py-3 px-3 whitespace-nowrap">Travel Date</th>
+                    <th className="py-3 px-3 text-right whitespace-nowrap">Amount</th>
+                    <th className="py-3 px-3 whitespace-nowrap">Status</th>
+                    <th className="py-3 pl-3 pr-5 text-right whitespace-nowrap">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
+                  {paginatedBookings.map((booking) => {
+                    const normStatus = normalizeBookingStatus(booking.status);
+                    const statusLabel =
+                      normStatus === 'pending' ? 'Pending' : formatBookingStatusLabel(booking.status);
+
+                    return (
+                      <tr
+                        key={booking.id}
+                        onClick={() => handleSelectBooking(booking)}
+                        className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group"
+                      >
+                        {/* Order & PNR */}
+                        <td className="py-3.5 pl-5 pr-3 align-middle whitespace-nowrap">
+                          <div className="font-mono text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
+                            {booking.orderId}
+                          </div>
+                          <div className="font-mono text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">
+                            {booking.bookingRef || '—'}
+                          </div>
+                        </td>
+
+                        {/* Experience */}
+                        <td className="py-3.5 px-3 align-middle max-w-[300px]">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <OrderThumbnail
+                              src={booking.attractionImageUrl}
+                              alt={booking.attractionName}
+                            />
+                            <div className="min-w-0">
+                              <div className="text-[13px] font-semibold text-slate-900 dark:text-white truncate">
+                                {booking.attractionName}
+                              </div>
+                              <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                {booking.city ? `${booking.city} · ` : ''}
+                                {booking.variant || 'Standard'}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Customer & Assigned Agent */}
+                        <td className="py-3.5 px-3 align-middle max-w-[220px]">
+                          <div className="text-[13px] font-medium text-slate-900 dark:text-slate-100 truncate">
+                            {booking.customerName}
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                            {booking.assignedAgentName
+                              ? `Agent: ${booking.assignedAgentName}`
+                              : booking.customerEmail}
+                          </div>
+                        </td>
+
+                        {/* Travel Date & Guests */}
+                        <td className="py-3.5 px-3 align-middle whitespace-nowrap">
+                          <div className="text-[13px] font-medium text-slate-800 dark:text-slate-200 tabular-nums">
+                            {formatTravelDate(booking.bookingDate)}
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                            {booking.travelers} {booking.travelers === 1 ? 'guest' : 'guests'}
+                          </div>
+                        </td>
+
+                        {/* Amount */}
+                        <td className="py-3.5 px-3 align-middle text-right whitespace-nowrap">
+                          <div className="text-[13px] font-semibold text-slate-900 dark:text-white tabular-nums">
+                            {formatRoundedAmount(booking, booking.totalPrice)}
+                          </div>
+                          {booking.vendorPayable && booking.vendorPayable !== '--' && (
+                            <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">
+                              Cost {booking.vendorPayable}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Status */}
+                        <td className="py-3.5 px-3 align-middle whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium ${getStatusTextStyle(
+                              booking.status
+                            )}`}
+                          >
+                            {statusLabel}
+                          </span>
+                        </td>
+
+                        {/* Actions */}
+                        <td
+                          className="py-3.5 pl-3 pr-5 align-middle text-right whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center justify-end gap-1">
+                            {(normStatus === 'confirmed' ||
+                              normStatus === 'completed' ||
+                              normStatus === 'voucher_sent') && (
+                              <button
+                                type="button"
+                                onClick={() => handleDownload(booking)}
+                                disabled={downloadingBookingId === booking.id}
+                                title="Download ticket voucher"
+                                aria-label={`Download voucher for ${booking.orderId}`}
+                                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <a
+                              href={buildAdminUrl(
+                                `/bookings?orderId=${encodeURIComponent(booking.orderId)}`
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Open in new tab"
+                              aria-label={`Open ${booking.orderId} in new tab`}
+                              className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleSelectBooking(booking)}
+                              className="h-8 px-2.5 rounded-lg text-xs font-semibold text-[#0b66f5] dark:text-blue-400 hover:bg-[#edf4ff] dark:hover:bg-blue-500/15 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            >
+                              <span>View</span>
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Card List */}
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {paginatedBookings.map((booking) => {
+                const normStatus = normalizeBookingStatus(booking.status);
+                const statusLabel =
+                  normStatus === 'pending' ? 'Pending' : formatBookingStatusLabel(booking.status);
+
+                return (
+                  <div
+                    key={booking.id}
+                    onClick={() => handleSelectBooking(booking)}
+                    className="p-4 space-y-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
+                          {booking.orderId}
+                        </span>
+                        <span className="text-slate-300 dark:text-slate-700">·</span>
+                        <span className="font-mono text-xs text-slate-400 tabular-nums truncate">
+                          {booking.bookingRef || '—'}
+                        </span>
+                      </div>
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium shrink-0 ${getStatusTextStyle(
+                          booking.status
+                        )}`}
+                      >
+                        {statusLabel}
+                      </span>
+                    </div>
+
+                    <div className="flex items-start gap-3">
+                      <OrderThumbnail
+                        src={booking.attractionImageUrl}
+                        alt={booking.attractionName}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-white line-clamp-1">
+                          {booking.attractionName}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                          {booking.customerName} · {formatTravelDate(booking.bookingDate)} ·{' '}
+                          {booking.travelers} {booking.travelers === 1 ? 'guest' : 'guests'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                        {formatRoundedAmount(booking, booking.totalPrice)}
+                      </span>
+                      <span className="text-xs font-semibold text-[#0b66f5] dark:text-blue-400 inline-flex items-center gap-1">
+                        View details
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <AdminPagination
+              currentPage={currentPage}
+              totalItems={filteredBookings.length}
+              itemsPerPage={itemsPerPage}
+              onPageChange={setCurrentPage}
+              onItemsPerPageChange={setItemsPerPage}
+              pageSizeOptions={[10, 15, 25, 50]}
+              itemUnitName="orders"
+            />
+          </>
+        ) : (
+          <div className="py-16 px-6 text-center flex flex-col items-center justify-center">
+            <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 flex items-center justify-center mb-3">
+              <Ticket className="w-5 h-5" strokeWidth={1.8} />
+            </div>
+            <p className="text-sm font-semibold text-slate-900 dark:text-white">
+              {selectedOrderSystemTab === 'old_system'
+                ? 'No legacy orders found'
+                : 'No orders match your filters'}
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">
+              Try adjusting your search query or clearing active filters.
+            </p>
+            {hasAnyActiveFilter && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="mt-4 h-9 px-4 text-xs font-semibold text-white bg-[#0b66f5] hover:bg-[#0955cf] rounded-lg transition-colors cursor-pointer"
+              >
+                Reset filters
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* CLEAN SLIDE-OVER FILTERS DRAWER */}
       <AnimatePresence>
         {showFilters && (
           <div className="fixed inset-0 z-50 overflow-hidden font-sans flex justify-end">
-            {/* Backdrop */}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={handleCloseDrawer}
-              className="fixed inset-0 bg-slate-950/35 backdrop-blur-[2px]"
+              className="fixed inset-0 bg-slate-950/35 backdrop-blur-[1px]"
             />
 
-            {/* Panel */}
             <motion.div
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 260 }}
-              className="relative w-[calc(100vw-20px)] sm:w-full max-w-[430px] bg-white dark:bg-slate-900 shadow-2xl h-full flex flex-col border-l border-slate-200/80 dark:border-slate-800"
+              transition={{ type: 'spring', damping: 30, stiffness: 280 }}
+              className="relative w-[calc(100vw-20px)] sm:w-full max-w-[400px] bg-white dark:bg-slate-900 shadow-xl h-full flex flex-col border-l border-slate-200 dark:border-slate-800"
             >
-              {/* Header */}
-              <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 bg-gradient-to-r from-[#f6f9ff] to-white dark:from-slate-900 dark:to-slate-900">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-[#eaf2ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-400 flex items-center justify-center shrink-0">
-                    <Filter className="w-4 h-4" strokeWidth={2.3} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-[16px] font-bold text-slate-900 dark:text-white leading-tight">
-                        Filters
-                      </h2>
-                      {drawerSelectedCount > 0 && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#0b66f5] text-white text-[10.5px] font-bold tabular-nums">
-                          {drawerSelectedCount} selected
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      Refine orders by date, region, status & source
-                    </p>
-                  </div>
+              {/* Drawer Header */}
+              <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    Filter Orders
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Narrow down by date, location, status, or agent
+                  </p>
                 </div>
                 <button
                   type="button"
                   onClick={handleCloseDrawer}
-                  className="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors inline-flex items-center justify-center cursor-pointer shrink-0"
+                  className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors inline-flex items-center justify-center cursor-pointer"
                   aria-label="Close filters"
                 >
-                  <X className="w-4 h-4" strokeWidth={2.2} />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* Scrollable Content */}
-              <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
-
-                {/* Section 1: Date Ranges */}
-                <div className="rounded-2xl bg-slate-50/80 dark:bg-slate-800/35 border border-slate-200/75 dark:border-slate-800 p-4 space-y-4">
-                  <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    <Calendar className="w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400" />
-                    <span>Date Ranges</span>
+              {/* Drawer Body */}
+              <div className="flex-1 overflow-y-auto px-5 py-5 divide-y divide-slate-100 dark:divide-slate-800 space-y-5">
+                {/* Location & Agent */}
+                <div className="space-y-3.5 pb-5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                      Location & Agent
+                    </span>
+                    {(drawerRegion !== 'All' ||
+                      drawerDestination !== 'All' ||
+                      drawerWithoutGeo ||
+                      drawerAgent) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrawerRegion('All');
+                          setDrawerDestination('All');
+                          setDrawerWithoutGeo(false);
+                          setDrawerAgent('');
+                        }}
+                        className="text-xs font-medium text-[#0b66f5] hover:underline cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
                   </div>
 
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="bookings-region-filter"
+                        className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                      >
+                        Region
+                      </label>
+                      <div className="relative">
+                        <select
+                          id="bookings-region-filter"
+                          value={drawerRegion}
+                          onChange={(e) => {
+                            const nextRegion = e.target.value;
+                            setDrawerRegion(nextRegion);
+                            if (nextRegion !== 'All') {
+                              setDrawerWithoutGeo(false);
+                              if (
+                                drawerDestination !== 'All' &&
+                                !syncedCatalog.doesDestinationMatchRegion(
+                                  drawerDestination,
+                                  nextRegion
+                                )
+                              ) {
+                                setDrawerDestination('All');
+                              }
+                            }
+                          }}
+                          className="w-full h-9 pl-3 pr-8 text-xs font-medium border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0b66f5] text-slate-700 dark:text-slate-200 appearance-none cursor-pointer"
+                        >
+                          <option value="All">All Regions</option>
+                          {regions
+                            .filter((r) => r !== 'All')
+                            .map((r) => (
+                              <option key={r} value={r}>
+                                {r}
+                              </option>
+                            ))}
+                        </select>
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="bookings-destination-filter"
+                        className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                      >
+                        Destination
+                      </label>
+                      <div className="relative">
+                        <select
+                          id="bookings-destination-filter"
+                          value={drawerDestination}
+                          onChange={(e) => {
+                            const nextDest = e.target.value;
+                            setDrawerDestination(nextDest);
+                            if (nextDest !== 'All') setDrawerWithoutGeo(false);
+                          }}
+                          className="w-full h-9 pl-3 pr-8 text-xs font-medium border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0b66f5] text-slate-700 dark:text-slate-200 appearance-none cursor-pointer"
+                        >
+                          <option value="All">All Destinations</option>
+                          {destinations
+                            .filter((d) => d !== 'All')
+                            .map((d) => (
+                              <option key={d} value={d}>
+                                {d}
+                              </option>
+                            ))}
+                        </select>
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                      Agent / Vendor
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={drawerAgent}
+                        onChange={(e) => setDrawerAgent(e.target.value)}
+                        className="w-full h-9 pl-3 pr-8 text-xs font-medium border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0b66f5] text-slate-700 dark:text-slate-200 appearance-none cursor-pointer"
+                      >
+                        <option value="">All Agents & Vendors</option>
+                        {agents.map((a) => (
+                          <option key={a} value={a}>
+                            {a}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  <label className="flex items-center gap-2 pt-1 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={drawerWithoutGeo}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setDrawerWithoutGeo(checked);
+                        if (checked) {
+                          setDrawerRegion('All');
+                          setDrawerDestination('All');
+                        }
+                      }}
+                      className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 accent-[#0b66f5]"
+                    />
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Only orders missing destination city
+                    </span>
+                  </label>
+                </div>
+
+                {/* Date Ranges */}
+                <div className="space-y-3.5 pb-5">
+                  <span className="block text-xs font-semibold text-slate-900 dark:text-white">
+                    Date Ranges
+                  </span>
                   {[
                     {
                       label: 'Created At',
@@ -2129,9 +2406,9 @@ export default function Bookings() {
                       setEnd: setDrawerTravelEnd,
                     },
                   ].map((field) => (
-                    <div key={field.label} className="space-y-1.5">
+                    <div key={field.label} className="space-y-1">
                       <div className="flex items-center justify-between">
-                        <label className="text-[12px] font-semibold text-slate-700 dark:text-slate-200">
+                        <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
                           {field.label}
                         </label>
                         {(field.start || field.end) && (
@@ -2141,266 +2418,87 @@ export default function Bookings() {
                               field.setStart('');
                               field.setEnd('');
                             }}
-                            className="text-[11px] font-semibold text-[#0b66f5] hover:underline cursor-pointer"
+                            className="text-[11px] font-medium text-[#0b66f5] hover:underline cursor-pointer"
                           >
                             Reset
                           </button>
                         )}
                       </div>
                       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                        <div className="relative">
-                          <input
-                            type="date"
-                            aria-label={`${field.label} from`}
-                            value={field.start}
-                            onChange={(e) => field.setStart(e.target.value)}
-                            onClick={(e) => (e.currentTarget as any).showPicker?.()}
-                            className="w-full h-[38px] pl-3 pr-8 text-[12px] font-medium tabular-nums border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-700 dark:text-slate-200 transition-all cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:cursor-pointer"
-                          />
-                          <Calendar className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        </div>
-                        <span className="text-slate-400 text-xs font-medium select-none">to</span>
-                        <div className="relative">
-                          <input
-                            type="date"
-                            aria-label={`${field.label} to`}
-                            value={field.end}
-                            onChange={(e) => field.setEnd(e.target.value)}
-                            onClick={(e) => (e.currentTarget as any).showPicker?.()}
-                            className="w-full h-[38px] pl-3 pr-8 text-[12px] font-medium tabular-nums border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-700 dark:text-slate-200 transition-all cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:cursor-pointer"
-                          />
-                          <Calendar className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        </div>
+                        <input
+                          type="date"
+                          aria-label={`${field.label} from`}
+                          value={field.start}
+                          onChange={(e) => field.setStart(e.target.value)}
+                          className="w-full h-9 px-2.5 text-xs tabular-nums border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0b66f5] text-slate-700 dark:text-slate-200"
+                        />
+                        <span className="text-slate-400 text-xs">to</span>
+                        <input
+                          type="date"
+                          aria-label={`${field.label} to`}
+                          value={field.end}
+                          onChange={(e) => field.setEnd(e.target.value)}
+                          className="w-full h-9 px-2.5 text-xs tabular-nums border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0b66f5] text-slate-700 dark:text-slate-200"
+                        />
                       </div>
                     </div>
                   ))}
                 </div>
 
-                {/* Section 2: Location & Partner */}
-                <div className="rounded-2xl bg-slate-50/80 dark:bg-slate-800/35 border border-slate-200/75 dark:border-slate-800 p-4 space-y-3.5">
+                {/* Order Status */}
+                <div className="space-y-2.5 pb-5">
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      <MapPin className="w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400" />
-                      <span>Location & Partner</span>
-                    </div>
-                    {(drawerRegion !== 'All' || drawerDestination !== 'All' || drawerWithoutGeo || drawerAgent) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDrawerRegion('All');
-                          setDrawerDestination('All');
-                          setDrawerWithoutGeo(false);
-                          setDrawerAgent('');
-                        }}
-                        className="text-[11px] font-semibold text-[#0b66f5] hover:underline cursor-pointer"
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Region Filter */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label
-                        htmlFor="bookings-region-filter"
-                        className="block text-[12px] font-semibold text-slate-700 dark:text-slate-200"
-                      >
-                        Region
-                      </label>
-                      {drawerRegion !== 'All' && (
-                        <button
-                          type="button"
-                          onClick={() => setDrawerRegion('All')}
-                          className="text-[11px] font-semibold text-[#0b66f5] hover:underline cursor-pointer"
-                        >
-                          Reset
-                        </button>
-                      )}
-                    </div>
-                    <div className="relative">
-                      <select
-                        id="bookings-region-filter"
-                        value={drawerRegion}
-                        onChange={(e) => {
-                          const nextRegion = e.target.value;
-                          setDrawerRegion(nextRegion);
-                          if (nextRegion !== 'All') {
-                            setDrawerWithoutGeo(false);
-                            if (
-                              drawerDestination !== 'All' &&
-                              !syncedCatalog.doesDestinationMatchRegion(drawerDestination, nextRegion)
-                            ) {
-                              setDrawerDestination('All');
-                            }
-                          }
-                        }}
-                        className="w-full h-[38px] pl-3 pr-9 text-[12.5px] font-medium border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-700 dark:text-slate-200 appearance-none cursor-pointer transition-all"
-                      >
-                        <option value="All">All Regions</option>
-                        {regions
-                          .filter((r) => r !== 'All')
-                          .map((r) => (
-                            <option key={r} value={r}>
-                              {r}
-                            </option>
-                          ))}
-                      </select>
-                      <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                  </div>
-
-                  {/* Destination Filter */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label
-                        htmlFor="bookings-destination-filter"
-                        className="block text-[12px] font-semibold text-slate-700 dark:text-slate-200"
-                      >
-                        Destination
-                      </label>
-                      {drawerDestination !== 'All' && (
-                        <button
-                          type="button"
-                          onClick={() => setDrawerDestination('All')}
-                          className="text-[11px] font-semibold text-[#0b66f5] hover:underline cursor-pointer"
-                        >
-                          Reset
-                        </button>
-                      )}
-                    </div>
-                    <div className="relative">
-                      <select
-                        id="bookings-destination-filter"
-                        value={drawerDestination}
-                        onChange={(e) => {
-                          const nextDest = e.target.value;
-                          setDrawerDestination(nextDest);
-                          if (nextDest !== 'All') setDrawerWithoutGeo(false);
-                        }}
-                        className="w-full h-[38px] pl-3 pr-9 text-[12.5px] font-medium border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-700 dark:text-slate-200 appearance-none cursor-pointer transition-all"
-                      >
-                        <option value="All">All Destinations</option>
-                        {destinations
-                          .filter((d) => d !== 'All')
-                          .map((d) => (
-                            <option key={d} value={d}>
-                              {d}
-                            </option>
-                          ))}
-                      </select>
-                      <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                  </div>
-
-                  {/* GEO Toggle */}
-                  <div className="flex items-center justify-between pt-0.5">
-                    <span className="text-[12px] font-semibold text-slate-700 dark:text-slate-200">
-                      GEO Coverage
+                    <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                      Order Status
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = !drawerWithoutGeo;
-                        setDrawerWithoutGeo(next);
-                        if (next) {
-                          setDrawerRegion('All');
-                          setDrawerDestination('All');
-                        }
-                      }}
-                      className={`px-3 py-1.5 text-[11.5px] font-semibold rounded-xl border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                        drawerWithoutGeo
-                          ? 'border-[#0b66f5] bg-[#eaf2ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300 shadow-xs'
-                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5]/60 hover:text-[#0b66f5]'
-                      }`}
-                    >
-                      {drawerWithoutGeo && <Check className="w-3 h-3" strokeWidth={2.8} />}
-                      <span>Without GEO</span>
-                    </button>
-                  </div>
-
-                  {/* Agents */}
-                  <div className="space-y-1.5">
-                    <label className="block text-[12px] font-semibold text-slate-700 dark:text-slate-200">
-                      Agent / Vendor
-                    </label>
-                    <div className="relative">
-                      <select
-                        value={drawerAgent}
-                        onChange={(e) => setDrawerAgent(e.target.value)}
-                        className="w-full h-[38px] pl-3 pr-9 text-[12.5px] font-medium border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-700 dark:text-slate-200 appearance-none cursor-pointer transition-all"
-                      >
-                        <option value="">All Agents & Vendors</option>
-                        {agents.map((a) => (
-                          <option key={a} value={a}>
-                            {a}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section 3: Order Status */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400" />
-                      <span>Order Status</span>
-                    </div>
                     {drawerStatuses.length > 0 && (
                       <button
                         type="button"
                         onClick={() => setDrawerStatuses([])}
-                        className="text-[11px] font-semibold text-[#0b66f5] hover:underline cursor-pointer"
+                        className="text-xs font-medium text-[#0b66f5] hover:underline cursor-pointer"
                       >
                         Clear
                       </button>
                     )}
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-1.5">
                     {[
-                      { label: 'Confirmed', dot: 'bg-emerald-500' },
-                      { label: 'Confirmation Pending', dot: 'bg-amber-500' },
-                      { label: 'Completed', dot: 'bg-sky-500' },
-                      { label: 'Cancelled', dot: 'bg-rose-500' },
-                      { label: 'Rejected', dot: 'bg-slate-400' },
-                      { label: 'Payment Due', dot: 'bg-orange-500' },
-                      { label: 'Partial Paid', dot: 'bg-indigo-500' },
-                      { label: 'Cart Abandoned', dot: 'bg-slate-400' },
-                      { label: 'Will Be Cart Abandoned', dot: 'bg-slate-300' },
-                    ].map(({ label, dot }) => {
+                      'Confirmed',
+                      'Confirmation Pending',
+                      'Completed',
+                      'Cancelled',
+                      'Rejected',
+                      'Payment Due',
+                      'Partial Paid',
+                      'Cart Abandoned',
+                    ].map((label) => {
                       const active = drawerStatuses.includes(label);
                       return (
                         <button
                           key={label}
                           type="button"
                           onClick={() => toggleArrayItem(drawerStatuses, setDrawerStatuses, label)}
-                          className={`px-3 py-1.5 text-[11.5px] font-semibold border rounded-xl transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                          className={`px-2.5 py-1.5 text-xs font-medium border rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 ${
                             active
-                              ? 'border-[#0b66f5] bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300 shadow-[0_1px_3px_rgba(11,102,245,0.14)]'
-                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5]/50 hover:text-slate-900 dark:hover:text-white'
+                              ? 'border-[#0b66f5] bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
+                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-slate-300'
                           }`}
                         >
-                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dot}`} />
+                          {active && <Check className="w-3 h-3 shrink-0" />}
                           <span>{label}</span>
-                          {active && <Check className="w-3 h-3 ml-0.5 shrink-0" strokeWidth={2.8} />}
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* Section 4: Order Types, Sources & Reviews */}
-                <div className="space-y-4 pt-1 border-t border-slate-100 dark:border-slate-800">
-                  {/* Types */}
+                {/* Types, Booking Sources, Reviews */}
+                <div className="space-y-4">
                   <div className="space-y-2">
-                    <label className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      <Tag className="w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400" />
-                      <span>Types</span>
-                    </label>
-                    <div className="flex flex-wrap gap-2">
+                    <span className="block text-xs font-semibold text-slate-900 dark:text-white">
+                      Types
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
                       {['Owned', 'Resold via Partner', 'Resold via Us'].map((t) => {
                         const active = drawerTypes.includes(t);
                         return (
@@ -2408,55 +2506,58 @@ export default function Bookings() {
                             key={t}
                             type="button"
                             onClick={() => toggleArrayItem(drawerTypes, setDrawerTypes, t)}
-                            className={`px-3 py-1.5 text-[11.5px] font-semibold border rounded-xl transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                            className={`px-2.5 py-1.5 text-xs font-medium border rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 ${
                               active
                                 ? 'border-[#0b66f5] bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
-                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5]/50 hover:text-slate-900 dark:hover:text-white'
+                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-slate-300'
                             }`}
                           >
+                            {active && <Check className="w-3 h-3 shrink-0" />}
                             <span>{t}</span>
-                            {active && <Check className="w-3 h-3 shrink-0" strokeWidth={2.8} />}
                           </button>
                         );
                       })}
                     </div>
                   </div>
 
-                  {/* Sources */}
                   <div className="space-y-2">
-                    <label className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      <Ticket className="w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400" />
-                      <span>Booking Sources</span>
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      {['Direct Booking', 'Quotation Booking', 'Offline Booking', 'Custom Booking', 'Pay At Venue Booking', 'Agent Booking'].map((t) => {
+                    <span className="block text-xs font-semibold text-slate-900 dark:text-white">
+                      Booking Sources
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        'Direct Booking',
+                        'Quotation Booking',
+                        'Offline Booking',
+                        'Custom Booking',
+                        'Pay At Venue Booking',
+                        'Agent Booking',
+                      ].map((t) => {
                         const active = drawerSources.includes(t);
                         return (
                           <button
                             key={t}
                             type="button"
                             onClick={() => toggleArrayItem(drawerSources, setDrawerSources, t)}
-                            className={`px-3 py-1.5 text-[11.5px] font-semibold border rounded-xl transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                            className={`px-2.5 py-1.5 text-xs font-medium border rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 ${
                               active
                                 ? 'border-[#0b66f5] bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
-                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5]/50 hover:text-slate-900 dark:hover:text-white'
+                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-slate-300'
                             }`}
                           >
+                            {active && <Check className="w-3 h-3 shrink-0" />}
                             <span>{t}</span>
-                            {active && <Check className="w-3 h-3 shrink-0" strokeWidth={2.8} />}
                           </button>
                         );
                       })}
                     </div>
                   </div>
 
-                  {/* Reviews */}
                   <div className="space-y-2">
-                    <label className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      <Sparkles className="w-3.5 h-3.5 text-[#0b66f5] dark:text-blue-400" />
-                      <span>Customer Reviews</span>
-                    </label>
-                    <div className="flex flex-wrap gap-2">
+                    <span className="block text-xs font-semibold text-slate-900 dark:text-white">
+                      Reviews
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
                       {['With Review', 'Without Review'].map((t) => {
                         const active = drawerReviews.includes(t);
                         return (
@@ -2464,60 +2565,30 @@ export default function Bookings() {
                             key={t}
                             type="button"
                             onClick={() => toggleArrayItem(drawerReviews, setDrawerReviews, t)}
-                            className={`px-3 py-1.5 text-[11.5px] font-semibold border rounded-xl transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                            className={`px-2.5 py-1.5 text-xs font-medium border rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 ${
                               active
                                 ? 'border-[#0b66f5] bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
-                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:border-[#0b66f5]/50 hover:text-slate-900 dark:hover:text-white'
+                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-slate-300'
                             }`}
                           >
+                            {active && <Check className="w-3 h-3 shrink-0" />}
                             <span>{t}</span>
-                            {active && <Check className="w-3 h-3 shrink-0" strokeWidth={2.8} />}
                           </button>
                         );
                       })}
                     </div>
                   </div>
                 </div>
-
               </div>
 
-              {/* Footer Actions */}
-              <div className="px-5 py-4 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3 mt-auto">
+              {/* Drawer Footer */}
+              <div className="px-5 py-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3">
                 <button
                   type="button"
-                  onClick={() => {
-                    setRegionFilter('All');
-                    setDrawerRegion('All');
-                    setDestinationFilter('All');
-                    setDrawerDestination('All');
-                    setDrawerWithoutGeo(false);
-                    setAppliedWithoutGeo(false);
-                    setDrawerAgent('');
-                    setAppliedAgent('');
-                    setDrawerTypes([]);
-                    setDrawerStatuses([]);
-                    setDrawerSources([]);
-                    setDrawerReviews([]);
-                    setDrawerCreatedAtStart('');
-                    setDrawerCreatedAtEnd('');
-                    setDrawerInvoiceDueStart('');
-                    setDrawerInvoiceDueEnd('');
-                    setDrawerTravelStart('');
-                    setDrawerTravelEnd('');
-                    setAppliedDrawerTypes([]);
-                    setAppliedDrawerStatuses([]);
-                    setAppliedDrawerSources([]);
-                    setAppliedDrawerReviews([]);
-                    setAppliedCreatedAtStart('');
-                    setAppliedCreatedAtEnd('');
-                    setAppliedInvoiceDueStart('');
-                    setAppliedInvoiceDueEnd('');
-                    setAppliedTravelStart('');
-                    setAppliedTravelEnd('');
-                  }}
-                  className="h-[42px] px-4 text-[12.5px] font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+                  onClick={clearAllFilters}
+                  className="h-10 px-4 text-xs font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 >
-                  Clear All
+                  Reset all
                 </button>
                 <button
                   type="button"
@@ -2538,13 +2609,11 @@ export default function Bookings() {
                     setAppliedTravelEnd(drawerTravelEnd);
                     setShowFilters(false);
                   }}
-                  className="flex-1 sm:flex-none h-[42px] px-6 text-[13px] font-semibold text-white bg-[#0b66f5] hover:bg-[#0955cf] active:scale-[0.98] rounded-xl transition-all shadow-[0_4px_12px_rgba(11,102,245,0.28)] cursor-pointer inline-flex items-center justify-center gap-2"
+                  className="flex-1 h-10 px-5 text-xs font-semibold text-white bg-[#0b66f5] hover:bg-[#0955cf] rounded-lg transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
                 >
                   <span>Apply Filters</span>
                   {drawerSelectedCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-md bg-white/20 text-[11px] font-bold tabular-nums leading-none">
-                      {drawerSelectedCount}
-                    </span>
+                    <span className="tabular-nums">({drawerSelectedCount})</span>
                   )}
                 </button>
               </div>
@@ -2552,8 +2621,6 @@ export default function Bookings() {
           </div>
         )}
       </AnimatePresence>
-
-
     </div>
   );
 }
