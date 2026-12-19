@@ -412,33 +412,6 @@ button, a, select, input, textarea, [role="button"] {
   overflow-x: auto;
 }
 
-/* Order ID Invoice Print Isolation */
-@media print {
-  body * {
-    visibility: hidden;
-  }
-  #tiqsey-invoice-overlay {
-    position: static !important;
-    background: #ffffff !important;
-    padding: 0 !important;
-    overflow: visible !important;
-  }
-  #tiqsey-invoice-sheet,
-  #tiqsey-invoice-sheet * {
-    visibility: visible;
-  }
-  #tiqsey-invoice-sheet {
-    position: fixed !important;
-    inset: 0 !important;
-    width: 100% !important;
-    max-width: none !important;
-    max-height: none !important;
-    margin: 0 !important;
-    padding: 24px !important;
-    overflow: visible !important;
-    box-shadow: none !important;
-    border: none !important;
-    background: #ffffff !important;
-    color: #0f172a !important;
-  }
-}
+
+
+
