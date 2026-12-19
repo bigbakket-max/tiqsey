@@ -404,8 +404,10 @@ export default function BookingDetailsView({
         ? 'bg-slate-400'
         : nextNorm === 'confirmed'
         ? 'bg-emerald-500'
-        : nextNorm === 'rejected' || nextNorm === 'cancelled'
-        ? 'bg-rose-500'
+        : nextNorm === 'cancelled'
+        ? 'bg-slate-500'
+        : nextNorm === 'rejected'
+        ? 'bg-red-600'
         : nextNorm === 'completed'
         ? 'bg-sky-500'
         : 'bg-blue-500';
@@ -563,50 +565,53 @@ export default function BookingDetailsView({
     const norm = normalizeBookingStatus(status);
     switch (norm) {
       case 'confirmed':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-emerald-500/10 text-emerald-600 border border-emerald-200/50 uppercase tracking-wider">CONFIRMED</span>;
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30 uppercase tracking-wider">CONFIRMED</span>;
       case 'pending':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-orange-500/10 text-orange-600 border border-orange-200/50 uppercase tracking-wider">CONFIRMATION PENDING</span>;
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-orange-500/10 text-orange-600 dark:text-orange-300 border border-orange-200/60 dark:border-orange-500/30 uppercase tracking-wider">CONFIRMATION PENDING</span>;
       case 'completed':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[10px] font-black bg-emerald-500/10 text-[#1e7e4f] dark:text-emerald-400 border border-emerald-200/60 uppercase tracking-wider">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#1e7e4f] dark:bg-emerald-400" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[10px] font-black bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-500/30 uppercase tracking-wider">
+            <span className="w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
             COMPLETED
           </span>
         );
       case 'cancelled':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-red-500/10 text-red-600 border border-red-200/50 uppercase tracking-wider">CANCELLED</span>;
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-300/80 dark:border-slate-600/70 uppercase tracking-wider">CANCELLED</span>;
       case 'rejected':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-rose-500/10 text-rose-600 border border-rose-200/50 uppercase tracking-wider">REJECTED</span>;
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-red-500/10 text-red-700 dark:text-red-300 border border-red-200/70 dark:border-red-500/30 uppercase tracking-wider">REJECTED</span>;
       case 'voucher_sent':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-indigo-500/10 text-indigo-600 border border-indigo-200/60 uppercase tracking-wider">VOUCHER SENT</span>;
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-500/30 uppercase tracking-wider">VOUCHER SENT</span>;
       case 'refund_processing':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-amber-500/10 text-amber-600 border border-amber-200/60 uppercase tracking-wider">REFUND PROCESSING</span>;
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-amber-500/10 text-amber-600 dark:text-amber-300 border border-amber-200/60 dark:border-amber-500/30 uppercase tracking-wider">REFUND PROCESSING</span>;
       case 'refunded':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-purple-500/10 text-purple-600 border border-purple-200/60 uppercase tracking-wider">REFUNDED</span>;
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-purple-500/10 text-purple-600 dark:text-purple-300 border border-purple-200/60 dark:border-purple-500/30 uppercase tracking-wider">REFUNDED</span>;
       case 'payment_due':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-amber-500/10 text-amber-600 border border-amber-200/60 uppercase tracking-wider">PAYMENT DUE</span>;
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-amber-500/10 text-amber-600 dark:text-amber-300 border border-amber-200/60 dark:border-amber-500/30 uppercase tracking-wider">PAYMENT DUE</span>;
       default:
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-500/10 text-slate-600 border border-slate-200/50 uppercase tracking-wider">{formatBookingStatusLabel(status).toUpperCase()}</span>;
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-200/50 dark:border-slate-700 uppercase tracking-wider">{formatBookingStatusLabel(status).toUpperCase()}</span>;
     }
   };
 
   const normBookingStatus = permissions.normalizedStatus;
   const statusColors = {
     borderColor: normBookingStatus === 'confirmed' ? 'border-emerald-500' 
-      : normBookingStatus === 'completed' ? 'border-[#1e7e4f]'
-      : normBookingStatus === 'cancelled' || normBookingStatus === 'rejected' ? 'border-rose-500'
+      : normBookingStatus === 'completed' ? 'border-sky-500'
+      : normBookingStatus === 'cancelled' ? 'border-slate-500'
+      : normBookingStatus === 'rejected' ? 'border-red-600'
       : normBookingStatus === 'voucher_sent' ? 'border-indigo-500'
       : normBookingStatus === 'refunded' ? 'border-purple-500'
       : 'border-[#ff9500]',
     bgColor: normBookingStatus === 'confirmed' ? 'bg-emerald-500' 
-      : normBookingStatus === 'completed' ? 'bg-[#1e7e4f]'
-      : normBookingStatus === 'cancelled' || normBookingStatus === 'rejected' ? 'bg-rose-500'
+      : normBookingStatus === 'completed' ? 'bg-sky-500'
+      : normBookingStatus === 'cancelled' ? 'bg-slate-500'
+      : normBookingStatus === 'rejected' ? 'bg-red-600'
       : normBookingStatus === 'voucher_sent' ? 'bg-indigo-500'
       : normBookingStatus === 'refunded' ? 'bg-purple-500'
       : 'bg-[#ff9500]',
     shadowColor: normBookingStatus === 'confirmed' ? 'shadow-emerald-500/10' 
-      : normBookingStatus === 'completed' ? 'shadow-emerald-600/10'
-      : normBookingStatus === 'cancelled' || normBookingStatus === 'rejected' ? 'shadow-rose-500/10'
+      : normBookingStatus === 'completed' ? 'shadow-sky-500/10'
+      : normBookingStatus === 'cancelled' ? 'shadow-slate-500/10'
+      : normBookingStatus === 'rejected' ? 'shadow-red-500/10'
       : normBookingStatus === 'voucher_sent' ? 'shadow-indigo-500/10'
       : normBookingStatus === 'refunded' ? 'shadow-purple-500/10'
       : 'shadow-orange-500/10',

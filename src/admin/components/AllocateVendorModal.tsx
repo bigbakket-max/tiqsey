@@ -132,28 +132,28 @@ export function AllocateVendorModal({ isOpen, onClose, booking, onSave }: Alloca
       case 'confirmed':
         return {
           text: 'Confirmed',
-          classes: 'bg-[#e6f4ea] text-[#137333] border-[#a3cfbb]'
+          classes: 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30'
         };
       case 'completed':
         return {
           text: 'Completed',
-          classes: 'bg-[#e8f0fe] text-[#1a73e8] border-[#aecbfa]'
+          classes: 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200/80 dark:border-sky-500/30'
         };
       case 'cancelled':
         return {
           text: 'Cancelled',
-          classes: 'bg-[#fce8e6] text-[#c5221f] border-[#f9ab9a]'
+          classes: 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-300/80 dark:border-slate-600/70'
         };
       case 'rejected':
         return {
           text: 'Rejected',
-          classes: 'bg-[#f1f3f4] text-[#5f6368] border-[#dadce0]'
+          classes: 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-300 border-red-200/80 dark:border-red-500/30'
         };
       case 'pending':
       default:
         return {
           text: 'PENDING',
-          classes: 'bg-[#fef7e0] text-[#b06000] border-[#fce8b2] uppercase'
+          classes: 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-500/30 uppercase'
         };
     }
   }, [booking.status]);
