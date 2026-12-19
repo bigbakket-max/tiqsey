@@ -40,6 +40,7 @@ const BlogPage = lazyWithRetry(() => {
   return import("./components/BlogPage");
 });
 const SignInPage = lazyWithRetry(() => import("./components/SignInPage"));
+import AuthModal from "./components/AuthModal";
 const RegisterPage = lazyWithRetry(() => import("./components/RegisterPage"));
 const WishlistPage = lazyWithRetry(() => import("./components/WishlistPage"));
 const MyBookingsPage = lazyWithRetry(() => import("./components/MyBookingsPage"));
@@ -738,7 +739,7 @@ export default function App() {
     );
   };
 
-  const isSplitAuthView = currentPage === "sign-in";
+  const isSplitAuthView = false;
 
   return (
     <ErrorBoundary>
@@ -882,6 +883,7 @@ export default function App() {
             }}
           />
         )}
+        <AuthModal />
       </div>
     </ErrorBoundary>
   );
