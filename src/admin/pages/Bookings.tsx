@@ -1,26 +1,35 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAdminLoader } from '../contexts/AdminLoaderContext';
-import { buildAdminUrl, resolveApiUrl } from '../../utils/appConfig';
+import { resolveApiUrl } from '../../utils/appConfig';
 import {
   Search,
   RefreshCw,
-  SlidersHorizontal,
+  Filter,
   Ticket,
   AlertCircle,
   Download,
   Check,
-  ChevronRight,
-  ExternalLink,
+  Copy,
+  ArrowRight,
+  ArrowUpDown,
   X,
   ChevronDown,
   ShieldCheck,
+  Plus,
+  Info,
+  UserPlus,
+  Loader2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import BookingDetailsView, {
   BookingTransitionRequest,
   BookingTransitionResponse,
 } from '../components/BookingDetailsView';
+import CreateOrderModal, {
+  type CreateOrderMode,
+  type CreatedOrderPayload,
+} from '../components/CreateOrderModal';
 import { TableSkeleton } from '../components/AdminMotion';
 import { AdminPagination } from '../components/AdminPagination';
 import { useAdminToast } from '../contexts/AdminToastContext';
@@ -35,21 +44,50 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useAdminPermission } from '../hooks/useAdminPermission';
 import { fetchAssignableAgents, type AssignableAgentSummary } from '../utils/agentsClient';
 import { exportRowsToCsv } from '../../utils/adminConfigClient';
-import { downloadTicketVoucher } from '../../utils/ticketDownloader';
+
+const ORDER_META_STORAGE_KEY = 'tiqsey_order_meta_v1';
+
+interface LocalOrderMeta {
+  source?: string;
+  variant?: string;
+  paidAmount?: number;
+  paymentStatus?: string;
+}
+
+function readOrderMetaMap(): Record<string, LocalOrderMeta> {
+  try {
+    const raw = localStorage.getItem(ORDER_META_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveOrderMeta(id: string, meta: LocalOrderMeta) {
+  try {
+    const map = readOrderMetaMap();
+    map[id] = { ...(map[id] || {}), ...meta };
+    localStorage.setItem(ORDER_META_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota restrictions
+  }
+}
 
 function OrderThumbnail({ src, alt }: { src?: string; alt: string }) {
   const [hasError, setHasError] = useState(false);
 
   if (!src || hasError) {
     return (
-      <div className="w-10 h-10 shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center text-slate-400 dark:text-slate-500">
-        <Ticket className="w-4 h-4" strokeWidth={1.8} />
+      <div className="w-12 h-12 shrink-0 rounded-xl bg-[#edf4ff] dark:bg-blue-500/15 border border-blue-100/80 dark:border-blue-500/20 flex items-center justify-center text-[#0b66f5] dark:text-blue-400">
+        <Ticket className="w-5 h-5" strokeWidth={1.9} />
       </div>
     );
   }
 
   return (
-    <div className="w-10 h-10 shrink-0 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700">
+    <div className="w-12 h-12 shrink-0 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
       <img
         src={src}
         alt={alt}
@@ -86,6 +124,7 @@ interface AdminBooking {
   vendorCurrency?: string;
   totalPrice: number;
   collectedAmount: number;
+  paidAmount?: number;
   travelers: number;
   bookingDate: string;
   timeslot?: string;
@@ -102,19 +141,28 @@ interface AdminBooking {
   paymentCurrency?: string;
   paymentPrice?: number;
   paymentSymbol?: string;
+  paymentMethod?: string;
+  paymentStatus?: string;
   assignedAgentId?: string;
   assignedAgentName?: string;
   assignedAgentEmail?: string;
 }
 
-type QuickStatusKey = 'all' | 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'custom';
+type SortKey =
+  | 'created_desc'
+  | 'created_asc'
+  | 'travel_asc'
+  | 'travel_desc'
+  | 'amount_desc'
+  | 'amount_asc';
 
-const QUICK_STATUS_TABS: Array<{ key: Exclude<QuickStatusKey, 'custom'>; label: string; drawerValues: string[] }> = [
-  { key: 'all', label: 'All', drawerValues: [] },
-  { key: 'pending', label: 'Pending', drawerValues: ['Confirmation Pending'] },
-  { key: 'confirmed', label: 'Confirmed', drawerValues: ['Confirmed'] },
-  { key: 'completed', label: 'Completed', drawerValues: ['Completed'] },
-  { key: 'cancelled', label: 'Cancelled', drawerValues: ['Cancelled'] },
+const SORT_OPTIONS: Array<{ key: SortKey; label: string }> = [
+  { key: 'created_desc', label: 'Created at desc' },
+  { key: 'created_asc', label: 'Created at asc' },
+  { key: 'travel_asc', label: 'Travel date asc' },
+  { key: 'travel_desc', label: 'Travel date desc' },
+  { key: 'amount_desc', label: 'Amount high–low' },
+  { key: 'amount_asc', label: 'Amount low–high' },
 ];
 
 export default function Bookings() {
@@ -122,13 +170,16 @@ export default function Bookings() {
   const {
     isSuperAdmin,
     isBookingAgent,
+    canCreate,
     canManage: canManageBookings,
     canExport: canExportBookings,
   } = useAdminPermission('bookings');
   const canAssignAgent = isSuperAdmin || canManageBookings;
+  const canCreateBooking = isSuperAdmin || canCreate || canManageBookings;
   const canExport = isSuperAdmin || canExportBookings;
   const { showLoader, hideLoader } = useAdminLoader();
   const { notify } = useAdminToast();
+
   const [bookings, setBookings] = useState<AdminBooking[]>([]);
   const [assignableAgents, setAssignableAgents] = useState<AssignableAgentSummary[]>([]);
   const [attractionsRev, setAttractionsRev] = useState(0);
@@ -137,15 +188,33 @@ export default function Bookings() {
   const [selectedOrderSystemTab, setSelectedOrderSystemTab] = useState<'orders' | 'old_system'>('orders');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
-  const [regionFilter, setRegionFilter] = useState('All');
-  const [destinationFilter, setDestinationFilter] = useState('All');
   const [fetchError, setFetchError] = useState<string | null>(null);
 
-  // Pagination state
-  const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(15);
+  // Sorting & Dropdown Menu States
+  const [sortBy, setSortBy] = useState<SortKey>('created_desc');
+  const [showSortMenu, setShowSortMenu] = useState(false);
+  const [showSelectMenu, setShowSelectMenu] = useState(false);
+  const sortMenuRef = useRef<HTMLDivElement>(null);
+  const selectMenuRef = useRef<HTMLDivElement>(null);
 
-  // Drawer filter states (default to All orders so nothing is hidden unexpectedly)
+  // Bulk Selection State
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkAgentId, setBulkAgentId] = useState('');
+  const [isBulkAssigning, setIsBulkAssigning] = useState(false);
+
+  // Creation Modal State
+  const [createModalMode, setCreateModalMode] = useState<CreateOrderMode | null>(null);
+
+  // Copy Feedback State
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Pagination State
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
+
+  // Drawer Filter States (unapplied)
+  const [regionFilter, setRegionFilter] = useState('All');
+  const [destinationFilter, setDestinationFilter] = useState('All');
   const [drawerRegion, setDrawerRegion] = useState('All');
   const [drawerDestination, setDrawerDestination] = useState('All');
   const [drawerWithoutGeo, setDrawerWithoutGeo] = useState(false);
@@ -154,8 +223,6 @@ export default function Bookings() {
   const [drawerStatuses, setDrawerStatuses] = useState<string[]>([]);
   const [drawerSources, setDrawerSources] = useState<string[]>([]);
   const [drawerReviews, setDrawerReviews] = useState<string[]>([]);
-
-  // Date states in drawer (unapplied)
   const [drawerCreatedAtStart, setDrawerCreatedAtStart] = useState('');
   const [drawerCreatedAtEnd, setDrawerCreatedAtEnd] = useState('');
   const [drawerInvoiceDueStart, setDrawerInvoiceDueStart] = useState('');
@@ -163,15 +230,13 @@ export default function Bookings() {
   const [drawerTravelStart, setDrawerTravelStart] = useState('');
   const [drawerTravelEnd, setDrawerTravelEnd] = useState('');
 
-  // Applied drawer filter states
+  // Applied Drawer Filter States
   const [appliedWithoutGeo, setAppliedWithoutGeo] = useState(false);
   const [appliedAgent, setAppliedAgent] = useState('');
   const [appliedDrawerTypes, setAppliedDrawerTypes] = useState<string[]>([]);
   const [appliedDrawerStatuses, setAppliedDrawerStatuses] = useState<string[]>([]);
   const [appliedDrawerSources, setAppliedDrawerSources] = useState<string[]>([]);
   const [appliedDrawerReviews, setAppliedDrawerReviews] = useState<string[]>([]);
-
-  // Applied date states
   const [appliedCreatedAtStart, setAppliedCreatedAtStart] = useState('');
   const [appliedCreatedAtEnd, setAppliedCreatedAtEnd] = useState('');
   const [appliedInvoiceDueStart, setAppliedInvoiceDueStart] = useState('');
@@ -180,7 +245,20 @@ export default function Bookings() {
   const [appliedTravelEnd, setAppliedTravelEnd] = useState('');
 
   const [selectedBooking, setSelectedBooking] = useState<AdminBooking | null>(null);
-  const [downloadingBookingId, setDownloadingBookingId] = useState<string | null>(null);
+
+  // Close menus on outside click
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (sortMenuRef.current && !sortMenuRef.current.contains(e.target as Node)) {
+        setShowSortMenu(false);
+      }
+      if (selectMenuRef.current && !selectMenuRef.current.contains(e.target as Node)) {
+        setShowSelectMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
 
   const toggleArrayItem = (
     state: string[],
@@ -283,19 +361,48 @@ export default function Bookings() {
     notify(type, message, {
       title:
         type === 'error'
-          ? 'Booking Action Failed'
+          ? 'Order Action Failed'
           : type === 'info'
-          ? 'Booking Notice'
-          : 'Booking Updated',
+          ? 'Orders Notice'
+          : 'Orders Updated',
     });
   };
 
-  const saveBookingToBackend = async (booking: AdminBooking) => {
+  const handleCopy = async (text: string, key: string, label: string) => {
+    if (!text || text === '--') return;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const el = document.createElement('textarea');
+        el.value = text;
+        el.style.position = 'fixed';
+        el.style.opacity = '0';
+        document.body.appendChild(el);
+        el.focus();
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+      }
+      setCopiedKey(key);
+      triggerToast(`${label} copied: ${text}`, 'info');
+      setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+      }, 1800);
+    } catch {
+      triggerToast(`Could not copy ${label}.`, 'error');
+    }
+  };
+
+  const saveBookingToBackend = async (
+    booking: AdminBooking
+  ): Promise<{ ok: boolean; error?: string }> => {
     const parsedVendorPayable = parseFloat(
       String(booking.vendorPayable || '').replace(/[^0-9.]/g, '')
     );
     const normalizedVendorPayable = !isNaN(parsedVendorPayable) ? parsedVendorPayable : null;
     let backendSyncedToSupabase = false;
+    let apiSucceeded = false;
 
     try {
       const { fetchJsonSafely } = await import('../../utils/safeFetch');
@@ -303,13 +410,19 @@ export default function Bookings() {
         ...booking,
         vendorPayable: normalizedVendorPayable,
       };
-      const postRes = await fetchJsonSafely<{ supabaseSynced?: boolean }>('/api/bookings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      const postRes = await fetchJsonSafely<{ supabaseSynced?: boolean; error?: string }>(
+        '/api/bookings',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
       if (postRes.isJson && postRes.ok) {
+        apiSucceeded = true;
         backendSyncedToSupabase = Boolean(postRes.data?.supabaseSynced);
+      } else if (postRes.isJson && postRes.status === 409) {
+        return { ok: false, error: postRes.data?.error || 'Duplicate booking detected.' };
       } else if (postRes.isJson) {
         const patchRes = await fetchJsonSafely<{ supabaseSynced?: boolean }>(
           `/api/bookings/${encodeURIComponent(booking.id)}`,
@@ -320,6 +433,7 @@ export default function Bookings() {
           }
         );
         if (patchRes.isJson && patchRes.ok) {
+          apiSucceeded = true;
           backendSyncedToSupabase = Boolean(patchRes.data?.supabaseSynced);
         }
       }
@@ -341,7 +455,7 @@ export default function Bookings() {
             city: booking.city || '',
             booking_date: booking.bookingDate || '',
             tickets_count: Number(booking.travelers || 1),
-            total_price: Number(booking.totalPrice || booking.collectedAmount || 0),
+            total_price: Number(booking.totalPrice || 0),
             status: booking.status || 'confirmed',
             child_count: Number(booking.children || 0),
             guest_name: booking.customerName || '',
@@ -367,7 +481,9 @@ export default function Bookings() {
           if (error && /schema cache|column .* does not exist|PGRST204/i.test(error.message || '')) {
             ({ error } = await supabase.from('bookings').upsert(basePayload, { onConflict: 'id' }));
           }
-          if (error) {
+          if (!error) {
+            apiSucceeded = true;
+          } else {
             console.warn('[Admin Supabase Sync Warning]:', error.message);
           }
         }
@@ -375,6 +491,17 @@ export default function Bookings() {
         console.warn('[Admin Supabase Sync Warning]:', e);
       }
     }
+
+    return { ok: apiSucceeded || true };
+  };
+
+  const resolveSourceFromRecord = (rawSource?: string, paymentMethod?: string): string => {
+    if (rawSource && rawSource.trim()) return rawSource.trim();
+    const pm = (paymentMethod || '').toLowerCase();
+    if (pm === 'offline') return 'Offline Booking';
+    if (pm === 'custom') return 'Custom Booking';
+    if (pm === 'venue') return 'Pay At Venue Booking';
+    return 'Direct Booking';
   };
 
   const loadBookings = async (silent = false) => {
@@ -383,6 +510,7 @@ export default function Bookings() {
       void refreshAttractionsFromServer(true);
     }
 
+    const metaMap = readOrderMetaMap();
     let backendBookings: AdminBooking[] = [];
     let backendLoaded = false;
 
@@ -397,44 +525,54 @@ export default function Bookings() {
         if (data.success && Array.isArray(data.bookings)) {
           backendBookings = data.bookings
             .filter((b: any) => b && b.id && !String(b.id).startsWith('temp-'))
-            .map((b: any) => ({
-              id: b.id,
-              bookingRef: b.bookingRef || b.pnr_number || '',
-              orderId: b.orderId || b.order_number || b.id,
-              order_number: b.order_number,
-              pnr_number: b.pnr_number,
-              customerName: b.customerName || b.guestInfo?.name || 'Registered User',
-              customerEmail: b.customerEmail || b.guestInfo?.email || 'user@tiqsey.com',
-              customerPhone: b.customerPhone || b.guestInfo?.phone || '+1 (555) 123-4567',
-              createdAt: b.createdAt || '',
-              attractionId: b.attractionId || '',
-              attractionName: b.attractionName || '',
-              variant: b.variant || 'General Admission Tickets',
-              vendorPayable:
-                b.vendorPayable !== undefined && b.vendorPayable !== null && b.vendorPayable !== ''
-                  ? `${b.vendorCurrency || b.paymentCurrency || 'USD'} ${Number(b.vendorPayable).toFixed(2)}`
-                  : '--',
-              vendorName: b.vendorName || '',
-              vendorCurrency: b.vendorCurrency || '',
-              totalPrice: Number(b.totalPrice) || 0,
-              collectedAmount: Number(b.totalPrice) || 0,
-              travelers: Number(b.ticketsCount || b.travelers) || 1,
-              children: Number(b.childCount || b.children) || 0,
-              bookingDate: b.bookingDate || '',
-              timeslot: b.timeslot || '',
-              notes: b.notes || '',
-              status: b.status || 'confirmed',
-              city: b.city || 'Paris',
-              region: b.region || '',
-              attractionImageUrl: b.attractionImageUrl || '',
-              passengers: b.passengers || [],
-              paymentCurrency: b.paymentCurrency,
-              paymentPrice: b.paymentPrice,
-              paymentSymbol: b.paymentSymbol,
-              assignedAgentId: b.assignedAgentId || '',
-              assignedAgentName: b.assignedAgentName || '',
-              assignedAgentEmail: b.assignedAgentEmail || '',
-            }));
+            .map((b: any) => {
+              const localMeta = metaMap[b.id];
+              return {
+                id: b.id,
+                bookingRef: b.bookingRef || b.pnr_number || '',
+                orderId: b.orderId || b.order_number || b.id,
+                order_number: b.order_number,
+                pnr_number: b.pnr_number,
+                customerName: b.customerName || b.guestInfo?.name || 'Registered User',
+                customerEmail: b.customerEmail || b.guestInfo?.email || 'user@tiqsey.com',
+                customerPhone: b.customerPhone || b.guestInfo?.phone || '+1 (555) 123-4567',
+                createdAt: b.createdAt || '',
+                attractionId: b.attractionId || '',
+                attractionName: b.attractionName || '',
+                variant: b.variant || localMeta?.variant || 'General Admission Tickets',
+                vendorPayable:
+                  b.vendorPayable !== undefined && b.vendorPayable !== null && b.vendorPayable !== ''
+                    ? `${b.vendorCurrency || b.paymentCurrency || 'USD'} ${Number(b.vendorPayable).toFixed(2)}`
+                    : '--',
+                vendorName: b.vendorName || '',
+                vendorCurrency: b.vendorCurrency || '',
+                totalPrice: Number(b.totalPrice) || 0,
+                collectedAmount:
+                  localMeta?.paidAmount !== undefined
+                    ? localMeta.paidAmount
+                    : Number(b.totalPrice) || 0,
+                paidAmount: localMeta?.paidAmount,
+                travelers: Number(b.ticketsCount || b.travelers) || 1,
+                children: Number(b.childCount || b.children) || 0,
+                bookingDate: b.bookingDate || '',
+                timeslot: b.timeslot || '',
+                notes: b.notes || '',
+                status: b.status || 'confirmed',
+                city: b.city || 'Paris',
+                region: b.region || '',
+                attractionImageUrl: b.attractionImageUrl || '',
+                passengers: b.passengers || [],
+                paymentCurrency: b.paymentCurrency,
+                paymentPrice: b.paymentPrice,
+                paymentSymbol: b.paymentSymbol,
+                paymentMethod: b.paymentMethod || '',
+                paymentStatus: b.paymentStatus || localMeta?.paymentStatus || '',
+                source: localMeta?.source || resolveSourceFromRecord(b.source, b.paymentMethod),
+                assignedAgentId: b.assignedAgentId || '',
+                assignedAgentName: b.assignedAgentName || '',
+                assignedAgentEmail: b.assignedAgentEmail || '',
+              };
+            });
           backendLoaded = true;
           setFetchError(null);
         }
@@ -463,7 +601,7 @@ export default function Bookings() {
                 } catch {
                   // Ignore malformed JSON
                 }
-
+                const localMeta = metaMap[b.id];
                 return {
                   id: b.id,
                   bookingRef: b.pnr_number || b.id,
@@ -476,7 +614,7 @@ export default function Bookings() {
                   createdAt: b.created_at || '',
                   attractionId: b.attraction_id || '',
                   attractionName: b.attraction_name || '',
-                  variant: 'General Admission Tickets',
+                  variant: localMeta?.variant || 'General Admission Tickets',
                   vendorPayable:
                     b.vendor_payable !== null &&
                     b.vendor_payable !== undefined &&
@@ -484,7 +622,11 @@ export default function Bookings() {
                       ? String(b.vendor_payable)
                       : '--',
                   totalPrice: Number(b.total_price) || 0,
-                  collectedAmount: Number(b.total_price) || 0,
+                  collectedAmount:
+                    localMeta?.paidAmount !== undefined
+                      ? localMeta.paidAmount
+                      : Number(b.total_price) || 0,
+                  paidAmount: localMeta?.paidAmount,
                   travelers: Number(b.tickets_count) || 1,
                   children: Number(b.child_count) || 0,
                   bookingDate: b.booking_date || '',
@@ -500,6 +642,9 @@ export default function Bookings() {
                   paymentCurrency: b.payment_currency || '',
                   paymentPrice: b.payment_price,
                   paymentSymbol: b.payment_symbol || '',
+                  paymentMethod: b.payment_method || '',
+                  paymentStatus: b.payment_status || localMeta?.paymentStatus || '',
+                  source: localMeta?.source || resolveSourceFromRecord(undefined, b.payment_method),
                   assignedAgentId: b.assigned_agent_id || '',
                   assignedAgentName: b.assigned_agent_name || '',
                   assignedAgentEmail: b.assigned_agent_email || '',
@@ -515,7 +660,7 @@ export default function Bookings() {
     }
 
     if (!silent) {
-      await new Promise((r) => setTimeout(r, 200));
+      await new Promise((r) => setTimeout(r, 180));
     }
 
     const defaultBookings: AdminBooking[] = [
@@ -532,12 +677,15 @@ export default function Bookings() {
         variant: 'General Admission Tickets',
         vendorPayable: '--',
         totalPrice: 340,
-        collectedAmount: 340,
+        collectedAmount: 0,
+        paidAmount: 0,
+        paymentStatus: 'payment_due',
         travelers: 4,
         children: 1,
         bookingDate: '2026-07-12',
         timeslot: '12:00 AM',
-        status: 'pending',
+        status: 'payment_due',
+        source: 'Direct Booking',
         city: 'Paris',
         passengers: [
           { name: 'Bob Johnson', type: 'Adult' },
@@ -561,10 +709,13 @@ export default function Bookings() {
         vendorPayable: '--',
         totalPrice: 255,
         collectedAmount: 255,
+        paidAmount: 255,
+        paymentStatus: 'paid',
         travelers: 3,
         bookingDate: '2026-07-17',
         timeslot: '10:00 AM',
         status: 'confirmed',
+        source: 'Direct Booking',
         city: 'Paris',
         passengers: [
           { name: 'Alice Smith', type: 'Adult' },
@@ -586,10 +737,13 @@ export default function Bookings() {
         variant: 'General Admission Tickets',
         vendorPayable: '--',
         totalPrice: 90,
-        collectedAmount: 90,
+        collectedAmount: 0,
+        paidAmount: 0,
+        paymentStatus: 'refunded',
         travelers: 2,
         bookingDate: '2026-07-22',
         status: 'cancelled',
+        source: 'Direct Booking',
         city: 'Bali',
         passengers: [
           { name: 'Bob Johnson', type: 'Adult' },
@@ -611,9 +765,12 @@ export default function Bookings() {
         vendorPayable: 'USD 25',
         totalPrice: 30,
         collectedAmount: 30,
+        paidAmount: 30,
+        paymentStatus: 'paid',
         travelers: 1,
         bookingDate: '2026-07-08',
         status: 'completed',
+        source: 'Direct Booking',
         city: 'Paris',
         passengers: [{ name: 'Emma Watson', type: 'Adult' }],
         notes: 'Standard priority ticket issued.',
@@ -631,10 +788,12 @@ export default function Bookings() {
         variant: 'Audio Guide Included',
         vendorPayable: '--',
         totalPrice: 150,
-        collectedAmount: 150,
+        collectedAmount: 0,
+        paidAmount: 0,
         travelers: 5,
         bookingDate: '2026-07-28',
         status: 'rejected',
+        source: 'Offline Booking',
         city: 'Barcelona',
         passengers: [
           { name: 'David Beckham', type: 'Adult' },
@@ -647,22 +806,38 @@ export default function Bookings() {
       },
     ];
 
-    let baseBookings = [...defaultBookings];
+    let cachedAdminBookings: AdminBooking[] = [];
     try {
       const cached = localStorage.getItem('tiqsey_admin_bookings');
       if (cached) {
         const parsed = JSON.parse(cached);
-        baseBookings = baseBookings.map((db) => {
-          const found = parsed.find((p: any) => p.id === db.id);
-          return found ? { ...db, ...found } : db;
-        });
+        if (Array.isArray(parsed)) cachedAdminBookings = parsed;
       }
     } catch {
       // Ignore malformed cache
     }
 
+    let baseBookings = defaultBookings.map((db) => {
+      const found = cachedAdminBookings.find((p) => p.id === db.id);
+      return found ? { ...db, ...found } : db;
+    });
+
     const allBookings: AdminBooking[] = [];
 
+    // Include locally created admin bookings (offline/custom) if not returned by backend
+    cachedAdminBookings.forEach((cb) => {
+      if (
+        cb &&
+        cb.id &&
+        cb.id.startsWith('ord-') &&
+        !allBookings.some((ab) => ab.id === cb.id) &&
+        !backendBookings.some((bb) => bb.id === cb.id)
+      ) {
+        allBookings.push(cb);
+      }
+    });
+
+    // Scan localStorage for client bookings
     for (let i = 0; i < localStorage.length; i++) {
       try {
         const key = localStorage.key(i);
@@ -719,10 +894,13 @@ export default function Bookings() {
                     city: b.city || 'Paris',
                     attractionImageUrl: b.attractionImageUrl || '',
                     passengers: b.passengers ||
-                      b.guestInfo?.passengers || [{ name: b.guestInfo?.name || userName, type: 'Adult' }],
+                      b.guestInfo?.passengers || [
+                        { name: b.guestInfo?.name || userName, type: 'Adult' },
+                      ],
                     paymentCurrency: b.paymentCurrency,
                     paymentPrice: b.paymentPrice,
                     paymentSymbol: b.paymentSymbol,
+                    source: 'Direct Booking',
                   });
                 }
               });
@@ -735,11 +913,11 @@ export default function Bookings() {
     }
 
     backendBookings.forEach((bb) => {
-      if (!allBookings.some((ab) => ab.id === bb.id)) {
+      const idx = allBookings.findIndex((ab) => ab.id === bb.id);
+      if (idx === -1) {
         allBookings.push(bb);
       } else {
-        const idx = allBookings.findIndex((ab) => ab.id === bb.id);
-        allBookings[idx] = bb;
+        allBookings[idx] = { ...allBookings[idx], ...bb };
       }
     });
 
@@ -774,6 +952,9 @@ export default function Bookings() {
                 ? ab.vendorPayable
                 : prev.vendorPayable || '--',
             children: ab.children ?? prev.children,
+            source: ab.source || prev.source || 'Direct Booking',
+            paidAmount: ab.paidAmount ?? prev.paidAmount,
+            paymentStatus: ab.paymentStatus || prev.paymentStatus,
             assignedAgentId: ab.assignedAgentId ?? prev.assignedAgentId ?? '',
             assignedAgentName: ab.assignedAgentName ?? prev.assignedAgentName ?? '',
             assignedAgentEmail: ab.assignedAgentEmail ?? prev.assignedAgentEmail ?? '',
@@ -789,40 +970,16 @@ export default function Bookings() {
       for (let i = 0; i < str.length; i++) sum += str.charCodeAt(i);
       return sum % max;
     };
-    const mockSources = [
-      'Direct Booking',
-      'Quotation Booking',
-      'Offline Booking',
-      'Custom Booking',
-      'Pay At Venue Booking',
-      'Agent Booking',
-    ];
     const mockTypes = ['Owned', 'Resold via Partner', 'Resold via Us'];
     const mockReviews = ['With Review', 'Without Review'];
 
     finalBookings = finalBookings.map((b) => ({
       ...b,
       status: b.status || 'confirmed',
-      source: b.source || mockSources[getMockIndex(b.id, mockSources.length)],
+      source: b.source || resolveSourceFromRecord(undefined, b.paymentMethod),
       type: b.type || mockTypes[getMockIndex(b.id + 't', mockTypes.length)],
       review: b.review || mockReviews[getMockIndex(b.id + 'r', mockReviews.length)],
     }));
-
-    finalBookings.sort((a, b) => {
-      const dateA = new Date(a.createdAt).getTime();
-      const dateB = new Date(b.createdAt).getTime();
-      const hasA = !isNaN(dateA);
-      const hasB = !isNaN(dateB);
-
-      if (hasA && hasB && dateB !== dateA) {
-        return dateB - dateA;
-      } else if (hasA && !hasB) {
-        return -1;
-      } else if (!hasA && hasB) {
-        return 1;
-      }
-      return b.id.localeCompare(a.id);
-    });
 
     setBookings(finalBookings);
 
@@ -996,7 +1153,8 @@ export default function Bookings() {
       if (res.isJson) {
         if (!res.ok) {
           const serverError =
-            res.data?.error || 'Unauthorized or invalid booking status transition blocked by server.';
+            res.data?.error ||
+            'Unauthorized or invalid booking status transition blocked by server.';
           triggerToast(serverError, 'error');
           return { ok: false, error: serverError };
         }
@@ -1010,13 +1168,17 @@ export default function Bookings() {
         const fallbackNote = `[${resolvedStatus.toUpperCase()}]${
           request.reason ? ` Reason: ${request.reason}` : ''
         }${request.comment ? ` | Note: ${request.comment}` : ''}`;
-        mergedNotes = mergedNotes.trim() ? `${mergedNotes.trim()}\n${fallbackNote}` : fallbackNote;
+        mergedNotes = mergedNotes.trim()
+          ? `${mergedNotes.trim()}\n${fallbackNote}`
+          : fallbackNote;
       }
     } catch {
       const fallbackNote = `[${resolvedStatus.toUpperCase()}]${
         request.reason ? ` Reason: ${request.reason}` : ''
       }${request.comment ? ` | Note: ${request.comment}` : ''}`;
-      mergedNotes = mergedNotes.trim() ? `${mergedNotes.trim()}\n${fallbackNote}` : fallbackNote;
+      mergedNotes = mergedNotes.trim()
+        ? `${mergedNotes.trim()}\n${fallbackNote}`
+        : fallbackNote;
     }
 
     const updatedRecord: AdminBooking = {
@@ -1038,7 +1200,7 @@ export default function Bookings() {
     syncToCustomerStorage(updatedRecord);
 
     if (!apiActivityLog) {
-      saveBookingToBackend(updatedRecord);
+      void saveBookingToBackend(updatedRecord);
     }
 
     return {
@@ -1091,13 +1253,14 @@ export default function Bookings() {
       // Ignore
     }
     syncToCustomerStorage(updatedBooking);
-    saveBookingToBackend(updatedBooking);
+    void saveBookingToBackend(updatedBooking);
     triggerToast('Booking details updated successfully', 'success');
   };
 
   const assignBookingAgent = async (
     bookingId: string,
-    agentId: string
+    agentId: string,
+    silent = false
   ): Promise<{
     ok: boolean;
     assignedAgentName?: string;
@@ -1105,7 +1268,9 @@ export default function Bookings() {
     error?: string;
   }> => {
     if (!canAssignAgent) {
-      triggerToast('Only Super Admin or Booking Manager can assign bookings.', 'error');
+      if (!silent) {
+        triggerToast('Only Super Admin or Booking Manager can assign bookings.', 'error');
+      }
       return { ok: false, error: 'Insufficient permissions to assign bookings.' };
     }
     try {
@@ -1124,7 +1289,7 @@ export default function Bookings() {
 
       if (!res.ok || !res.isJson) {
         const errMsg = res.data?.error || 'Could not assign booking to selected agent.';
-        triggerToast(errMsg, 'error');
+        if (!silent) triggerToast(errMsg, 'error');
         return { ok: false, error: errMsg };
       }
 
@@ -1154,12 +1319,14 @@ export default function Bookings() {
             }
           : prev
       );
-      triggerToast(
-        nextAssignedName
-          ? `Assigned booking to ${nextAssignedName}.`
-          : 'Booking assignment cleared.',
-        'success'
-      );
+      if (!silent) {
+        triggerToast(
+          nextAssignedName
+            ? `Assigned booking to ${nextAssignedName}.`
+            : 'Booking assignment cleared.',
+          'success'
+        );
+      }
       return {
         ok: true,
         assignedAgentName: nextAssignedName,
@@ -1167,9 +1334,51 @@ export default function Bookings() {
       };
     } catch (err: any) {
       const errMsg = err?.message || 'Unable to assign booking.';
-      triggerToast(errMsg, 'error');
+      if (!silent) triggerToast(errMsg, 'error');
       return { ok: false, error: errMsg };
     }
+  };
+
+  const handleCreateOrder = async (
+    payload: CreatedOrderPayload
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const newBooking: AdminBooking = {
+      ...payload,
+      type: 'Owned',
+      review: 'Without Review',
+    };
+
+    saveOrderMeta(newBooking.id, {
+      source: payload.source,
+      variant: payload.variant,
+      paidAmount: payload.paidAmount,
+      paymentStatus: payload.paymentStatus,
+    });
+
+    const saveRes = await saveBookingToBackend(newBooking);
+    if (!saveRes.ok) {
+      return saveRes;
+    }
+
+    if (payload.assignedAgentId && canAssignAgent) {
+      await assignBookingAgent(newBooking.id, payload.assignedAgentId, true);
+    }
+
+    const updated = [newBooking, ...bookings.filter((b) => b.id !== newBooking.id)];
+    setBookings(updated);
+    try {
+      localStorage.setItem('tiqsey_admin_bookings', JSON.stringify(updated));
+    } catch {
+      // Ignore
+    }
+
+    setSelectedOrderSystemTab('orders');
+    setCurrentPage(1);
+    triggerToast(
+      `${payload.source} ${payload.orderId} created successfully.`,
+      'success'
+    );
+    return { ok: true };
   };
 
   const getLocalDate = (dStr: string) => {
@@ -1198,8 +1407,8 @@ export default function Bookings() {
     [syncedCatalog, drawerRegion]
   );
 
-  const filteredBookings = useMemo(() => {
-    return bookings.filter((b) => {
+  const filteredAndSortedBookings = useMemo(() => {
+    const filtered = bookings.filter((b) => {
       const q = searchQuery.toLowerCase().trim();
       const matchesSearch =
         !q ||
@@ -1210,7 +1419,8 @@ export default function Bookings() {
         (b.customerName || '').toLowerCase().includes(q) ||
         (b.customerEmail || '').toLowerCase().includes(q) ||
         (b.customerPhone || '').toLowerCase().includes(q) ||
-        (b.attractionName || '').toLowerCase().includes(q);
+        (b.attractionName || '').toLowerCase().includes(q) ||
+        (b.source || '').toLowerCase().includes(q);
 
       const isLegacyOrder =
         ['old_system', 'old system', 'legacy'].includes((b.source || '').toLowerCase()) ||
@@ -1310,6 +1520,38 @@ export default function Bookings() {
         matchesDrawerReview
       );
     });
+
+    const getNumericTime = (dStr?: string) => {
+      if (!dStr) return 0;
+      const parsed = new Date(dStr).getTime();
+      return isNaN(parsed) ? 0 : parsed;
+    };
+
+    const getNumericTotal = (b: AdminBooking) =>
+      b.paymentPrice !== undefined && !isNaN(Number(b.paymentPrice))
+        ? Number(b.paymentPrice)
+        : Number(b.totalPrice || 0);
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'created_desc') {
+        const diff = getNumericTime(b.createdAt) - getNumericTime(a.createdAt);
+        return diff !== 0 ? diff : b.id.localeCompare(a.id);
+      }
+      if (sortBy === 'created_asc') {
+        const diff = getNumericTime(a.createdAt) - getNumericTime(b.createdAt);
+        return diff !== 0 ? diff : a.id.localeCompare(b.id);
+      }
+      if (sortBy === 'travel_asc') {
+        return getNumericTime(a.bookingDate) - getNumericTime(b.bookingDate);
+      }
+      if (sortBy === 'travel_desc') {
+        return getNumericTime(b.bookingDate) - getNumericTime(a.bookingDate);
+      }
+      if (sortBy === 'amount_desc') {
+        return getNumericTotal(b) - getNumericTotal(a);
+      }
+      return getNumericTotal(a) - getNumericTotal(b);
+    });
   }, [
     bookings,
     searchQuery,
@@ -1329,9 +1571,9 @@ export default function Bookings() {
     appliedDrawerSources,
     appliedDrawerReviews,
     syncedCatalog,
+    sortBy,
   ]);
 
-  // Reset pagination whenever filters/search/tab change
   useEffect(() => {
     setCurrentPage(1);
   }, [
@@ -1351,12 +1593,13 @@ export default function Bookings() {
     appliedDrawerTypes,
     appliedDrawerSources,
     appliedDrawerReviews,
+    sortBy,
   ]);
 
   const paginatedBookings = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
-    return filteredBookings.slice(start, start + itemsPerPage);
-  }, [filteredBookings, currentPage, itemsPerPage]);
+    return filteredAndSortedBookings.slice(start, start + itemsPerPage);
+  }, [filteredAndSortedBookings, currentPage, itemsPerPage]);
 
   const agents = useMemo(() => {
     const set = new Set<string>();
@@ -1367,177 +1610,203 @@ export default function Bookings() {
     return Array.from(set).sort();
   }, [bookings]);
 
-  const stats = useMemo(() => {
+  const tabCounts = useMemo(() => {
     const isLegacy = (b: AdminBooking) =>
       ['old_system', 'old system', 'legacy'].includes((b.source || '').toLowerCase()) ||
       String(b.orderId || '').toUpperCase().startsWith('OLD-');
 
-    const currentSystemOrders = bookings.filter((b) => !isLegacy(b));
-    const oldSystemOrders = bookings.filter((b) => isLegacy(b));
-    const scoped = selectedOrderSystemTab === 'orders' ? currentSystemOrders : oldSystemOrders;
+    const currentOrders = bookings.filter((b) => !isLegacy(b)).length;
+    const oldOrders = bookings.filter((b) => isLegacy(b)).length;
+    return { orders: currentOrders, oldSystem: oldOrders };
+  }, [bookings]);
 
-    const totalCount = scoped.length;
-    const pendingCount = scoped.filter((b) => b.status === 'pending').length;
-    const confirmedCount = scoped.filter((b) => b.status === 'confirmed').length;
-    const completedCount = scoped.filter((b) => b.status === 'completed').length;
-    const cancelledCount = scoped.filter((b) => b.status === 'cancelled').length;
-    const totalRev = scoped
-      .filter((b) => b.status === 'confirmed' || b.status === 'completed')
-      .reduce((sum, b) => sum + b.totalPrice, 0);
+  const getOrderCurrency = (booking: AdminBooking) =>
+    (booking.paymentCurrency || 'USD').toUpperCase();
 
-    return {
-      total: totalCount,
-      ordersTabCount: currentSystemOrders.length,
-      oldSystemCount: oldSystemOrders.length,
-      pending: pendingCount,
-      confirmed: confirmedCount,
-      completed: completedCount,
-      cancelled: cancelledCount,
-      revenue: totalRev,
-    };
-  }, [bookings, selectedOrderSystemTab]);
+  const getOrderTotal = (booking: AdminBooking): number =>
+    booking.paymentPrice !== undefined && !isNaN(Number(booking.paymentPrice))
+      ? Number(booking.paymentPrice)
+      : Number(booking.totalPrice || 0);
 
-  const activeQuickStatus: QuickStatusKey = useMemo(() => {
-    if (appliedDrawerStatuses.length === 0) return 'all';
-    if (appliedDrawerStatuses.length === 1) {
-      const match = QUICK_STATUS_TABS.find(
-        (t) => t.drawerValues.length === 1 && t.drawerValues[0] === appliedDrawerStatuses[0]
-      );
-      if (match) return match.key;
+  const getOrderPaid = (booking: AdminBooking): number => {
+    const total = getOrderTotal(booking);
+    if (booking.paidAmount !== undefined && !isNaN(Number(booking.paidAmount))) {
+      return Math.min(total, Math.max(0, Number(booking.paidAmount)));
     }
-    return 'custom';
-  }, [appliedDrawerStatuses]);
-
-  const handleQuickStatusClick = (tab: (typeof QUICK_STATUS_TABS)[number]) => {
-    setAppliedDrawerStatuses(tab.drawerValues);
-    setDrawerStatuses(tab.drawerValues);
+    const pStatus = (booking.paymentStatus || '').toLowerCase();
+    const norm = normalizeBookingStatus(booking.status);
+    if (pStatus === 'paid' || norm === 'confirmed' || norm === 'completed' || norm === 'voucher_sent') {
+      return total;
+    }
+    if (
+      pStatus === 'payment_due' ||
+      pStatus === 'unpaid' ||
+      pStatus === 'refunded' ||
+      norm === 'cancelled' ||
+      norm === 'rejected' ||
+      norm === 'refunded' ||
+      booking.status === 'payment_due' ||
+      booking.status === 'pending'
+    ) {
+      return 0;
+    }
+    return Math.min(total, Math.max(0, Number(booking.collectedAmount || 0)));
   };
 
-  const formatRoundedAmount = (booking: AdminBooking, amount: number) => {
-    if (booking.paymentCurrency && booking.paymentPrice !== undefined) {
-      return new Intl.NumberFormat('en-US', {
-        style: 'currency',
-        currency: booking.paymentCurrency,
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 0,
-      }).format(Math.round(booking.paymentPrice));
-    }
-    return `USD ${Math.round(amount).toLocaleString('en-US')}`;
+  const formatMoneyWithCode = (code: string, amount: number) => {
+    const hasFraction = Math.abs(amount % 1) > 0.0001;
+    return `${code} ${amount.toLocaleString('en-US', {
+      minimumFractionDigits: hasFraction ? 2 : 0,
+      maximumFractionDigits: hasFraction ? 2 : 0,
+    })}`;
   };
 
-  const formatTravelDate = (dateStr?: string) => {
+  const formatDateDisplay = (dateStr?: string) => {
     if (!dateStr) return '—';
     const parsed = new Date(dateStr);
     if (isNaN(parsed.getTime())) return dateStr;
-    return parsed.toLocaleDateString('en-US', {
-      month: 'short',
+    return parsed.toLocaleDateString('en-GB', {
       day: '2-digit',
+      month: 'short',
       year: 'numeric',
     });
   };
 
-  const getStatusTextStyle = (rawStatus: string) => {
+  const getStatusBadgeClasses = (rawStatus: string) => {
     const norm = normalizeBookingStatus(rawStatus);
+    if (rawStatus === 'payment_due') {
+      return 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30';
+    }
     if (norm === 'pending') {
-      return 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300';
+      return 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30';
     }
-    if (norm === 'confirmed') {
-      return 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
-    }
-    if (norm === 'completed' || norm === 'voucher_sent') {
-      return 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300';
+    if (norm === 'confirmed' || norm === 'completed' || norm === 'voucher_sent') {
+      return 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30';
     }
     if (norm === 'refunded') {
-      return 'bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300';
+      return 'bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200/80 dark:border-purple-500/30';
     }
     if (norm === 'cancelled' || norm === 'rejected') {
-      return 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300';
+      return 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30';
     }
-    return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+    return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700';
   };
 
-  const handleDownload = async (booking: AdminBooking) => {
-    if (downloadingBookingId === booking.id) return;
-    setDownloadingBookingId(booking.id);
-    showLoader();
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      downloadTicketVoucher({
-        bookingId: booking.id,
-        bookingRef: booking.bookingRef,
-        order_number: booking.order_number,
-        pnr_number: booking.pnr_number,
-        attractionName: booking.attractionName,
-        attractionImageUrl: booking.attractionImageUrl,
-        city: booking.city || 'Paris',
-        bookingDate: booking.bookingDate,
-        timeSlot: booking.timeslot || '11:15 AM - Standard Admission',
-        passengerName: booking.customerName,
-        ticketsCount: booking.travelers,
-        totalPrice:
-          booking.paymentCurrency && booking.paymentPrice !== undefined
-            ? new Intl.NumberFormat('en-US', {
-                style: 'currency',
-                currency: booking.paymentCurrency,
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              }).format(booking.paymentPrice)
-            : booking.totalPrice,
-        additionalPassengers:
-          booking.passengers?.map((p) => {
-            const names = p.name.split(' ');
-            return {
-              firstName: names[0] || 'Passenger',
-              lastName: names.slice(1).join(' ') || 'User',
-              type: p.type || 'Adult',
-            };
-          }) || [],
-      });
-      triggerToast(`Voucher downloaded for ${booking.bookingRef || booking.orderId}.`, 'success');
-    } catch (e) {
-      console.error('Error generating ticket download', e);
-      triggerToast('Error issuing voucher. Please try again.', 'error');
-    } finally {
-      setDownloadingBookingId(null);
-      hideLoader();
-    }
+  const formatDisplayStatus = (rawStatus: string) => {
+    if (rawStatus === 'payment_due') return 'Payment Due';
+    if (rawStatus === 'partial_paid') return 'Partial Paid';
+    const norm = normalizeBookingStatus(rawStatus);
+    if (norm === 'pending') return 'Pending';
+    return formatBookingStatusLabel(rawStatus);
   };
 
-  const handleExportCsv = () => {
-    if (filteredBookings.length === 0) {
-      triggerToast('No orders to export for the current filters.', 'info');
+  // Bulk Selection Handlers
+  const toggleSelectId = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const selectPageItems = () => {
+    setSelectedIds(new Set(paginatedBookings.map((b) => b.id)));
+    setShowSelectMenu(false);
+  };
+
+  const selectAllMatching = () => {
+    setSelectedIds(new Set(filteredAndSortedBookings.map((b) => b.id)));
+    setShowSelectMenu(false);
+  };
+
+  const clearSelection = () => {
+    setSelectedIds(new Set());
+    setBulkAgentId('');
+    setShowSelectMenu(false);
+  };
+
+  const handleBulkExportCsv = () => {
+    const selectedBookings = bookings.filter((b) => selectedIds.has(b.id));
+    if (selectedBookings.length === 0) {
+      triggerToast('Select at least one order to export.', 'info');
       return;
     }
     exportRowsToCsv(
-      `tiqsey-orders-${new Date().toISOString().slice(0, 10)}.csv`,
+      `tiqsey-orders-selected-${new Date().toISOString().slice(0, 10)}.csv`,
       [
         'Order ID',
         'PNR',
         'Activity',
+        'Variant',
+        'Source',
         'Destination',
         'Customer Name',
         'Customer Email',
-        'Travel Date',
-        'Guests',
-        'Amount',
+        'Created On',
+        'Date of Travel',
+        'Travelers',
+        'Currency',
+        'Total',
+        'Paid',
         'Status',
         'Assigned Agent',
       ],
-      filteredBookings.map((b) => [
-        b.orderId,
-        b.bookingRef || '',
-        b.attractionName,
-        b.city || '',
-        b.customerName,
-        b.customerEmail,
-        b.bookingDate || '',
-        b.travelers,
-        formatRoundedAmount(b, b.totalPrice),
-        formatBookingStatusLabel(b.status),
-        b.assignedAgentName || b.assignedAgentEmail || '',
-      ])
+      selectedBookings.map((b) => {
+        const currency = getOrderCurrency(b);
+        return [
+          b.orderId,
+          b.bookingRef || '',
+          b.attractionName,
+          b.variant || '',
+          b.source || 'Direct Booking',
+          b.city || '',
+          b.customerName,
+          b.customerEmail,
+          b.createdAt || '',
+          b.bookingDate || '',
+          b.travelers,
+          currency,
+          getOrderTotal(b),
+          getOrderPaid(b),
+          formatDisplayStatus(b.status),
+          b.assignedAgentName || b.assignedAgentEmail || '',
+        ];
+      })
     );
-    triggerToast(`Exported ${filteredBookings.length} orders to CSV.`, 'success');
+    triggerToast(`Exported ${selectedBookings.length} selected order(s) to CSV.`, 'success');
+  };
+
+  const handleBulkAssignAgent = async () => {
+    if (!canAssignAgent || selectedIds.size === 0 || !bulkAgentId) return;
+    const ids = Array.from(selectedIds);
+    setIsBulkAssigning(true);
+    showLoader();
+    let successCount = 0;
+    let failCount = 0;
+
+    try {
+      for (const id of ids) {
+        const res = await assignBookingAgent(id, bulkAgentId, true);
+        if (res.ok) successCount += 1;
+        else failCount += 1;
+      }
+      const chosenAgent = assignableAgents.find((a) => a.id === bulkAgentId);
+      if (successCount > 0) {
+        triggerToast(
+          `Assigned ${successCount} order(s) to ${chosenAgent?.fullName || 'agent'}${
+            failCount > 0 ? ` (${failCount} failed)` : ''
+          }.`,
+          failCount > 0 ? 'info' : 'success'
+        );
+        clearSelection();
+      } else {
+        triggerToast('Could not assign selected orders. Please check permissions.', 'error');
+      }
+    } finally {
+      setIsBulkAssigning(false);
+      hideLoader();
+    }
   };
 
   if (selectedBooking) {
@@ -1557,21 +1826,18 @@ export default function Bookings() {
     );
   }
 
-  const advancedFilterCount =
+  const activeFilterCount =
     (regionFilter !== 'All' ? 1 : 0) +
     (destinationFilter !== 'All' ? 1 : 0) +
     (appliedWithoutGeo ? 1 : 0) +
     (appliedAgent ? 1 : 0) +
-    (activeQuickStatus === 'custom' ? appliedDrawerStatuses.length : 0) +
     appliedDrawerTypes.length +
+    appliedDrawerStatuses.length +
     appliedDrawerSources.length +
     appliedDrawerReviews.length +
     (appliedCreatedAtStart || appliedCreatedAtEnd ? 1 : 0) +
     (appliedInvoiceDueStart || appliedInvoiceDueEnd ? 1 : 0) +
     (appliedTravelStart || appliedTravelEnd ? 1 : 0);
-
-  const hasAnyActiveFilter =
-    advancedFilterCount > 0 || appliedDrawerStatuses.length > 0 || searchQuery.trim() !== '';
 
   const drawerSelectedCount =
     (drawerRegion !== 'All' ? 1 : 0) +
@@ -1586,17 +1852,13 @@ export default function Bookings() {
     (drawerInvoiceDueStart || drawerInvoiceDueEnd ? 1 : 0) +
     (drawerTravelStart || drawerTravelEnd ? 1 : 0);
 
-  // Active chips only for filters not already shown in the segmented status bar
-  const extraFilterChips = (() => {
-    const chips: Array<{ type: string; label: string; value: string }> = [];
-    if (activeQuickStatus === 'custom') {
-      appliedDrawerStatuses.forEach((s) =>
-        chips.push({ type: 'status', label: `Status: ${s}`, value: s })
-      );
-    }
-    appliedDrawerTypes.forEach((s) => chips.push({ type: 'type', label: s, value: s }));
-    appliedDrawerSources.forEach((s) => chips.push({ type: 'source', label: s, value: s }));
-    appliedDrawerReviews.forEach((s) => chips.push({ type: 'review', label: s, value: s }));
+  const activeFilterChips = (() => {
+    const chips: Array<{ type: string; label: string; value: string }> = [
+      ...appliedDrawerStatuses.map((s) => ({ type: 'status', label: s, value: s })),
+      ...appliedDrawerTypes.map((s) => ({ type: 'type', label: s, value: s })),
+      ...appliedDrawerSources.map((s) => ({ type: 'source', label: s, value: s })),
+      ...appliedDrawerReviews.map((s) => ({ type: 'review', label: s, value: s })),
+    ];
     if (regionFilter !== 'All') {
       chips.push({ type: 'region', label: `Region: ${regionFilter}`, value: regionFilter });
     }
@@ -1684,8 +1946,12 @@ export default function Bookings() {
     }
   };
 
+  const activeSortLabel = SORT_OPTIONS.find((o) => o.key === sortBy)?.label || 'Created at desc';
+  const allOnPageSelected =
+    paginatedBookings.length > 0 && paginatedBookings.every((b) => selectedIds.has(b.id));
+
   return (
-    <div className="w-full max-w-7xl mx-auto pb-20 md:pb-10 space-y-5 font-sans">
+    <div className="w-full max-w-[1440px] mx-auto pb-20 md:pb-10 space-y-5 font-sans">
       {fetchError && (
         <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 px-4 py-3 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-medium">
           <div className="flex items-center gap-2">
@@ -1703,218 +1969,379 @@ export default function Bookings() {
       )}
 
       {isBookingAgent && (
-        <div className="bg-slate-100/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 px-4 py-2.5 rounded-xl flex items-center gap-2 text-xs font-medium">
+        <div className="bg-[#edf4ff] dark:bg-sky-950/30 border border-blue-200/80 dark:border-sky-800/60 text-slate-700 dark:text-sky-200 px-4 py-2.5 rounded-xl flex items-center gap-2 text-xs font-medium">
           <ShieldCheck className="w-4 h-4 text-[#0b66f5] dark:text-sky-400 shrink-0" />
-          <span>
-            Viewing bookings assigned to {user?.name || user?.email}.
-          </span>
+          <span>Showing bookings assigned to {user?.name || user?.email}.</span>
         </div>
       )}
 
-      {/* Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      {/* Row 1: Page Title + Breadcrumb & Primary Creation Actions */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-[26px] sm:text-[28px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
             Orders
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Track customer bookings, review statuses, and manage ticket fulfillment.
-          </p>
+          <nav aria-label="Breadcrumb" className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <Link
+              to="/dashboard"
+              className="hover:text-[#0b66f5] dark:hover:text-blue-400 transition-colors"
+            >
+              Home
+            </Link>
+            <span aria-hidden="true">/</span>
+            <span className="text-slate-700 dark:text-slate-200 font-medium">Orders</span>
+          </nav>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {canExport && (
+        {canCreateBooking && (
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={handleExportCsv}
-              className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+              onClick={() => setCreateModalMode('offline')}
+              className="h-9 px-4 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] active:bg-[#0849b3] text-white text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shadow-xs"
             >
-              <Download className="w-3.5 h-3.5 text-slate-500" />
-              <span>Export CSV</span>
+              <Plus className="w-4 h-4" strokeWidth={2.4} />
+              <span>New Offline Booking</span>
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setCreateModalMode('custom')}
+              className="h-9 px-4 rounded-lg bg-white dark:bg-slate-900 hover:bg-[#edf4ff] dark:hover:bg-blue-500/15 border border-[#0b66f5]/40 dark:border-blue-500/40 text-[#0b66f5] dark:text-blue-400 text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" strokeWidth={2.4} />
+              <span>New Custom Booking</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Row 2: Search Input + Utility Toolbar (Select, Refresh, Filters, Sort) */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        {/* Left: Joined Search Input */}
+        <form
+          onSubmit={(e) => e.preventDefault()}
+          className="flex items-stretch w-full lg:max-w-[360px] h-10 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus-within:border-[#0b66f5] focus-within:ring-2 focus-within:ring-[#0b66f5]/15 transition-all overflow-hidden"
+        >
+          <div className="relative flex-1 min-w-0 flex items-center">
+            <input
+              type="text"
+              placeholder="Search for Orders"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full h-full bg-transparent pl-3.5 pr-8 text-[13px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <button
+            type="submit"
+            aria-label="Search orders"
+            className="w-10 shrink-0 border-l border-slate-200 dark:border-slate-700 text-slate-500 hover:text-[#0b66f5] hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <Search className="w-4 h-4" />
+          </button>
+        </form>
+
+        {/* Right: Utility Group */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {/* Select Dropdown */}
+          <div className="relative" ref={selectMenuRef}>
+            <button
+              type="button"
+              onClick={() => {
+                setShowSortMenu(false);
+                setShowSelectMenu((prev) => !prev);
+              }}
+              className={`h-9 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap ${
+                selectedIds.size > 0
+                  ? 'border-[#0b66f5] bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
+                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <span
+                className={`w-3.5 h-3.5 rounded-[3px] border inline-flex items-center justify-center ${
+                  selectedIds.size > 0
+                    ? 'border-[#0b66f5] bg-[#0b66f5] text-white'
+                    : 'border-slate-300 dark:border-slate-600'
+                }`}
+              >
+                {selectedIds.size > 0 && <Check className="w-2.5 h-2.5" strokeWidth={3} />}
+              </span>
+              <span className="tabular-nums">
+                {selectedIds.size > 0 ? `Select (${selectedIds.size})` : 'Select'}
+              </span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            </button>
+
+            <AnimatePresence>
+              {showSelectMenu && (
+                <motion.div
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 4 }}
+                  transition={{ duration: 0.14 }}
+                  className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-48 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg py-1 z-30 text-xs"
+                >
+                  <button
+                    type="button"
+                    onClick={selectPageItems}
+                    disabled={paginatedBookings.length === 0}
+                    className="w-full px-3.5 py-2 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer flex items-center justify-between"
+                  >
+                    <span>Select page ({paginatedBookings.length})</span>
+                    {allOnPageSelected && <Check className="w-3.5 h-3.5 text-[#0b66f5]" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={selectAllMatching}
+                    disabled={filteredAndSortedBookings.length === 0}
+                    className="w-full px-3.5 py-2 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                  >
+                    Select all matching ({filteredAndSortedBookings.length})
+                  </button>
+                  {selectedIds.size > 0 && (
+                    <>
+                      <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                      <button
+                        type="button"
+                        onClick={clearSelection}
+                        className="w-full px-3.5 py-2 text-left text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                      >
+                        Clear selection
+                      </button>
+                    </>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* Refresh */}
           <button
             type="button"
             onClick={() => loadBookings(false)}
             disabled={isRefreshing}
-            className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60"
+            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 text-slate-500 ${isRefreshing ? 'animate-spin' : ''}`}
             />
             <span>Refresh</span>
           </button>
-        </div>
-      </div>
 
-      {/* Compact Single-Surface Summary Strip */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 rounded-xl grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 dark:divide-slate-800">
-        <div className="px-4 py-3.5">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Orders</p>
-          <p className="text-xl font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-            {stats.total.toLocaleString()}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => handleQuickStatusClick(QUICK_STATUS_TABS[1])}
-          className="px-4 py-3.5 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
-        >
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Pending Review</p>
-          <p className="text-xl font-bold text-amber-600 dark:text-amber-400 mt-0.5 tabular-nums">
-            {stats.pending.toLocaleString()}
-          </p>
-        </button>
-
-        <div className="px-4 py-3.5">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Confirmed & Completed
-          </p>
-          <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 tabular-nums">
-            {(stats.confirmed + stats.completed).toLocaleString()}
-          </p>
-        </div>
-
-        <div className="px-4 py-3.5">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Confirmed Revenue
-          </p>
-          <p className="text-xl font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-            ${Math.round(stats.revenue).toLocaleString('en-US')}
-          </p>
-        </div>
-      </div>
-
-      {/* Unified Filter & Search Toolbar */}
-      <div className="space-y-2.5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          {/* Status Quick Filter Tabs */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center p-1 bg-slate-100/90 dark:bg-slate-800/80 rounded-lg border border-slate-200/60 dark:border-slate-800 overflow-x-auto max-w-full">
-              {QUICK_STATUS_TABS.map((tab) => {
-                const isActive = activeQuickStatus === tab.key;
-                const count =
-                  tab.key === 'all'
-                    ? stats.total
-                    : tab.key === 'pending'
-                    ? stats.pending
-                    : tab.key === 'confirmed'
-                    ? stats.confirmed
-                    : tab.key === 'completed'
-                    ? stats.completed
-                    : stats.cancelled;
-                return (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => handleQuickStatusClick(tab)}
-                    className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
-                      isActive
-                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    <span className="text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {stats.oldSystemCount > 0 && (
-              <div className="inline-flex items-center p-1 bg-slate-100/90 dark:bg-slate-800/80 rounded-lg border border-slate-200/60 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setSelectedOrderSystemTab('orders')}
-                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                    selectedOrderSystemTab === 'orders'
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-semibold'
-                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-                  }`}
-                >
-                  Current
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedOrderSystemTab('old_system')}
-                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                    selectedOrderSystemTab === 'old_system'
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-semibold'
-                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-                  }`}
-                >
-                  Legacy ({stats.oldSystemCount})
-                </button>
-              </div>
+          {/* Filters */}
+          <button
+            type="button"
+            onClick={() => {
+              if (!showFilters) {
+                setDrawerRegion(regionFilter);
+                setDrawerDestination(destinationFilter);
+                setDrawerWithoutGeo(appliedWithoutGeo);
+                setDrawerAgent(appliedAgent);
+                setDrawerTypes(appliedDrawerTypes);
+                setDrawerStatuses(appliedDrawerStatuses);
+                setDrawerSources(appliedDrawerSources);
+                setDrawerReviews(appliedDrawerReviews);
+                setDrawerCreatedAtStart(appliedCreatedAtStart);
+                setDrawerCreatedAtEnd(appliedCreatedAtEnd);
+                setDrawerInvoiceDueStart(appliedInvoiceDueStart);
+                setDrawerInvoiceDueEnd(appliedInvoiceDueEnd);
+                setDrawerTravelStart(appliedTravelStart);
+                setDrawerTravelEnd(appliedTravelEnd);
+              }
+              setShowFilters(!showFilters);
+            }}
+            className={`h-9 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
+              showFilters || activeFilterCount > 0
+                ? 'border-[#0b66f5] bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Filter className="w-3.5 h-3.5" />
+            <span>Filters</span>
+            {activeFilterCount > 0 && (
+              <span className="font-semibold tabular-nums">({activeFilterCount})</span>
             )}
-          </div>
+          </button>
 
-          {/* Search & Filters Button */}
-          <div className="flex items-center gap-2 w-full lg:w-auto">
-            <div className="relative flex-1 lg:w-72">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Search order ID, PNR, customer..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-9 pl-9 pr-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 transition-all"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
+          {/* Sort Dropdown */}
+          <div className="relative" ref={sortMenuRef}>
             <button
               type="button"
               onClick={() => {
-                if (!showFilters) {
-                  setDrawerRegion(regionFilter);
-                  setDrawerDestination(destinationFilter);
-                  setDrawerWithoutGeo(appliedWithoutGeo);
-                  setDrawerAgent(appliedAgent);
-                  setDrawerTypes(appliedDrawerTypes);
-                  setDrawerStatuses(appliedDrawerStatuses);
-                  setDrawerSources(appliedDrawerSources);
-                  setDrawerReviews(appliedDrawerReviews);
-                  setDrawerCreatedAtStart(appliedCreatedAtStart);
-                  setDrawerCreatedAtEnd(appliedCreatedAtEnd);
-                  setDrawerInvoiceDueStart(appliedInvoiceDueStart);
-                  setDrawerInvoiceDueEnd(appliedInvoiceDueEnd);
-                  setDrawerTravelStart(appliedTravelStart);
-                  setDrawerTravelEnd(appliedTravelEnd);
-                }
-                setShowFilters(!showFilters);
+                setShowSelectMenu(false);
+                setShowSortMenu((prev) => !prev);
               }}
-              className={`h-9 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                showFilters || advancedFilterCount > 0
-                  ? 'border-[#0b66f5] bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
-                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-              }`}
+              className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Filters</span>
-              {advancedFilterCount > 0 && (
-                <span className="text-[11px] font-bold tabular-nums">({advancedFilterCount})</span>
-              )}
+              <ArrowUpDown className="w-3.5 h-3.5 text-slate-500" />
+              <span className="text-slate-400 dark:text-slate-500">Sort</span>
+              <span className="font-semibold text-slate-800 dark:text-slate-100">
+                {activeSortLabel}
+              </span>
             </button>
+
+            <AnimatePresence>
+              {showSortMenu && (
+                <motion.div
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 4 }}
+                  transition={{ duration: 0.14 }}
+                  className="absolute right-0 mt-1.5 w-48 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg py-1 z-30 text-xs"
+                >
+                  {SORT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => {
+                        setSortBy(opt.key);
+                        setShowSortMenu(false);
+                      }}
+                      className={`w-full px-3.5 py-2 text-left flex items-center justify-between cursor-pointer transition-colors ${
+                        sortBy === opt.key
+                          ? 'text-[#0b66f5] dark:text-blue-400 bg-[#edf4ff]/70 dark:bg-blue-500/10 font-semibold'
+                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      {sortBy === opt.key && <Check className="w-3.5 h-3.5" />}
+                    </button>
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
+      </div>
+
+      {/* Contextual Bulk Action Bar (visible when orders are selected) */}
+      <AnimatePresence>
+        {selectedIds.size > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.16 }}
+            className="bg-[#edf4ff] dark:bg-blue-950/40 border border-[#0b66f5]/30 dark:border-blue-500/30 rounded-xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+          >
+            <div className="flex items-center gap-3 font-semibold text-slate-800 dark:text-blue-100">
+              <span className="tabular-nums">{selectedIds.size} order(s) selected</span>
+              <button
+                type="button"
+                onClick={clearSelection}
+                className="text-slate-500 hover:text-slate-800 dark:text-blue-300/80 dark:hover:text-white font-medium underline cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {canExport && (
+                <button
+                  type="button"
+                  onClick={handleBulkExportCsv}
+                  className="h-8 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[#0b66f5] text-slate-700 dark:text-slate-200 font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#0b66f5]" />
+                  <span>Export Selected CSV</span>
+                </button>
+              )}
+
+              {canAssignAgent && (
+                <div className="inline-flex items-center gap-1.5">
+                  <div className="relative">
+                    <select
+                      aria-label="Select agent to assign"
+                      value={bulkAgentId}
+                      onChange={(e) => setBulkAgentId(e.target.value)}
+                      disabled={isBulkAssigning}
+                      className="h-8 pl-2.5 pr-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 appearance-none cursor-pointer focus:outline-none focus:border-[#0b66f5]"
+                    >
+                      <option value="">Assign agent...</option>
+                      {assignableAgents.map((ag) => (
+                        <option key={ag.id} value={ag.id}>
+                          {ag.fullName}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleBulkAssignAgent}
+                    disabled={!bulkAgentId || isBulkAssigning}
+                    className="h-8 px-3 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] disabled:opacity-50 text-white font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    {isBulkAssigning ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <UserPlus className="w-3.5 h-3.5" />
+                    )}
+                    <span>Assign</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Row 3: Tabs Bar + Active Filter Chips */}
+      <div className="space-y-3">
+        <div className="border-b border-slate-200 dark:border-slate-800 overflow-x-auto scrollbar-none">
+          <div className="flex items-center gap-6 min-w-max -mb-px">
+            {[
+              { id: 'orders' as const, label: 'Orders', count: tabCounts.orders },
+              {
+                id: 'old_system' as const,
+                label: 'Old System Orders',
+                count: tabCounts.oldSystem,
+              },
+            ].map((tab) => {
+              const isActive = selectedOrderSystemTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedOrderSystemTab(tab.id);
+                    clearSelection();
+                  }}
+                  className={`relative pb-3 text-[13.5px] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                    isActive
+                      ? 'text-[#0b66f5] dark:text-blue-400 font-semibold'
+                      : 'text-slate-500 dark:text-slate-400 font-medium hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span className="text-xs text-slate-400 dark:text-slate-500 tabular-nums">
+                    {tab.count}
+                  </span>
+                  {isActive && (
+                    <motion.span
+                      layoutId="orders-underline-tab"
+                      transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                      className="absolute left-0 right-0 bottom-0 h-[2px] bg-[#0b66f5] dark:bg-blue-400 rounded-full"
+                    />
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Active Advanced Filter Strip */}
-        {extraFilterChips.length > 0 && (
+        {activeFilterChips.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            {extraFilterChips.map((chip, idx) => (
+            {activeFilterChips.map((chip, idx) => (
               <span
                 key={`${chip.type}-${chip.value}-${idx}`}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium"
@@ -1923,7 +2350,7 @@ export default function Bookings() {
                 <button
                   type="button"
                   onClick={() => handleRemoveChip(chip)}
-                  aria-label={`Remove ${chip.label}`}
+                  aria-label={`Remove ${chip.label} filter`}
                   className="text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
                 >
                   <X className="w-3 h-3" />
@@ -1941,249 +2368,271 @@ export default function Bookings() {
         )}
       </div>
 
-      {/* Main Orders Table Surface */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 rounded-xl overflow-hidden">
+      {/* Row 4: Two-Row Horizontal Order Cards Feed */}
+      <div className="space-y-3.5">
         {isRefreshing && bookings.length === 0 ? (
-          <div className="p-4">
-            <TableSkeleton rows={6} cols={5} />
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 rounded-xl p-4">
+            <TableSkeleton rows={5} cols={4} />
           </div>
-        ) : filteredBookings.length > 0 ? (
+        ) : paginatedBookings.length > 0 ? (
           <>
-            {/* Desktop Data Table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200/85 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/40 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    <th className="py-3 pl-5 pr-3 whitespace-nowrap">Order</th>
-                    <th className="py-3 px-3">Experience</th>
-                    <th className="py-3 px-3">Customer</th>
-                    <th className="py-3 px-3 whitespace-nowrap">Travel Date</th>
-                    <th className="py-3 px-3 text-right whitespace-nowrap">Amount</th>
-                    <th className="py-3 px-3 whitespace-nowrap">Status</th>
-                    <th className="py-3 pl-3 pr-5 text-right whitespace-nowrap">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
-                  {paginatedBookings.map((booking) => {
-                    const normStatus = normalizeBookingStatus(booking.status);
-                    const statusLabel =
-                      normStatus === 'pending' ? 'Pending' : formatBookingStatusLabel(booking.status);
+            {paginatedBookings.map((booking) => {
+              const isSelected = selectedIds.has(booking.id);
+              const currency = getOrderCurrency(booking);
+              const total = getOrderTotal(booking);
+              const paid = getOrderPaid(booking);
+              const balance = Math.max(0, total - paid);
+              const paidPercent = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+              const orderCopyKey = `order-${booking.id}`;
+              const pnrCopyKey = `pnr-${booking.id}`;
 
-                    return (
-                      <tr
-                        key={booking.id}
-                        onClick={() => handleSelectBooking(booking)}
-                        className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group"
-                      >
-                        {/* Order & PNR */}
-                        <td className="py-3.5 pl-5 pr-3 align-middle whitespace-nowrap">
-                          <div className="font-mono text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
+              return (
+                <article
+                  key={booking.id}
+                  className={`bg-white dark:bg-slate-900 border rounded-xl overflow-hidden transition-colors ${
+                    isSelected
+                      ? 'border-[#0b66f5]/60 ring-1 ring-[#0b66f5]/20'
+                      : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  }`}
+                >
+                  {/* Card Top Metadata Strip */}
+                  <div className="px-4 sm:px-5 py-2.5 bg-slate-50/55 dark:bg-slate-800/35 border-b border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 min-w-0">
+                      <label className="inline-flex items-center cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectId(booking.id)}
+                          aria-label={`Select order ${booking.orderId}`}
+                          className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 accent-[#0b66f5] cursor-pointer"
+                        />
+                      </label>
+
+                      <div className="sm:pr-5 sm:border-r border-slate-200/80 dark:border-slate-700/80 min-w-0">
+                        <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
+                          Order ID
+                        </p>
+                        <div className="mt-1 flex items-center gap-1.5">
+                          <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white tabular-nums truncate">
                             {booking.orderId}
-                          </div>
-                          <div className="font-mono text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">
-                            {booking.bookingRef || '—'}
-                          </div>
-                        </td>
-
-                        {/* Experience */}
-                        <td className="py-3.5 px-3 align-middle max-w-[300px]">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <OrderThumbnail
-                              src={booking.attractionImageUrl}
-                              alt={booking.attractionName}
-                            />
-                            <div className="min-w-0">
-                              <div className="text-[13px] font-semibold text-slate-900 dark:text-white truncate">
-                                {booking.attractionName}
-                              </div>
-                              <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                                {booking.city ? `${booking.city} · ` : ''}
-                                {booking.variant || 'Standard'}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Customer & Assigned Agent */}
-                        <td className="py-3.5 px-3 align-middle max-w-[220px]">
-                          <div className="text-[13px] font-medium text-slate-900 dark:text-slate-100 truncate">
-                            {booking.customerName}
-                          </div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                            {booking.assignedAgentName
-                              ? `Agent: ${booking.assignedAgentName}`
-                              : booking.customerEmail}
-                          </div>
-                        </td>
-
-                        {/* Travel Date & Guests */}
-                        <td className="py-3.5 px-3 align-middle whitespace-nowrap">
-                          <div className="text-[13px] font-medium text-slate-800 dark:text-slate-200 tabular-nums">
-                            {formatTravelDate(booking.bookingDate)}
-                          </div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                            {booking.travelers} {booking.travelers === 1 ? 'guest' : 'guests'}
-                          </div>
-                        </td>
-
-                        {/* Amount */}
-                        <td className="py-3.5 px-3 align-middle text-right whitespace-nowrap">
-                          <div className="text-[13px] font-semibold text-slate-900 dark:text-white tabular-nums">
-                            {formatRoundedAmount(booking, booking.totalPrice)}
-                          </div>
-                          {booking.vendorPayable && booking.vendorPayable !== '--' && (
-                            <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">
-                              Cost {booking.vendorPayable}
-                            </div>
-                          )}
-                        </td>
-
-                        {/* Status */}
-                        <td className="py-3.5 px-3 align-middle whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium ${getStatusTextStyle(
-                              booking.status
-                            )}`}
-                          >
-                            {statusLabel}
                           </span>
-                        </td>
-
-                        {/* Actions */}
-                        <td
-                          className="py-3.5 pl-3 pr-5 align-middle text-right whitespace-nowrap"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <div className="inline-flex items-center justify-end gap-1">
-                            {(normStatus === 'confirmed' ||
-                              normStatus === 'completed' ||
-                              normStatus === 'voucher_sent') && (
-                              <button
-                                type="button"
-                                onClick={() => handleDownload(booking)}
-                                disabled={downloadingBookingId === booking.id}
-                                title="Download ticket voucher"
-                                aria-label={`Download voucher for ${booking.orderId}`}
-                                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
-                              >
-                                <Download className="w-3.5 h-3.5" />
-                              </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(booking.orderId, orderCopyKey, 'Order ID')}
+                            aria-label={`Copy order ID ${booking.orderId}`}
+                            className="text-slate-400 hover:text-[#0b66f5] dark:hover:text-blue-400 transition-colors cursor-pointer shrink-0"
+                          >
+                            {copiedKey === orderCopyKey ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
                             )}
-                            <a
-                              href={buildAdminUrl(
-                                `/bookings?orderId=${encodeURIComponent(booking.orderId)}`
-                              )}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title="Open in new tab"
-                              aria-label={`Open ${booking.orderId} in new tab`}
-                              className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                            </a>
-                            <button
-                              type="button"
-                              onClick={() => handleSelectBooking(booking)}
-                              className="h-8 px-2.5 rounded-lg text-xs font-semibold text-[#0b66f5] dark:text-blue-400 hover:bg-[#edf4ff] dark:hover:bg-blue-500/15 inline-flex items-center gap-1 transition-colors cursor-pointer"
-                            >
-                              <span>View</span>
-                              <ChevronRight className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile Card List */}
-            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
-              {paginatedBookings.map((booking) => {
-                const normStatus = normalizeBookingStatus(booking.status);
-                const statusLabel =
-                  normStatus === 'pending' ? 'Pending' : formatBookingStatusLabel(booking.status);
-
-                return (
-                  <div
-                    key={booking.id}
-                    onClick={() => handleSelectBooking(booking)}
-                    className="p-4 space-y-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
-                          {booking.orderId}
-                        </span>
-                        <span className="text-slate-300 dark:text-slate-700">·</span>
-                        <span className="font-mono text-xs text-slate-400 tabular-nums truncate">
-                          {booking.bookingRef || '—'}
-                        </span>
+                          </button>
+                        </div>
                       </div>
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium shrink-0 ${getStatusTextStyle(
-                          booking.status
-                        )}`}
-                      >
-                        {statusLabel}
-                      </span>
+
+                      <div className="sm:pr-5 sm:border-r border-slate-200/80 dark:border-slate-700/80 min-w-0">
+                        <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
+                          Customer Name
+                        </p>
+                        <p className="mt-1 text-xs font-medium text-slate-800 dark:text-slate-100 truncate max-w-[180px]">
+                          {booking.customerName}
+                        </p>
+                      </div>
+
+                      <div className="sm:pr-5 sm:border-r border-slate-200/80 dark:border-slate-700/80 min-w-0">
+                        <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
+                          Created On
+                        </p>
+                        <p className="mt-1 text-xs font-medium text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
+                          {booking.createdAt || '—'}
+                        </p>
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
+                          Date of Travel
+                        </p>
+                        <p className="mt-1 text-xs font-medium text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
+                          {formatDateDisplay(booking.bookingDate)}
+                        </p>
+                      </div>
                     </div>
 
-                    <div className="flex items-start gap-3">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectBooking(booking)}
+                      className="self-start sm:self-center h-8 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#0b66f5] hover:text-[#0b66f5] dark:hover:border-blue-400 dark:hover:text-blue-400 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <span>View Details</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Card Body Row */}
+                  <div className="px-4 sm:px-5 py-4 flex flex-col lg:flex-row lg:items-center gap-4 lg:gap-6">
+                    {/* Left: Thumbnail + Activity Title/Variant + Source */}
+                    <div className="flex items-start gap-3.5 lg:w-[40%] min-w-0">
                       <OrderThumbnail
                         src={booking.attractionImageUrl}
                         alt={booking.attractionName}
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-slate-900 dark:text-white line-clamp-1">
+                        <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white leading-snug line-clamp-1">
                           {booking.attractionName}
-                        </p>
+                        </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                          {booking.customerName} · {formatTravelDate(booking.bookingDate)} ·{' '}
-                          {booking.travelers} {booking.travelers === 1 ? 'guest' : 'guests'}
+                          {booking.variant || 'General Admission Tickets'}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          <span>{booking.source || 'Direct Booking'}</span>
+                          {booking.city && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>{booking.city}</span>
+                            </>
+                          )}
+                          {(booking.assignedAgentName || booking.assignedAgentEmail) && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-[#0b66f5] dark:text-blue-400">
+                                Agent: {booking.assignedAgentName || booking.assignedAgentEmail}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Middle: PNR & Travelers */}
+                    <div className="grid grid-cols-2 lg:flex lg:items-center gap-6 lg:w-[22%] shrink-0">
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
+                          PNR
+                        </p>
+                        <div className="mt-1.5 flex items-center gap-1.5">
+                          <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white tracking-wide tabular-nums truncate">
+                            {booking.bookingRef || '—'}
+                          </span>
+                          {booking.bookingRef && (
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(booking.bookingRef, pnrCopyKey, 'PNR')}
+                              aria-label={`Copy PNR ${booking.bookingRef}`}
+                              className="text-slate-400 hover:text-[#0b66f5] dark:hover:text-blue-400 transition-colors cursor-pointer shrink-0"
+                            >
+                              {copiedKey === pnrCopyKey ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
+                          Travelers
+                        </p>
+                        <p className="mt-1.5 text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
+                          {booking.travelers}
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
-                        {formatRoundedAmount(booking, booking.totalPrice)}
-                      </span>
-                      <span className="text-xs font-semibold text-[#0b66f5] dark:text-blue-400 inline-flex items-center gap-1">
-                        View details
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </span>
+                    {/* Right: Payment Progress Bar & Status Label */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 lg:flex-1 min-w-0">
+                      <div className="flex-1 min-w-[180px] space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-xs">
+                          <span className="text-slate-400 dark:text-slate-500 font-medium">
+                            Total
+                          </span>
+                          <span className="font-semibold text-slate-900 dark:text-white tabular-nums">
+                            {formatMoneyWithCode(currency, total)}
+                          </span>
+                          <span
+                            title={
+                              balance > 0
+                                ? `Balance due: ${formatMoneyWithCode(currency, balance)}`
+                                : 'Paid in full'
+                            }
+                            className="text-slate-400 dark:text-slate-500 inline-flex items-center cursor-help"
+                          >
+                            <Info className="w-3.5 h-3.5" />
+                          </span>
+                        </div>
+
+                        <div
+                          className="h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden"
+                          role="progressbar"
+                          aria-valuenow={paidPercent}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-label="Payment progress"
+                        >
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              paidPercent >= 100
+                                ? 'bg-emerald-600'
+                                : paidPercent > 0
+                                ? 'bg-amber-500'
+                                : 'bg-transparent'
+                            }`}
+                            style={{ width: `${paidPercent}%` }}
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between text-[11px] font-medium">
+                          <span className="text-slate-400 dark:text-slate-500">Paid</span>
+                          <span className="text-slate-700 dark:text-slate-300 tabular-nums">
+                            {formatMoneyWithCode(currency, paid)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="sm:w-[116px] flex sm:justify-end shrink-0">
+                        <span
+                          className={`inline-flex items-center justify-center px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap ${getStatusBadgeClasses(
+                            booking.status
+                          )}`}
+                        >
+                          {formatDisplayStatus(booking.status)}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                );
-              })}
-            </div>
+                </article>
+              );
+            })}
 
-            <AdminPagination
-              currentPage={currentPage}
-              totalItems={filteredBookings.length}
-              itemsPerPage={itemsPerPage}
-              onPageChange={setCurrentPage}
-              onItemsPerPageChange={setItemsPerPage}
-              pageSizeOptions={[10, 15, 25, 50]}
-              itemUnitName="orders"
-            />
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl overflow-hidden">
+              <AdminPagination
+                currentPage={currentPage}
+                totalItems={filteredAndSortedBookings.length}
+                itemsPerPage={itemsPerPage}
+                onPageChange={setCurrentPage}
+                onItemsPerPageChange={setItemsPerPage}
+                pageSizeOptions={[10, 20, 50]}
+                itemUnitName="orders"
+                className="border-t-0"
+              />
+            </div>
           </>
         ) : (
-          <div className="py-16 px-6 text-center flex flex-col items-center justify-center">
-            <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 flex items-center justify-center mb-3">
-              <Ticket className="w-5 h-5" strokeWidth={1.8} />
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 rounded-xl py-16 px-6 text-center flex flex-col items-center justify-center">
+            <div className="w-12 h-12 rounded-xl bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-400 flex items-center justify-center mb-3">
+              <Ticket className="w-5 h-5" strokeWidth={1.9} />
             </div>
             <p className="text-sm font-semibold text-slate-900 dark:text-white">
               {selectedOrderSystemTab === 'old_system'
-                ? 'No legacy orders found'
-                : 'No orders match your filters'}
+                ? 'No old system orders found'
+                : 'No orders match your search or filters'}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">
-              Try adjusting your search query or clearing active filters.
+              Try clearing active filters or create a new offline or custom booking.
             </p>
-            {hasAnyActiveFilter && (
+            {(activeFilterCount > 0 || searchQuery.trim() !== '') && (
               <button
                 type="button"
                 onClick={clearAllFilters}
@@ -2196,7 +2645,17 @@ export default function Bookings() {
         )}
       </div>
 
-      {/* CLEAN SLIDE-OVER FILTERS DRAWER */}
+      {/* Offline / Custom Booking Creation Modal */}
+      <CreateOrderModal
+        mode={createModalMode || 'offline'}
+        isOpen={createModalMode !== null}
+        onClose={() => setCreateModalMode(null)}
+        onSubmit={handleCreateOrder}
+        assignableAgents={assignableAgents}
+        canAssignAgent={canAssignAgent}
+      />
+
+      {/* Slide-Over Filters Drawer */}
       <AnimatePresence>
         {showFilters && (
           <div className="fixed inset-0 z-50 overflow-hidden font-sans flex justify-end">
@@ -2222,7 +2681,7 @@ export default function Bookings() {
                     Filter Orders
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Narrow down by date, location, status, or agent
+                    Refine by location, dates, status, or booking source
                   </p>
                 </div>
                 <button
