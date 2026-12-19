@@ -10,6 +10,7 @@ import { ReferenceBadge } from './ReferenceBadge';
 import { normalizeOrderId, normalizePnr } from '../utils/bookingReferences';
 import { EurToInrTooltip } from './EurToInrTooltip';
 import { OrderProgressBar } from './OrderProgressBar';
+import { TicketQrCode } from './TicketQrCode';
 import { AllocateVendorModal, VendorAllocationPayload } from './AllocateVendorModal';
 import RejectBookingPage, { RejectBookingPayload } from './RejectBookingPage';
 import ConfirmBookingModal from './ConfirmBookingModal';
@@ -2922,219 +2923,423 @@ export default function BookingDetailsView({
       </section>
 
       {/* 12. METADATA COLLAPSIBLE CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-sm transition-all">
-        <button
-          type="button"
-          onClick={() => toggleCollapse('metaData')}
-          className="w-full flex items-center justify-between p-5 font-extrabold text-sm text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-850 transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-              <Laptop className="w-4 h-4" />
-            </span>
-            <span>Meta Data</span>
-          </div>
-          {sectionsCollapsed.metaData ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
-        </button>
+      {(() => {
+        const metaGroups = [
+          {
+            title: 'Network & Location',
+            items: [
+              { label: 'IP Address', value: '130.117.88.75', mono: true },
+              { label: 'Host', value: 'www.tiqsey.com', mono: true },
+              { label: 'City', value: 'Madrid' },
+              { label: 'Country', value: 'Spain' },
+              { label: 'Continent', value: 'Europe' },
+              { label: 'Time Zone', value: 'Europe/Madrid' },
+            ],
+          },
+          {
+            title: 'Device & Platform',
+            items: [
+              { label: 'Device Name', value: 'iPhone' },
+              { label: 'Device Type', value: 'Mobile' },
+              { label: 'Platform', value: 'iOS (iPhone)' },
+              { label: 'Platform Version', value: '18.7', mono: true },
+            ],
+          },
+          {
+            title: 'Browser & Preferences',
+            items: [
+              { label: 'Browser', value: 'Safari' },
+              { label: 'Browser Version', value: '18', mono: true },
+              { label: 'Preferred Languages', value: 'en-AU, en' },
+              { label: 'Extra Data', value: 'None', muted: true, copyable: false },
+            ],
+          },
+        ];
 
-        <AnimatePresence>
-          {!sectionsCollapsed.metaData && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25, ease: 'easeInOut' }}
-              className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
+        return (
+          <section
+            aria-label="Booking metadata"
+            className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
+          >
+            <button
+              type="button"
+              onClick={() => toggleCollapse('metaData')}
+              aria-expanded={!sectionsCollapsed.metaData}
+              className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-3 text-left bg-white dark:bg-slate-900 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
             >
-              <div className="p-5 sm:p-6 bg-white dark:bg-slate-900">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 text-xs">
-                  {[
-                    { label: 'Ip Address', value: '130.117.88.75' },
-                    { label: 'Host', value: 'www.tiqsey.com' },
-                    { label: 'Continent', value: 'Europe' },
-                    { label: 'Country', value: 'Spain' },
-                    { label: 'City', value: 'Madrid' },
-                    { label: 'Time Zone', value: 'Europe/Madrid' },
-                    { label: 'Browser Name', value: 'Safari' },
-                    { label: 'Browser Version', value: '18' },
-                    { label: 'Device Name', value: 'iPhone' },
-                    { label: 'Device Type', value: 'mobile' },
-                    { label: 'Platform Name', value: 'iOS (iPhone)' },
-                    { label: 'Platform Version', value: '18.7' },
-                    { label: 'Extra Data', value: 'None' },
-                    { label: 'User Preferred Languages', value: 'en-AU,en' }
-                  ].map((item, idx) => (
-                    <div 
-                      key={idx} 
-                      onClick={() => copyToClipboard(item.value, item.label)}
-                      className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between hover:border-brand/40 transition-all cursor-pointer group"
-                      title="Click to copy"
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">{item.label}</span>
-                        <Copy className="w-3 h-3 text-slate-300 dark:text-slate-600 group-hover:text-brand transition-colors" />
-                      </div>
-                      <span className="font-extrabold text-slate-800 dark:text-slate-200 truncate select-all">{item.value}</span>
-                    </div>
-                  ))}
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                  <Laptop className="w-[18px] h-[18px]" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                    Meta Data
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                    Madrid, Spain · iPhone · Safari 18 · <span className="font-mono tabular-nums">130.117.88.75</span>
+                  </p>
                 </div>
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+              <span className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 dark:text-slate-500 shrink-0">
+                {sectionsCollapsed.metaData ? (
+                  <ChevronDown className="w-4 h-4" />
+                ) : (
+                  <ChevronUp className="w-4 h-4" />
+                )}
+              </span>
+            </button>
+
+            <AnimatePresence initial={false}>
+              {!sectionsCollapsed.metaData && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.22, ease: 'easeInOut' }}
+                  className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
+                >
+                  <div className="grid grid-cols-1 lg:grid-cols-3 bg-slate-50/45 dark:bg-slate-950/30">
+                    {metaGroups.map((group, groupIdx) => (
+                      <div
+                        key={group.title}
+                        className={`px-5 sm:px-6 py-4 ${
+                          groupIdx > 0
+                            ? 'border-t lg:border-t-0 lg:border-l border-slate-200/70 dark:border-slate-800'
+                            : ''
+                        }`}
+                      >
+                        <h4 className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
+                          {group.title}
+                        </h4>
+                        <dl className="divide-y divide-slate-200/60 dark:divide-slate-800/80">
+                          {group.items.map((item) => {
+                            const canCopy = item.copyable !== false;
+                            return (
+                              <div
+                                key={item.label}
+                                className="flex items-center justify-between gap-3 py-2 text-xs group"
+                              >
+                                <dt className="text-slate-500 dark:text-slate-400 shrink-0">
+                                  {item.label}
+                                </dt>
+                                <dd className="flex items-center gap-1.5 min-w-0">
+                                  <span
+                                    className={`truncate ${
+                                      item.muted
+                                        ? 'text-slate-400 dark:text-slate-500 font-normal'
+                                        : 'text-slate-900 dark:text-slate-100 font-medium'
+                                    } ${item.mono ? 'font-mono tabular-nums text-[11.5px]' : ''}`}
+                                  >
+                                    {item.value}
+                                  </span>
+                                  {canCopy && (
+                                    <button
+                                      type="button"
+                                      onClick={() => copyToClipboard(item.value, item.label)}
+                                      title={`Copy ${item.label}`}
+                                      aria-label={`Copy ${item.label}`}
+                                      className="p-1 rounded text-slate-400 hover:text-[#0b66f5] dark:hover:text-blue-400 hover:bg-slate-200/60 dark:hover:bg-slate-800 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer shrink-0"
+                                    >
+                                      <Copy className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </dd>
+                              </div>
+                            );
+                          })}
+                        </dl>
+                      </div>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </section>
+        );
+      })()}
 
       {/* 13. UTM PARAMS COLLAPSIBLE CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-sm transition-all">
-        <button
-          type="button"
-          onClick={() => toggleCollapse('utmParams')}
-          className="w-full flex items-center justify-between p-5 font-extrabold text-sm text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-850 transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-              <Globe className="w-4 h-4" />
-            </span>
-            <span>UTM Parameters</span>
-          </div>
-          {sectionsCollapsed.utmParams ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
-        </button>
+      {(() => {
+        const utmPrimary = [
+          { label: 'Campaign', value: '110622-100-Google-TTD-Referral' },
+          { label: 'Medium', value: '110622-110-Google-TTD-Referral' },
+          { label: 'Source', value: '110622-111-Google-TTD-Referral' },
+        ];
+        const utmSecondary = [
+          { label: 'Term', value: '' },
+          { label: 'Content', value: '' },
+        ];
+        const setCount = [...utmPrimary, ...utmSecondary].filter((item) => Boolean(item.value)).length;
 
-        <AnimatePresence>
-          {!sectionsCollapsed.utmParams && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25, ease: 'easeInOut' }}
-              className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
+        const renderUtmField = (item: { label: string; value: string }, borderCls: string) => {
+          const isSet = Boolean(item.value);
+          return (
+            <div key={item.label} className={`px-5 sm:px-6 py-3.5 min-w-0 group ${borderCls}`}>
+              <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                {item.label}
+              </dt>
+              <dd className="mt-1 flex items-center justify-between gap-2 min-w-0">
+                <span
+                  className={`truncate text-xs ${
+                    isSet
+                      ? 'font-mono font-medium text-slate-900 dark:text-slate-100'
+                      : 'text-slate-400 dark:text-slate-500 font-normal'
+                  }`}
+                  title={isSet ? item.value : undefined}
+                >
+                  {isSet ? item.value : 'Not set'}
+                </span>
+                {isSet && (
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(item.value, `UTM ${item.label}`)}
+                    title={`Copy UTM ${item.label}`}
+                    aria-label={`Copy UTM ${item.label}`}
+                    className="p-1 rounded text-slate-400 hover:text-[#0b66f5] dark:hover:text-blue-400 hover:bg-slate-200/60 dark:hover:bg-slate-800 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer shrink-0"
+                  >
+                    <Copy className="w-3 h-3" />
+                  </button>
+                )}
+              </dd>
+            </div>
+          );
+        };
+
+        return (
+          <section
+            aria-label="UTM parameters"
+            className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
+          >
+            <button
+              type="button"
+              onClick={() => toggleCollapse('utmParams')}
+              aria-expanded={!sectionsCollapsed.utmParams}
+              className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-3 text-left bg-white dark:bg-slate-900 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
             >
-              <div className="p-5 sm:p-6 bg-white dark:bg-slate-900">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                  {[
-                    { label: 'UTM Campaign', value: '110622-100-Google-TTD-Referral' },
-                    { label: 'UTM Medium', value: '110622-110-Google-TTD-Referral' },
-                    { label: 'UTM Source', value: '110622-111-Google-TTD-Referral' },
-                    { label: 'UTM Term', value: '--' },
-                    { label: 'UTM Content', value: '--' }
-                  ].map((item, idx) => (
-                    <div 
-                      key={idx} 
-                      onClick={() => item.value !== '--' && copyToClipboard(item.value, item.label)}
-                      className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between hover:border-brand/40 transition-all cursor-pointer group"
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">{item.label}</span>
-                        {item.value !== '--' && <Copy className="w-3 h-3 text-slate-300 dark:text-slate-600 group-hover:text-brand transition-colors" />}
-                      </div>
-                      <span className="font-extrabold text-slate-800 dark:text-slate-200 truncate select-all">{item.value}</span>
-                    </div>
-                  ))}
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                  <Globe className="w-[18px] h-[18px]" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                    UTM Parameters
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                    Google-TTD-Referral · {setCount} of 5 parameters set
+                  </p>
                 </div>
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+              <span className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 dark:text-slate-500 shrink-0">
+                {sectionsCollapsed.utmParams ? (
+                  <ChevronDown className="w-4 h-4" />
+                ) : (
+                  <ChevronUp className="w-4 h-4" />
+                )}
+              </span>
+            </button>
+
+            <AnimatePresence initial={false}>
+              {!sectionsCollapsed.utmParams && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.22, ease: 'easeInOut' }}
+                  className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
+                >
+                  <div className="bg-slate-50/45 dark:bg-slate-950/30">
+                    <dl className="grid grid-cols-1 lg:grid-cols-3">
+                      {utmPrimary.map((item, idx) =>
+                        renderUtmField(
+                          item,
+                          idx > 0
+                            ? 'border-t lg:border-t-0 lg:border-l border-slate-200/70 dark:border-slate-800'
+                            : ''
+                        )
+                      )}
+                    </dl>
+                    <dl className="grid grid-cols-1 sm:grid-cols-2 border-t border-slate-200/70 dark:border-slate-800">
+                      {utmSecondary.map((item, idx) =>
+                        renderUtmField(
+                          item,
+                          idx > 0
+                            ? 'border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800'
+                            : ''
+                        )
+                      )}
+                    </dl>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </section>
+        );
+      })()}
 
       {/* TICKET QR CODE & DIGITAL ACCESS PASS CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5 transition-all hover:shadow-md">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
-              <QrCode className="w-5 h-5" />
-            </span>
-            <div>
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Ticket QR Code & Access Pass</h3>
-              <p className="text-xs text-slate-400">Ready for gate validation and traveler presentation</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void handleSendVoucherEmail()}
-              disabled={isSendingVoucher}
-              className="flex items-center gap-1.5 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs disabled:opacity-50"
-            >
-              <Mail className="w-4 h-4" />
-              {isSendingVoucher ? 'Sending Voucher...' : 'Email Voucher'}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleDownload(booking as any)}
-              className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs"
-            >
-              <Download className="w-4 h-4" />
-              Download Voucher PDF
-            </button>
-          </div>
-        </div>
+      {(() => {
+        const pnrValue = normalizePnr(booking.bookingRef || booking.pnr_number, booking.id);
+        const orderValue = normalizeOrderId(booking.order_number || booking.orderId, booking.id);
+        const qrPayload = `PNR:${pnrValue}|ORDER:${orderValue}`;
+        const normPassStatus = normalizeBookingStatus(booking.status);
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-center">
-          <div className="flex flex-col items-center justify-center p-5 bg-slate-50/80 dark:bg-slate-950/60 rounded-2xl border border-slate-100 dark:border-slate-800 text-center">
-            <div className="w-32 h-32 bg-white dark:bg-slate-900 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl flex items-center justify-center p-2 mb-3 shadow-inner">
-              <div className="grid grid-cols-4 gap-1 w-full h-full p-1.5 bg-slate-900 rounded-lg">
-                <div className="bg-white rounded-xs animate-pulse"></div>
-                <div className="bg-slate-900"></div>
-                <div className="bg-white rounded-xs"></div>
-                <div className="bg-white rounded-xs"></div>
-                <div className="bg-white rounded-xs"></div>
-                <div className="bg-white rounded-xs"></div>
-                <div className="bg-slate-900"></div>
-                <div className="bg-white rounded-xs animate-pulse"></div>
-                <div className="bg-slate-900"></div>
-                <div className="bg-white rounded-xs"></div>
-                <div className="bg-white rounded-xs"></div>
-                <div className="bg-slate-900"></div>
-              </div>
-            </div>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/10 text-emerald-600 border border-emerald-200/50 uppercase tracking-widest">
-              VERIFIED PASS
-            </span>
-          </div>
+        const passBadge =
+          normPassStatus === 'confirmed'
+            ? {
+                label: 'Verified Pass',
+                subtitle: 'Ready for gate validation and traveler presentation',
+                cls: 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
+                iconCls: 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+                active: true,
+              }
+            : normPassStatus === 'completed'
+            ? {
+                label: 'Completed Pass',
+                subtitle: 'Travel completed for this booking voucher',
+                cls: 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-400',
+                iconCls: 'bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400',
+                active: true,
+              }
+            : normPassStatus === 'rejected'
+            ? {
+                label: 'Rejected',
+                subtitle: 'Booking was rejected — pass is not active for gate entry',
+                cls: 'bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-400',
+                iconCls: 'bg-orange-50 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400',
+                active: false,
+              }
+            : normPassStatus === 'cancelled'
+            ? {
+                label: 'Cancelled',
+                subtitle: 'Booking was cancelled — pass is not active for gate entry',
+                cls: 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-400',
+                iconCls: 'bg-red-50 dark:bg-red-500/15 text-red-600 dark:text-red-400',
+                active: false,
+              }
+            : {
+                label: 'Pending Verification',
+                subtitle: 'Pass activates once booking confirmation is complete',
+                cls: 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400',
+                iconCls: 'bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400',
+                active: false,
+              };
 
-          <div className="md:col-span-2 space-y-3.5 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between gap-2">
-                <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Booking Ref / PNR</p>
-                <ReferenceBadge
-                  label="PNR"
-                  value={normalizePnr(booking.bookingRef || booking.pnr_number, booking.id)}
-                  tone="pnr"
-                  size="sm"
-                  onCopy={(val) => triggerToast(`PNR copied: ${val}`, 'info')}
-                />
+        const travelersCount = booking.travelers || 1;
+
+        return (
+          <section
+            aria-label="Ticket QR code and access pass"
+            className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
+          >
+            <div className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${passBadge.iconCls}`}>
+                  <QrCode className="w-[18px] h-[18px]" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                    Ticket QR Code &amp; Access Pass
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {passBadge.subtitle}
+                  </p>
+                </div>
               </div>
 
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between gap-2">
-                <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Order Number</p>
-                <ReferenceBadge
-                  label="Order ID"
-                  value={normalizeOrderId(booking.order_number || booking.orderId, booking.id)}
-                  tone="order"
-                  size="sm"
-                  onCopy={(val) => triggerToast(`Order ID copied: ${val}`, 'info')}
-                />
-              </div>
-            </div>
-
-            <div className="bg-slate-50/80 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 space-y-2.5">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-200/50 dark:border-slate-800">
-                <span className="text-slate-400 font-bold uppercase text-[10px]">Activity</span>
-                <strong className="text-slate-800 dark:text-slate-200 text-right truncate max-w-[220px]">{booking.attractionName}</strong>
-              </div>
-              <div className="flex items-center justify-between pb-2 border-b border-slate-200/50 dark:border-slate-800">
-                <span className="text-slate-400 font-bold uppercase text-[10px]">Variant</span>
-                <span className="font-semibold text-slate-700 dark:text-slate-300">{booking.variant}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-400 font-bold uppercase text-[10px]">Travelers Count</span>
-                <span className="font-extrabold text-slate-800 dark:text-slate-200">{booking.travelers || 1} Passengers</span>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleSendVoucherEmail()}
+                  disabled={isSendingVoucher}
+                  className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  {isSendingVoucher ? 'Sending...' : 'Email Voucher'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDownload(booking as any)}
+                  className="h-9 px-3.5 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download Voucher PDF
+                </button>
               </div>
             </div>
-          </div>
-        </div>
-      </div>
+
+            <div className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30 flex flex-col md:flex-row">
+              {/* QR Code Plate */}
+              <div className="px-6 py-6 flex flex-col items-center justify-center gap-3 md:w-56 shrink-0 border-b md:border-b-0 md:border-r border-slate-200/70 dark:border-slate-800">
+                <div className={passBadge.active ? '' : 'opacity-65'}>
+                  <TicketQrCode
+                    value={qrPayload}
+                    size={132}
+                    alt={`QR pass for PNR ${pnrValue}`}
+                  />
+                </div>
+                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${passBadge.cls}`}>
+                  {passBadge.label}
+                </span>
+              </div>
+
+              {/* Pass Details */}
+              <div className="flex-1 min-w-0 flex flex-col">
+                <dl className="grid grid-cols-1 sm:grid-cols-2 border-b border-slate-200/70 dark:border-slate-800">
+                  <div className="px-5 sm:px-6 py-4 min-w-0">
+                    <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1.5">
+                      Booking Ref / PNR
+                    </dt>
+                    <dd>
+                      <ReferenceBadge
+                        label="PNR"
+                        value={pnrValue}
+                        tone="pnr"
+                        size="md"
+                        onCopy={(val) => triggerToast(`PNR copied: ${val}`, 'info')}
+                      />
+                    </dd>
+                  </div>
+                  <div className="px-5 sm:px-6 py-4 border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 min-w-0">
+                    <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1.5">
+                      Order Number
+                    </dt>
+                    <dd>
+                      <ReferenceBadge
+                        label="Order ID"
+                        value={orderValue}
+                        tone="order"
+                        size="md"
+                        onCopy={(val) => triggerToast(`Order ID copied: ${val}`, 'info')}
+                      />
+                    </dd>
+                  </div>
+                </dl>
+
+                <dl className="divide-y divide-slate-200/60 dark:divide-slate-800/80 px-5 sm:px-6 py-2">
+                  <div className="flex items-center justify-between gap-4 py-2.5 text-xs">
+                    <dt className="text-slate-500 dark:text-slate-400 shrink-0">Activity</dt>
+                    <dd className="font-semibold text-slate-900 dark:text-white text-right">
+                      {booking.attractionName}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 py-2.5 text-xs">
+                    <dt className="text-slate-500 dark:text-slate-400 shrink-0">Variant</dt>
+                    <dd className="font-medium text-slate-700 dark:text-slate-300 text-right">
+                      {booking.variant || 'Standard Entry'}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 py-2.5 text-xs">
+                    <dt className="text-slate-500 dark:text-slate-400 shrink-0">Travelers</dt>
+                    <dd className="font-semibold font-mono tabular-nums text-slate-900 dark:text-white text-right">
+                      {travelersCount} {travelersCount === 1 ? 'Passenger' : 'Passengers'}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* ACTIVITY SCHEDULE & MEETING POINT DETAILS CARD */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-lg p-5 shadow-sm space-y-4">
