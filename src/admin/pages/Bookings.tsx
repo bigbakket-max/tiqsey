@@ -2471,28 +2471,24 @@ export default function Bookings() {
                     </div>
 
                     {/* Middle: PNR & Travelers */}
-                    <div className="grid grid-cols-2 lg:flex lg:items-center gap-6 lg:w-[22%] shrink-0">
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 lg:w-[26%] shrink-0">
                       <div className="min-w-0">
-                        <p className="text-[10.5px] font-medium text-slate-400 dark:text-slate-500 leading-none mb-1.5">
-                          PNR
-                        </p>
                         <ReferenceBadge
                           label="PNR"
                           value={booking.bookingRef}
                           tone="pnr"
                           size="sm"
-                          hideLabel
                           onCopy={(val) => triggerToast(`PNR copied: ${val}`, 'info')}
                         />
                       </div>
 
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
+                      <div className="min-w-0 flex items-center gap-1.5">
+                        <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
                           Travelers
-                        </p>
-                        <p className="mt-1.5 text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
+                        </span>
+                        <span className="text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
                           {booking.travelers}
-                        </p>
+                        </span>
                       </div>
                     </div>
 
