@@ -2295,8 +2295,36 @@ export default function Bookings() {
         )}
       </AnimatePresence>
 
-      {/* Row 3: Tabs Bar + Active Filter Chips */}
+      {/* Row 3: Active Filter Chips + Tabs Bar */}
       <div className="space-y-3">
+        {activeFilterChips.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {activeFilterChips.map((chip, idx) => (
+              <span
+                key={`${chip.type}-${chip.value}-${idx}`}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium"
+              >
+                <span>{chip.label}</span>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveChip(chip)}
+                  aria-label={`Remove ${chip.label} filter`}
+                  className="text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="text-xs font-medium text-[#0b66f5] hover:underline cursor-pointer px-1"
+            >
+              Clear all
+            </button>
+          </div>
+        )}
+
         <div className="border-b border-slate-200 dark:border-slate-800 overflow-x-auto scrollbar-none">
           <div className="flex items-center gap-6 min-w-max -mb-px">
             {[
@@ -2338,34 +2366,6 @@ export default function Bookings() {
             })}
           </div>
         </div>
-
-        {activeFilterChips.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            {activeFilterChips.map((chip, idx) => (
-              <span
-                key={`${chip.type}-${chip.value}-${idx}`}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium"
-              >
-                <span>{chip.label}</span>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveChip(chip)}
-                  aria-label={`Remove ${chip.label} filter`}
-                  className="text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            ))}
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="text-xs font-medium text-[#0b66f5] hover:underline cursor-pointer px-1"
-            >
-              Clear all
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Row 4: Two-Row Horizontal Order Cards Feed */}
