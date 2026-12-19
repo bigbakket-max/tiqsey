@@ -3,7 +3,7 @@ import {
   ArrowLeft, Copy, MoreVertical, AlertTriangle, User, Layers, Wallet, Receipt, Mail, Phone, MapPin, 
   Calendar, Clock, ChevronDown, ChevronUp, Plus, Ticket, Edit, CheckCircle2, 
   HelpCircle, FileText, Globe, Laptop, Info, ShieldCheck, X, RefreshCw, DollarSign, ExternalLink,
-  CreditCard, Compass, Lightbulb, QrCode, Download, ShieldAlert, Check, Users, Coins
+  CreditCard, Compass, Lightbulb, QrCode, Download, ShieldAlert, Check, Users, Coins, Lock
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ReferenceBadge } from './ReferenceBadge';
@@ -716,212 +716,233 @@ export default function BookingDetailsView({
         }
         collectedAmount={booking.collectedAmount}
         vendorName={booking.vendorName}
-        actions={
-          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-            {/* Rule 1 (Confirmation Pending): Primary Confirm Booking CTA */}
-            {allowApprove && permissions.showConfirmButton && permissions.canConfirm && (
-              <button
-                type="button"
-                disabled={isSubmittingTransition}
-                onClick={() => setShowConfirmModal(true)}
-                className="h-9 px-4 rounded-lg bg-[#ff5a00] hover:bg-[#e85200] active:scale-[0.98] disabled:opacity-60 text-white text-xs font-semibold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
-              >
-                Confirm Booking
-              </button>
-            )}
+        actions={(() => {
+          const isTerminalStatus =
+            permissions.normalizedStatus !== 'pending' &&
+            permissions.normalizedStatus !== 'confirmed' &&
+            permissions.normalizedStatus !== 'completed';
+          const isModifiableStatus = !isTerminalStatus;
 
-            {/* Rule 2 (Confirmed): Primary Cancel Booking CTA */}
-            {(allowApprove || allowEdit) && permissions.normalizedStatus === 'confirmed' && permissions.showCancelAction && permissions.canCancel && (
-              <button
-                type="button"
-                disabled={isSubmittingTransition}
-                onClick={() => setShowCancelConfirm(true)}
-                className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-700 active:scale-[0.98] disabled:opacity-60 text-white text-xs font-semibold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
-              >
-                Cancel Booking
-              </button>
-            )}
+          const canConfirmNow = allowApprove && permissions.showConfirmButton && permissions.canConfirm;
+          const confirmLockReason =
+            !permissions.showConfirmButton || !permissions.canConfirm
+              ? permissions.confirmBlockedReason || `Confirm is not permitted for ${permissions.statusLabel} bookings.`
+              : 'You do not have permission to confirm bookings.';
 
-            <button
-              type="button"
-              onClick={() => {
-                setEscalationPriority('High');
-                setEscalationReason('');
-                setShowEscalationModal(true);
-              }}
-              className="h-9 px-3.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40"
+          const canCancelNow = (allowApprove || allowEdit) && permissions.showCancelAction && permissions.canCancel;
+          const cancelLockReason =
+            !permissions.showCancelAction || !permissions.canCancel
+              ? permissions.cancelBlockedReason || `Cancel is not permitted for ${permissions.statusLabel} bookings.`
+              : 'You do not have permission to cancel bookings.';
+
+          const canModifyNow = allowEdit && isModifiableStatus;
+          const modifyLockReason = !isModifiableStatus
+            ? `Modify is not permitted for ${permissions.statusLabel} bookings.`
+            : 'You do not have permission to modify bookings.';
+
+          const renderLockedButton = (label: string, reason: string) => (
+            <span
+              tabIndex={0}
+              title={reason}
+              aria-label={`${label} (locked: ${reason})`}
+              className="relative inline-flex group outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40 rounded-lg"
             >
-              Raise escalation
-            </button>
-
-            {/* Completed Bookings: Direct Modify booking button alongside Raise escalation */}
-            {allowEdit && permissions.normalizedStatus === 'completed' && (
               <button
                 type="button"
-                onClick={() => {
-                  setModifyDate(booking.bookingDate || '');
-                  setModifyTimeSlot(booking.timeslot || timeSlot || '');
-                  setModifyTravelers(booking.travelers || 1);
-                  setModifyVariant(booking.variant || '');
-                  setShowModifyModal(true);
-                }}
-                className="h-9 px-3.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40"
+                disabled
+                aria-disabled="true"
+                className="h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 text-slate-400 dark:text-slate-500 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-not-allowed pointer-events-none"
               >
-                Modify booking
+                <Lock className="w-3 h-3 shrink-0" />
+                {label}
               </button>
-            )}
-
-            <div className="relative" ref={actionMenuRef}>
-              <button
-                type="button"
-                aria-label="More booking actions"
-                aria-expanded={showActionMenu}
-                aria-haspopup="menu"
-                onClick={() => setShowActionMenu(prev => !prev)}
-                className={`w-9 h-9 rounded-lg bg-white dark:bg-slate-900 border transition-colors inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40 ${
-                  showActionMenu
-                    ? 'border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white'
-                    : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
-                }`}
+              <span
+                role="tooltip"
+                className="pointer-events-none opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus:opacity-100 group-focus:visible transition-all duration-150 absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-800 border border-slate-800 dark:border-slate-700 text-white text-[11px] font-medium leading-snug whitespace-nowrap max-w-[260px] text-center shadow-lg z-50"
               >
-                <MoreVertical className="w-4 h-4" />
-              </button>
+                <span className="inline-flex items-center gap-1">
+                  <Lock className="w-2.5 h-2.5 text-slate-400 shrink-0" />
+                  <span>{reason}</span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 w-2 h-2 bg-slate-900 dark:bg-slate-800 border-r border-b border-slate-800 dark:border-slate-700 rotate-45"
+                />
+              </span>
+            </span>
+          );
 
-              <AnimatePresence>
-                {showActionMenu && (
-                  <motion.div
-                    role="menu"
-                    initial={{ opacity: 0, y: 6, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 4, scale: 0.97 }}
-                    transition={{ duration: 0.14, ease: 'easeOut' }}
-                    className="absolute right-0 top-full mt-2 w-[256px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-[0_14px_40px_-6px_rgba(15,23,42,0.16)] p-1.5 z-40"
-                  >
-                    <div className="flex flex-col gap-0.5">
-                      {/* Rule 1: Reject Booking is ONLY shown for Confirmation Pending */}
-                      {allowApprove && permissions.showRejectAction && permissions.canReject && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setShowActionMenu(false);
-                            setShowRejectPage(true);
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}
-                          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                        >
-                          Reject Booking
-                        </button>
-                      )}
-
-                      {/* Modify booking in dropdown for Pending / Confirmed (Completed displays it in top bar) */}
-                      {allowEdit && (permissions.normalizedStatus === 'pending' || permissions.normalizedStatus === 'confirmed') && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setShowActionMenu(false);
-                            setModifyDate(booking.bookingDate || '');
-                            setModifyTimeSlot(booking.timeslot || timeSlot || '');
-                            setModifyTravelers(booking.travelers || 1);
-                            setModifyVariant(booking.variant || '');
-                            setShowModifyModal(true);
-                          }}
-                          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                        >
-                          Modify booking
-                        </button>
-                      )}
-
-                      {/* Rule 1: Disabled hint only for Confirmation Pending (never displays Cancel on terminal statuses) */}
-                      {permissions.showCancelDisabledHint && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled
-                          className="w-full text-left px-3 py-2 rounded-lg cursor-not-allowed"
-                        >
-                          <span className="block text-[13px] font-semibold text-slate-400 dark:text-slate-500">
-                            Cancel booking
-                          </span>
-                          <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
-                            {permissions.cancelBlockedReason || 'not for confirmation pending bookings'}
-                          </span>
-                        </button>
-                      )}
-
-                      {/* Rule 2 & 3: Cancel booking menu option for Confirmed / Policy-Permitted Completed */}
-                      {(allowApprove || allowEdit) && permissions.showCancelAction && permissions.canCancel && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setShowActionMenu(false);
-                            setShowCancelConfirm(true);
-                          }}
-                          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-red-700 dark:text-red-400 hover:bg-red-50/80 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
-                        >
-                          Cancel booking
-                        </button>
-                      )}
-
-                      {/* Rule 3: Completed booking explicitly locked by non-refundable / business policy */}
-                      {permissions.normalizedStatus === 'completed' && !permissions.canCancel && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled
-                          className="w-full text-left px-3 py-2 rounded-lg cursor-not-allowed"
-                        >
-                          <span className="block text-[13px] font-semibold text-slate-400 dark:text-slate-500">
-                            Cancel booking
-                          </span>
-                          <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
-                            {permissions.cancelBlockedReason || 'not permitted by policy'}
-                          </span>
-                        </button>
-                      )}
-
-                      {/* Move to Payment Due (disabled) — shown for Completed & Confirmation Pending menus */}
-                      {(permissions.normalizedStatus === 'completed' || permissions.normalizedStatus === 'pending') && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled
-                          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-400 dark:text-slate-500 cursor-not-allowed"
-                        >
-                          Move to Payment Due
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setShowActionMenu(false);
-                          setAuditLogs(prev => [
-                            {
-                              id: Date.now().toString(),
-                              title: `TMS sync retriggered for ${booking.bookingRef}`,
-                              time: formatAuditTimestamp(new Date().toISOString()),
-                              color: 'bg-sky-500',
-                              ...currentActorMeta,
-                            },
-                            ...prev,
-                          ]);
-                          triggerToast(`TMS retriggered for ${booking.bookingRef}.`, 'info');
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                      >
-                        Retrigger TMS
-                      </button>
-                    </div>
-                  </motion.div>
+          return (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 min-w-0">
+                {isTerminalStatus ? (
+                  <>
+                    <Lock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+                    <span className="truncate">
+                      Booking actions locked for{' '}
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        {permissions.statusLabel}
+                      </span>{' '}
+                      status
+                    </span>
+                  </>
+                ) : (
+                  <span className="truncate">
+                    Booking actions ·{' '}
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                      {permissions.statusLabel}
+                    </span>
+                  </span>
                 )}
-              </AnimatePresence>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {/* Confirm Booking */}
+                {canConfirmNow ? (
+                  <button
+                    type="button"
+                    disabled={isSubmittingTransition}
+                    onClick={() => setShowConfirmModal(true)}
+                    className="h-9 px-3.5 rounded-lg bg-[#ff5a00] hover:bg-[#e85200] active:scale-[0.98] disabled:opacity-60 text-white text-xs font-semibold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
+                  >
+                    Confirm Booking
+                  </button>
+                ) : (
+                  renderLockedButton('Confirm Booking', confirmLockReason)
+                )}
+
+                {/* Cancel Booking */}
+                {canCancelNow ? (
+                  <button
+                    type="button"
+                    disabled={isSubmittingTransition}
+                    onClick={() => setShowCancelConfirm(true)}
+                    className="h-9 px-3.5 rounded-lg bg-red-600 hover:bg-red-700 active:scale-[0.98] disabled:opacity-60 text-white text-xs font-semibold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
+                  >
+                    Cancel Booking
+                  </button>
+                ) : (
+                  renderLockedButton('Cancel Booking', cancelLockReason)
+                )}
+
+                {/* Modify booking */}
+                {canModifyNow ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModifyDate(booking.bookingDate || '');
+                      setModifyTimeSlot(booking.timeslot || timeSlot || '');
+                      setModifyTravelers(booking.travelers || 1);
+                      setModifyVariant(booking.variant || '');
+                      setShowModifyModal(true);
+                    }}
+                    className="h-9 px-3.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40"
+                  >
+                    Modify booking
+                  </button>
+                ) : (
+                  renderLockedButton('Modify booking', modifyLockReason)
+                )}
+
+                {/* Raise escalation */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEscalationPriority('High');
+                    setEscalationReason('');
+                    setShowEscalationModal(true);
+                  }}
+                  className="h-9 px-3.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40"
+                >
+                  Raise escalation
+                </button>
+
+                {/* More actions kebab menu */}
+                <div className="relative" ref={actionMenuRef}>
+                  <button
+                    type="button"
+                    aria-label="More booking actions"
+                    aria-expanded={showActionMenu}
+                    aria-haspopup="menu"
+                    onClick={() => setShowActionMenu(prev => !prev)}
+                    className={`w-9 h-9 rounded-lg bg-white dark:bg-slate-900 border transition-colors inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40 ${
+                      showActionMenu
+                        ? 'border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white'
+                        : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <MoreVertical className="w-4 h-4" />
+                  </button>
+
+                  <AnimatePresence>
+                    {showActionMenu && (
+                      <motion.div
+                        role="menu"
+                        initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                        transition={{ duration: 0.14, ease: 'easeOut' }}
+                        className="absolute right-0 top-full mt-2 w-[236px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-[0_14px_40px_-6px_rgba(15,23,42,0.16)] p-1.5 z-40"
+                      >
+                        <div className="flex flex-col gap-0.5">
+                          {/* Reject Booking is ONLY shown for Confirmation Pending */}
+                          {allowApprove && permissions.showRejectAction && permissions.canReject && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setShowActionMenu(false);
+                                setShowRejectPage(true);
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-orange-700 dark:text-orange-400 hover:bg-orange-50/80 dark:hover:bg-orange-500/15 transition-colors cursor-pointer"
+                            >
+                              Reject Booking
+                            </button>
+                          )}
+
+                          {/* Move to Payment Due (disabled) — shown for Completed & Confirmation Pending menus */}
+                          {(permissions.normalizedStatus === 'completed' || permissions.normalizedStatus === 'pending') && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled
+                              className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-400 dark:text-slate-500 cursor-not-allowed"
+                            >
+                              Move to Payment Due
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setShowActionMenu(false);
+                              setAuditLogs(prev => [
+                                {
+                                  id: Date.now().toString(),
+                                  title: `TMS sync retriggered for ${booking.bookingRef}`,
+                                  time: formatAuditTimestamp(new Date().toISOString()),
+                                  color: 'bg-sky-500',
+                                  ...currentActorMeta,
+                                },
+                                ...prev,
+                              ]);
+                              triggerToast(`TMS retriggered for ${booking.bookingRef}.`, 'info');
+                            }}
+                            className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          >
+                            Retrigger TMS
+                          </button>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </div>
             </div>
-          </div>
-        }
+          );
+        })()}
       />
 
       {/* 1. ORDER SUMMARY CARD & PAYMENTS LEDGER */}
