@@ -54,10 +54,11 @@
 }
 
 @utility animate-shimmer {
-  animation: shimmer 2s infinite;
+  animation: shimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
 }
 
-/* Tiqsey Admin Panel: 4-Dot Rotating Diamond Loader & Smooth Micro-Interactions */
+/* Tiqsey Admin Panel: GPU-Composited Loaders & Smooth Micro-Interactions */
 @keyframes tiqsey-diamond-spin {
   0% {
     transform: rotate(0deg);
@@ -67,55 +68,117 @@
   }
 }
 
+/* Animate standalone CSS `scale` so it never collides with Tailwind translate centering */
 @keyframes tiqsey-diamond-pulse {
   0%, 100% {
-    opacity: 0.32;
-    transform: scale(0.84);
+    opacity: 0.28;
+    scale: 0.78;
   }
-  35% {
+  38% {
     opacity: 1;
-    transform: scale(1.12);
+    scale: 1.08;
   }
-  65% {
-    opacity: 0.55;
-    transform: scale(0.92);
+  68% {
+    opacity: 0.52;
+    scale: 0.9;
   }
 }
 
 @keyframes tiqsey-progress-sheen {
   0% {
-    transform: translateX(-100%);
+    transform: translate3d(-100%, 0, 0);
   }
   100% {
-    transform: translateX(200%);
+    transform: translate3d(200%, 0, 0);
   }
 }
 
+@keyframes tiqsey-bar-primary {
+  0% {
+    transform: translate3d(-10%, 0, 0) scaleX(0.08);
+  }
+  32% {
+    transform: translate3d(18%, 0, 0) scaleX(0.48);
+  }
+  64% {
+    transform: translate3d(78%, 0, 0) scaleX(0.42);
+  }
+  100% {
+    transform: translate3d(110%, 0, 0) scaleX(0.18);
+  }
+}
+
+@keyframes tiqsey-bar-secondary {
+  0% {
+    transform: translate3d(-35%, 0, 0) scaleX(0.12);
+  }
+  42% {
+    transform: translate3d(-35%, 0, 0) scaleX(0.12);
+  }
+  70% {
+    transform: translate3d(22%, 0, 0) scaleX(0.36);
+  }
+  100% {
+    transform: translate3d(115%, 0, 0) scaleX(0.2);
+  }
+}
+
+.tiqsey-bar-primary {
+  transform-origin: left center;
+  animation: tiqsey-bar-primary 1.55s cubic-bezier(0.65, 0.05, 0.36, 1) infinite;
+  will-change: transform;
+}
+
+.tiqsey-bar-secondary {
+  transform-origin: left center;
+  animation: tiqsey-bar-secondary 1.55s cubic-bezier(0.65, 0.05, 0.36, 1) infinite;
+  will-change: transform;
+}
+
 .tiqsey-diamond-orbit {
-  animation: tiqsey-diamond-spin 1.45s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  animation: tiqsey-diamond-spin 1.35s cubic-bezier(0.42, 0, 0.58, 1) infinite;
   will-change: transform;
 }
 
 .tiqsey-diamond-dot-1 {
-  animation: tiqsey-diamond-pulse 1.15s ease-in-out infinite;
+  animation: tiqsey-diamond-pulse 1.2s ease-in-out infinite;
   animation-delay: 0s;
 }
 .tiqsey-diamond-dot-2 {
-  animation: tiqsey-diamond-pulse 1.15s ease-in-out infinite;
-  animation-delay: 0.28s;
+  animation: tiqsey-diamond-pulse 1.2s ease-in-out infinite;
+  animation-delay: 0.3s;
 }
 .tiqsey-diamond-dot-3 {
-  animation: tiqsey-diamond-pulse 1.15s ease-in-out infinite;
-  animation-delay: 0.56s;
+  animation: tiqsey-diamond-pulse 1.2s ease-in-out infinite;
+  animation-delay: 0.6s;
 }
 .tiqsey-diamond-dot-4 {
-  animation: tiqsey-diamond-pulse 1.15s ease-in-out infinite;
-  animation-delay: 0.84s;
+  animation: tiqsey-diamond-pulse 1.2s ease-in-out infinite;
+  animation-delay: 0.9s;
 }
 
 .tiqsey-progress-sheen {
-  animation: tiqsey-progress-sheen 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: tiqsey-progress-sheen 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tiqsey-bar-primary {
+    animation: none !important;
+    transform: translate3d(0, 0, 0) scaleX(0.6) !important;
+    opacity: 0.75;
+  }
+  .tiqsey-bar-secondary {
+    display: none;
+  }
+  .tiqsey-diamond-orbit,
+  .tiqsey-diamond-dot-1,
+  .tiqsey-diamond-dot-2,
+  .tiqsey-diamond-dot-3,
+  .tiqsey-diamond-dot-4,
+  .tiqsey-progress-sheen {
+    animation: none !important;
+  }
 }
 
 /* Top Promotional Announcement Bar: Diagonal Shimmer / Sheen Sweep */

@@ -27,7 +27,7 @@ export const ADMIN_TRANSITION_SMOOTH = {
  */
 export function DiamondDotsSpinner({
   size = 'md',
-  tone = 'amber',
+  tone = 'blue',
   className = '',
   label = 'Loading',
 }: {
@@ -49,21 +49,21 @@ export function DiamondDotsSpinner({
     size === 'xs'
       ? 'w-1.5 h-1.5'
       : size === 'sm'
-      ? 'w-[7px] h-[7px]'
+      ? 'w-[6.5px] h-[6.5px]'
       : size === 'lg'
-      ? 'w-3 h-3'
+      ? 'w-2.5 h-2.5'
       : 'w-2 h-2';
 
   const dotColor =
     tone === 'blue'
-      ? 'bg-blue-500'
+      ? 'bg-[#0b66f5] dark:bg-blue-400'
       : tone === 'emerald'
       ? 'bg-emerald-500'
       : tone === 'slate'
       ? 'bg-slate-600 dark:bg-slate-300'
       : tone === 'white'
       ? 'bg-white'
-      : 'bg-[#f59e56]';
+      : 'bg-amber-500 dark:bg-amber-400';
 
   return (
     <span
@@ -396,9 +396,9 @@ export function AdminModalShell({
 export function SkeletonBox({ className = '' }: { className?: string }) {
   return (
     <div
-      className={`relative overflow-hidden rounded-lg bg-slate-200/75 dark:bg-slate-800/80 ${className}`}
+      className={`relative overflow-hidden rounded-lg bg-slate-200/65 dark:bg-slate-800/70 ${className}`}
     >
-      <div className="absolute inset-0 -translate-x-full animate-shimmer bg-gradient-to-r from-transparent via-white/50 dark:via-white/10 to-transparent" />
+      <div className="absolute inset-0 -translate-x-full animate-shimmer bg-gradient-to-r from-transparent via-white/65 dark:via-white/[0.08] to-transparent" />
     </div>
   );
 }
@@ -446,7 +446,7 @@ export function DashboardSkeleton() {
         {Array.from({ length: 4 }).map((_, i) => (
           <div
             key={i}
-            className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3"
+            className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 space-y-3"
           >
             <div className="flex items-center justify-between">
               <SkeletonBox className="h-3.5 w-24" />
@@ -458,15 +458,70 @@ export function DashboardSkeleton() {
         ))}
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+        <div className="lg:col-span-2 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 space-y-4">
           <SkeletonBox className="h-4 w-40" />
           <SkeletonBox className="h-56 w-full rounded-xl" />
         </div>
-        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 space-y-3">
           <SkeletonBox className="h-4 w-32" />
           <TableSkeleton rows={4} cols={2} />
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Full-page route skeleton mirroring the single-elevation hairline-divided admin workspace.
+ * Eliminates blank screens and jarring spinners during lazy route transitions.
+ */
+export function AdminPageSkeleton() {
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.2, ease: ADMIN_EASE }}
+      role="status"
+      aria-label="Loading workspace"
+      className="w-full space-y-5 p-4 sm:p-6"
+    >
+      {/* Page header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="space-y-2">
+          <SkeletonBox className="h-6 w-48 rounded-lg" />
+          <SkeletonBox className="h-3.5 w-72 max-w-[80vw] rounded-md" />
+        </div>
+        <div className="flex items-center gap-2">
+          <SkeletonBox className="h-9 w-24 rounded-xl" />
+          <SkeletonBox className="h-9 w-32 rounded-xl" />
+        </div>
+      </div>
+
+      {/* Single-elevation hairline-divided KPI strip */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80 dark:divide-slate-800">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div
+            key={i}
+            className={`p-4 sm:p-5 space-y-2.5 ${i % 2 === 1 ? 'border-l border-slate-200/80 dark:border-slate-800 lg:border-l-0' : ''}`}
+          >
+            <SkeletonBox className="h-3 w-20 rounded-md" />
+            <SkeletonBox className="h-6 w-24 rounded-md" />
+            <SkeletonBox className="h-2.5 w-28 rounded-md" />
+          </div>
+        ))}
+      </div>
+
+      {/* Primary content / table card shell */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 border-b border-slate-200/80 dark:border-slate-800">
+          <SkeletonBox className="h-9 w-full sm:w-64 rounded-xl" />
+          <div className="flex items-center gap-2">
+            <SkeletonBox className="h-9 w-24 rounded-xl" />
+            <SkeletonBox className="h-9 w-20 rounded-xl" />
+          </div>
+        </div>
+        <TableSkeleton rows={6} cols={5} />
+      </div>
+    </motion.div>
   );
 }

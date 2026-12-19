@@ -7,17 +7,21 @@ interface AdminLoaderContextType {
   hideLoader: () => void;
 }
 
+type LoaderPhase = 'idle' | 'loading' | 'finishing';
+
 const AdminLoaderContext = createContext<AdminLoaderContextType | undefined>(undefined);
 
 /**
  * Smart Top Progress Bar Provider.
- * Only displays the progress bar when an operation takes >140ms so instant navigations
- * never flash unnecessary spinners or loading bars.
+ * Waits 140ms before showing so instant transitions never flash, uses pure
+ * GPU-composited dual indeterminate sweeps in the admin #0b66f5 accent, and
+ * smoothly completes across the top edge before fading out.
  */
 export function AdminLoaderProvider({ children }: { children: React.ReactNode }) {
   const [loadingCount, setLoadingCount] = useState(0);
-  const [visible, setVisible] = useState(false);
+  const [phase, setPhase] = useState<LoaderPhase>('idle');
   const delayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isLoading = loadingCount > 0;
   const showLoader = useCallback(() => setLoadingCount((prev) => prev + 1), []);
@@ -25,9 +29,15 @@ export function AdminLoaderProvider({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     if (isLoading) {
-      if (!visible && !delayTimerRef.current) {
+      if (finishTimerRef.current) {
+        clearTimeout(finishTimerRef.current);
+        finishTimerRef.current = null;
+      }
+      if (phase === 'finishing') {
+        setPhase('loading');
+      } else if (phase === 'idle' && !delayTimerRef.current) {
         delayTimerRef.current = setTimeout(() => {
-          setVisible(true);
+          setPhase('loading');
           delayTimerRef.current = null;
         }, 140);
       }
@@ -36,43 +46,57 @@ export function AdminLoaderProvider({ children }: { children: React.ReactNode })
         clearTimeout(delayTimerRef.current);
         delayTimerRef.current = null;
       }
-      setVisible(false);
+      if (phase === 'loading') {
+        setPhase('finishing');
+        finishTimerRef.current = setTimeout(() => {
+          setPhase('idle');
+          finishTimerRef.current = null;
+        }, 260);
+      }
     }
+
     return () => {
       if (delayTimerRef.current) {
         clearTimeout(delayTimerRef.current);
         delayTimerRef.current = null;
       }
+      if (finishTimerRef.current) {
+        clearTimeout(finishTimerRef.current);
+        finishTimerRef.current = null;
+      }
     };
-  }, [isLoading, visible]);
+  }, [isLoading, phase]);
 
   return (
     <AdminLoaderContext.Provider value={{ isLoading, showLoader, hideLoader }}>
       {children}
       <AnimatePresence>
-        {visible && (
+        {phase !== 'idle' && (
           <motion.div
+            key="admin-top-loader"
+            role="progressbar"
+            aria-label="Loading"
+            aria-valuetext={phase === 'finishing' ? 'Complete' : 'Loading'}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            className="fixed top-0 left-0 right-0 z-[999999] pointer-events-none select-none h-[3px] bg-slate-900/15 dark:bg-slate-100/10 overflow-hidden"
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed top-0 left-0 right-0 z-[999999] pointer-events-none select-none h-[2.5px] bg-[#0b66f5]/12 dark:bg-blue-400/15 overflow-hidden"
           >
-            <motion.div
-              className="h-full bg-gradient-to-r from-sky-400 via-blue-500 to-emerald-400 rounded-r-full shadow-[0_0_10px_rgba(56,189,248,0.65)] relative"
-              initial={{ x: '-100%', width: '30%' }}
-              animate={{
-                x: ['-100%', '0%', '100%'],
-                width: ['25%', '62%', '25%'],
-              }}
-              transition={{
-                repeat: Infinity,
-                duration: 1.25,
-                ease: [0.4, 0, 0.2, 1],
-              }}
-            >
-              <div className="absolute right-0 top-0 bottom-0 w-8 bg-white/90 rounded-full blur-[1px]" />
-            </motion.div>
+            {phase === 'finishing' ? (
+              <motion.div
+                key="finish-sweep"
+                className="h-full w-full bg-[#0b66f5] dark:bg-blue-400 origin-left"
+                initial={{ scaleX: 0.72, opacity: 1 }}
+                animate={{ scaleX: 1, opacity: 0 }}
+                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+              />
+            ) : (
+              <>
+                <div className="absolute inset-0 bg-[#0b66f5] dark:bg-blue-400 rounded-full tiqsey-bar-primary" />
+                <div className="absolute inset-0 bg-[#0b66f5] dark:bg-blue-400 rounded-full tiqsey-bar-secondary" />
+              </>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
