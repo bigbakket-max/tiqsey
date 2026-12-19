@@ -5930,9 +5930,11 @@ async function startServer() {
 
       const id = String(booking.id).trim();
       const rawOrderNum = String(booking.order_number || booking.orderId || "").trim();
-      const order_number = rawOrderNum || `OD${Date.now()}${Math.floor(Math.random() * 1000)}`;
+      const order_number = rawOrderNum || `OD${String(Date.now()).slice(-13).padStart(13, "0")}${Math.floor(10 + Math.random() * 90)}`;
       const rawPnrNum = String(booking.pnr_number || booking.bookingRef || "").trim();
-      const pnr_number = rawPnrNum || `TQX-${Math.floor(100000 + Math.random() * 900000)}`;
+      const pnrAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      const generatedPnr = "BKD" + Array.from({ length: 8 }, () => pnrAlphabet[Math.floor(Math.random() * pnrAlphabet.length)]).join("");
+      const pnr_number = rawPnrNum || generatedPnr;
       const attraction_id = booking.attractionId || "";
       const attraction_name = booking.attractionName || "";
       const attraction_image_url = booking.attractionImageUrl || "";

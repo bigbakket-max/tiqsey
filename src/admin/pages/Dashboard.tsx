@@ -21,6 +21,11 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ReferenceBadge } from '../components/ReferenceBadge';
+import {
+  DEFAULT_BOOKING_REFS,
+  normalizeOrderId,
+  normalizePnr,
+} from '../utils/bookingReferences';
 import { 
   AreaChart, 
   Area, 
@@ -79,8 +84,8 @@ interface DashboardRecentBooking {
 const FALLBACK_RECENT_ACTIVITY: DashboardRecentBooking[] = [
   {
     id: 'book-default-2',
-    orderId: 'ODB2',
-    pnr: 'BKDB2',
+    orderId: DEFAULT_BOOKING_REFS['book-default-2'].orderId,
+    pnr: DEFAULT_BOOKING_REFS['book-default-2'].pnr,
     customer: 'Sarah Jenkins',
     email: 'sarah.j@gmail.com',
     item: 'Eiffel Tower Summit Access',
@@ -90,8 +95,8 @@ const FALLBACK_RECENT_ACTIVITY: DashboardRecentBooking[] = [
   },
   {
     id: 'book-default-3',
-    orderId: 'ODB3',
-    pnr: 'BKDB3',
+    orderId: DEFAULT_BOOKING_REFS['book-default-3'].orderId,
+    pnr: DEFAULT_BOOKING_REFS['book-default-3'].pnr,
     customer: 'Marcus Chen',
     email: 'marcus.chen@outlook.com',
     item: 'Louvre Museum Masterpieces Tour',
@@ -101,8 +106,8 @@ const FALLBACK_RECENT_ACTIVITY: DashboardRecentBooking[] = [
   },
   {
     id: 'book-default-4',
-    orderId: 'ODB4',
-    pnr: 'BKDB4',
+    orderId: DEFAULT_BOOKING_REFS['book-default-4'].orderId,
+    pnr: DEFAULT_BOOKING_REFS['book-default-4'].pnr,
     customer: 'Elena Rostova',
     email: 'elena.rostova@icloud.com',
     item: 'Colosseum & Roman Forum VIP',
@@ -112,8 +117,8 @@ const FALLBACK_RECENT_ACTIVITY: DashboardRecentBooking[] = [
   },
   {
     id: 'book-default-5',
-    orderId: 'ODB5',
-    pnr: 'BKDB5',
+    orderId: DEFAULT_BOOKING_REFS['book-default-5'].orderId,
+    pnr: DEFAULT_BOOKING_REFS['book-default-5'].pnr,
     customer: 'David Martinez',
     email: 'd.martinez@gmail.com',
     item: 'Sagrada Familia Skip-The-Line',
@@ -159,8 +164,8 @@ export default function Dashboard() {
             const formattedStatus = rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1).toLowerCase();
             return {
               id: b.id,
-              orderId: b.orderId || b.order_number || b.id,
-              pnr: b.bookingRef || b.pnr_number || b.id,
+              orderId: normalizeOrderId(b.order_number || b.orderId, b.id),
+              pnr: normalizePnr(b.pnr_number || b.bookingRef, b.id),
               customer: b.customerName || b.guestInfo?.name || b.guest_name || 'Guest Traveler',
               email: b.customerEmail || b.guestInfo?.email || b.guest_email || 'guest@tiqsey.com',
               item: b.attractionName || b.attraction_name || 'Tour Activity',

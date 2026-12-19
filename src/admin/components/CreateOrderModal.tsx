@@ -3,6 +3,7 @@ import { X, Calendar, User, Coins, Ticket, Sparkles, Loader2, AlertCircle } from
 import { motion, AnimatePresence } from 'motion/react';
 import { POPULAR_ATTRACTIONS } from '../../data/mockData';
 import type { AssignableAgentSummary } from '../utils/agentsClient';
+import { generateBookingOrderIds } from '../utils/bookingReferences';
 
 export type CreateOrderMode = 'offline' | 'custom';
 
@@ -55,18 +56,7 @@ const CURRENCY_OPTIONS: Array<{ code: string; symbol: string; label: string }> =
 ];
 
 function generateOrderIds() {
-  const ts = Date.now().toString().slice(-10);
-  const rand = Math.floor(1000 + Math.random() * 9000);
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let pnr = 'BK';
-  for (let i = 0; i < 8; i += 1) {
-    pnr += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return {
-    id: `ord-${Date.now()}-${rand}`,
-    orderId: `OD${ts}${rand}`,
-    pnr,
-  };
+  return generateBookingOrderIds();
 }
 
 function formatCreatedAtLabel(date: Date): string {

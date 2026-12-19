@@ -23,6 +23,11 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ReferenceBadge } from '../components/ReferenceBadge';
+import {
+  DEFAULT_BOOKING_REFS,
+  normalizeOrderId,
+  normalizePnr,
+} from '../utils/bookingReferences';
 import BookingDetailsView, {
   BookingTransitionRequest,
   BookingTransitionResponse,
@@ -498,10 +503,10 @@ export default function Bookings() {
               const localMeta = metaMap[b.id];
               return {
                 id: b.id,
-                bookingRef: b.bookingRef || b.pnr_number || '',
-                orderId: b.orderId || b.order_number || b.id,
-                order_number: b.order_number,
-                pnr_number: b.pnr_number,
+                bookingRef: normalizePnr(b.bookingRef || b.pnr_number, b.id),
+                orderId: normalizeOrderId(b.orderId || b.order_number, b.id),
+                order_number: b.order_number ? normalizeOrderId(b.order_number, b.id) : b.order_number,
+                pnr_number: b.pnr_number ? normalizePnr(b.pnr_number, b.id) : b.pnr_number,
                 customerName: b.customerName || b.guestInfo?.name || 'Registered User',
                 customerEmail: b.customerEmail || b.guestInfo?.email || 'user@tiqsey.com',
                 customerPhone: b.customerPhone || b.guestInfo?.phone || '+1 (555) 123-4567',
@@ -573,10 +578,10 @@ export default function Bookings() {
                 const localMeta = metaMap[b.id];
                 return {
                   id: b.id,
-                  bookingRef: b.pnr_number || b.id,
-                  orderId: b.order_number || b.id,
-                  order_number: b.order_number,
-                  pnr_number: b.pnr_number,
+                  bookingRef: normalizePnr(b.pnr_number, b.id),
+                  orderId: normalizeOrderId(b.order_number, b.id),
+                  order_number: b.order_number ? normalizeOrderId(b.order_number, b.id) : b.order_number,
+                  pnr_number: b.pnr_number ? normalizePnr(b.pnr_number, b.id) : b.pnr_number,
                   customerName: b.guest_name || 'Registered Customer',
                   customerEmail: b.guest_email || 'customer@tiqsey.com',
                   customerPhone: b.guest_phone || '',
@@ -635,8 +640,10 @@ export default function Bookings() {
     const defaultBookings: AdminBooking[] = [
       {
         id: 'book-default-2',
-        bookingRef: 'BKDB2',
-        orderId: 'ODB2',
+        bookingRef: DEFAULT_BOOKING_REFS['book-default-2'].pnr,
+        orderId: DEFAULT_BOOKING_REFS['book-default-2'].orderId,
+        order_number: DEFAULT_BOOKING_REFS['book-default-2'].orderId,
+        pnr_number: DEFAULT_BOOKING_REFS['book-default-2'].pnr,
         customerName: 'Bob Johnson',
         customerEmail: 'bob.johnson@example.com',
         customerPhone: '+1 (555) 349-2041',
@@ -666,8 +673,10 @@ export default function Bookings() {
       },
       {
         id: 'book-default-3',
-        bookingRef: 'BKDB3',
-        orderId: 'ODB3',
+        bookingRef: DEFAULT_BOOKING_REFS['book-default-3'].pnr,
+        orderId: DEFAULT_BOOKING_REFS['book-default-3'].orderId,
+        order_number: DEFAULT_BOOKING_REFS['book-default-3'].orderId,
+        pnr_number: DEFAULT_BOOKING_REFS['book-default-3'].pnr,
         customerName: 'Alice Smith',
         customerEmail: 'alice.smith@example.com',
         customerPhone: '+44 7911 123456',
@@ -695,8 +704,10 @@ export default function Bookings() {
       },
       {
         id: 'book-default-4',
-        bookingRef: 'BKDB4',
-        orderId: 'ODB4',
+        bookingRef: DEFAULT_BOOKING_REFS['book-default-4'].pnr,
+        orderId: DEFAULT_BOOKING_REFS['book-default-4'].orderId,
+        order_number: DEFAULT_BOOKING_REFS['book-default-4'].orderId,
+        pnr_number: DEFAULT_BOOKING_REFS['book-default-4'].pnr,
         customerName: 'Bob Johnson',
         customerEmail: 'bob.johnson@example.com',
         customerPhone: '+1 (555) 349-2041',
@@ -722,8 +733,10 @@ export default function Bookings() {
       },
       {
         id: 'book-default-1',
-        bookingRef: 'BKDB1',
-        orderId: 'ODB1',
+        bookingRef: DEFAULT_BOOKING_REFS['book-default-1'].pnr,
+        orderId: DEFAULT_BOOKING_REFS['book-default-1'].orderId,
+        order_number: DEFAULT_BOOKING_REFS['book-default-1'].orderId,
+        pnr_number: DEFAULT_BOOKING_REFS['book-default-1'].pnr,
         customerName: 'Emma Watson',
         customerEmail: 'emma@watson.com',
         customerPhone: '+44 7911 987654',
@@ -746,8 +759,10 @@ export default function Bookings() {
       },
       {
         id: 'book-default-5',
-        bookingRef: 'BKDB5',
-        orderId: 'ODB5',
+        bookingRef: DEFAULT_BOOKING_REFS['book-default-5'].pnr,
+        orderId: DEFAULT_BOOKING_REFS['book-default-5'].orderId,
+        order_number: DEFAULT_BOOKING_REFS['book-default-5'].orderId,
+        pnr_number: DEFAULT_BOOKING_REFS['book-default-5'].pnr,
         customerName: 'David Beckham',
         customerEmail: 'david@beckham.com',
         customerPhone: '+44 7911 345678',
@@ -788,7 +803,17 @@ export default function Bookings() {
 
     let baseBookings = defaultBookings.map((db) => {
       const found = cachedAdminBookings.find((p) => p.id === db.id);
-      return found ? { ...db, ...found } : db;
+      if (!found) return db;
+      const merged = { ...db, ...found };
+      const normalizedOrderId = normalizeOrderId(merged.order_number || merged.orderId, merged.id);
+      const normalizedPnr = normalizePnr(merged.pnr_number || merged.bookingRef, merged.id);
+      return {
+        ...merged,
+        orderId: normalizedOrderId,
+        bookingRef: normalizedPnr,
+        order_number: merged.order_number ? normalizedOrderId : db.order_number,
+        pnr_number: merged.pnr_number ? normalizedPnr : db.pnr_number,
+      };
     });
 
     const allBookings: AdminBooking[] = [];
@@ -839,10 +864,10 @@ export default function Bookings() {
                 if (!allBookings.some((ab) => ab.id === bId)) {
                   allBookings.push({
                     id: bId,
-                    bookingRef: b.pnr_number || b.bookingRef || `BK-${bId.substring(0, 4).toUpperCase()}`,
-                    orderId: b.order_number || b.orderId || `ORD-${bId.substring(0, 4).toUpperCase()}`,
-                    order_number: b.order_number,
-                    pnr_number: b.pnr_number,
+                    bookingRef: normalizePnr(b.pnr_number || b.bookingRef, bId),
+                    orderId: normalizeOrderId(b.order_number || b.orderId, bId),
+                    order_number: b.order_number ? normalizeOrderId(b.order_number, bId) : b.order_number,
+                    pnr_number: b.pnr_number ? normalizePnr(b.pnr_number, bId) : b.pnr_number,
                     customerName: b.guestInfo?.name || userName,
                     customerEmail: b.guestInfo?.email || userEmail,
                     customerPhone: b.guestInfo?.phone || userPhone,
@@ -942,13 +967,21 @@ export default function Bookings() {
     const mockTypes = ['Owned', 'Resold via Partner', 'Resold via Us'];
     const mockReviews = ['With Review', 'Without Review'];
 
-    finalBookings = finalBookings.map((b) => ({
-      ...b,
-      status: b.status || 'confirmed',
-      source: b.source || resolveSourceFromRecord(undefined, b.paymentMethod),
-      type: b.type || mockTypes[getMockIndex(b.id + 't', mockTypes.length)],
-      review: b.review || mockReviews[getMockIndex(b.id + 'r', mockReviews.length)],
-    }));
+    finalBookings = finalBookings.map((b) => {
+      const normalizedOrderId = normalizeOrderId(b.order_number || b.orderId, b.id);
+      const normalizedPnr = normalizePnr(b.pnr_number || b.bookingRef, b.id);
+      return {
+        ...b,
+        orderId: normalizedOrderId,
+        bookingRef: normalizedPnr,
+        order_number: b.order_number ? normalizedOrderId : b.order_number,
+        pnr_number: b.pnr_number ? normalizedPnr : b.pnr_number,
+        status: b.status || 'confirmed',
+        source: b.source || resolveSourceFromRecord(undefined, b.paymentMethod),
+        type: b.type || mockTypes[getMockIndex(b.id + 't', mockTypes.length)],
+        review: b.review || mockReviews[getMockIndex(b.id + 'r', mockReviews.length)],
+      };
+    });
 
     setBookings(finalBookings);
 
@@ -2375,7 +2408,7 @@ export default function Bookings() {
                         </label>
                       )}
 
-                      <div className="sm:pr-5 sm:border-r border-slate-200/80 dark:border-slate-700/80 min-w-0">
+                      <div className="sm:pr-5 sm:border-r border-slate-200/80 dark:border-slate-700/80 shrink-0 max-w-full">
                         <ReferenceBadge
                           label="Order ID"
                           value={booking.orderId}

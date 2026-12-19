@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ReferenceBadge } from './ReferenceBadge';
+import { normalizeOrderId, normalizePnr } from '../utils/bookingReferences';
 import { EurToInrTooltip } from './EurToInrTooltip';
 import { AllocateVendorModal, VendorAllocationPayload } from './AllocateVendorModal';
 import RejectBookingPage, { RejectBookingPayload } from './RejectBookingPage';
@@ -705,7 +706,7 @@ export default function BookingDetailsView({
         </div>
 
         {/* Order Summary Metrics - Clean Responsive Grid Tiles */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[minmax(195px,1.45fr)_repeat(5,minmax(0,1fr))] gap-3">
           <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between gap-1.5 min-w-0">
             <div className="flex items-center gap-1.5 text-slate-400">
               <FileText className="w-3.5 h-3.5 shrink-0" />
@@ -713,7 +714,7 @@ export default function BookingDetailsView({
             </div>
             <ReferenceBadge
               label="Order ID"
-              value={booking.order_number || booking.orderId || 'OD8229'}
+              value={normalizeOrderId(booking.order_number || booking.orderId, booking.id)}
               tone="order"
               size="xs"
               hideLabel
@@ -2437,7 +2438,7 @@ export default function BookingDetailsView({
                 <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Booking Ref / PNR</p>
                 <ReferenceBadge
                   label="PNR"
-                  value={booking.bookingRef || booking.pnr_number || 'BK-8829'}
+                  value={normalizePnr(booking.bookingRef || booking.pnr_number, booking.id)}
                   tone="pnr"
                   size="sm"
                   onCopy={(val) => triggerToast(`PNR copied: ${val}`, 'info')}
@@ -2448,7 +2449,7 @@ export default function BookingDetailsView({
                 <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Order Number</p>
                 <ReferenceBadge
                   label="Order ID"
-                  value={booking.order_number || booking.orderId || 'ORD-9912'}
+                  value={normalizeOrderId(booking.order_number || booking.orderId, booking.id)}
                   tone="order"
                   size="sm"
                   onCopy={(val) => triggerToast(`Order ID copied: ${val}`, 'info')}

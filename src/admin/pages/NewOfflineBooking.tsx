@@ -22,6 +22,7 @@ import { fetchAssignableAgents, type AssignableAgentSummary } from '../utils/age
 import { useAdminToast } from '../contexts/AdminToastContext';
 import { useAdminPermission } from '../hooks/useAdminPermission';
 import { fetchJsonSafely } from '../../utils/safeFetch';
+import { generateBookingOrderIds } from '../utils/bookingReferences';
 
 const ORDER_META_STORAGE_KEY = 'tiqsey_order_meta_v1';
 
@@ -77,18 +78,7 @@ const DEFAULT_TIME_SLOTS = [
 ];
 
 function generateOrderIds() {
-  const ts = Date.now().toString().slice(-10);
-  const rand = Math.floor(1000 + Math.random() * 9000);
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let pnr = 'BK';
-  for (let i = 0; i < 8; i += 1) {
-    pnr += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return {
-    id: `ord-${Date.now()}-${rand}`,
-    orderId: `OD${ts}${rand}`,
-    pnr,
-  };
+  return generateBookingOrderIds();
 }
 
 function formatCreatedAtLabel(date: Date): string {
