@@ -678,244 +678,449 @@ export default function BookingDetailsView({
         <button
           type="button"
           onClick={onBack}
-          className="flex items-center gap-2 text-xs font-bold text-slate-500 hover:text-[#5fa6d9] transition-colors cursor-pointer bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-md px-3 py-2 min-h-[38px] shadow-sm"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-[#0b66f5] dark:hover:text-blue-400 transition-colors cursor-pointer bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 min-h-[36px]"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to Bookings List
+          <span>Back to Bookings List</span>
         </button>
-        <span className="text-xs text-slate-400 dark:text-slate-500 font-semibold">
-          Last updated: Just now
-        </span>
       </div>
 
-      {/* 1. ORDER SUMMARY CARD & PAYMENTS LIST */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-6">
-        {/* Order Summary Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-brand/10 text-brand">
-              <Receipt className="w-5 h-5" />
-            </span>
-            <div>
-              <h3 className="text-base font-extrabold tracking-tight text-slate-900 dark:text-white">Order Summary</h3>
-              <p className="text-xs text-slate-400">Financial overview and payment status</p>
-            </div>
-          </div>
-          <button 
-            type="button"
-            onClick={() => setShowPayments(!showPayments)}
-            className="self-start sm:self-auto border border-brand/40 hover:bg-brand/10 text-brand px-4 py-2 min-h-[38px] rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs flex items-center gap-1.5"
-          >
-            <span>{showPayments ? 'Hide Payments' : 'View Payments'}</span>
-          </button>
-        </div>
+      {/* 1. ORDER SUMMARY CARD & PAYMENTS LEDGER */}
+      {(() => {
+        const orderCurrency = (booking.paymentCurrency || 'USD').toUpperCase();
+        const orderAmount =
+          booking.paymentPrice !== undefined ? Number(booking.paymentPrice) : Number(booking.totalPrice || 0);
+        const orderIdValue = normalizeOrderId(booking.order_number || booking.orderId, booking.id);
+        const normStatus = normalizeBookingStatus(booking.status);
+        const isCancelled = normStatus === 'cancelled';
+        const isRejected = normStatus === 'rejected';
+        const isCompleted = normStatus === 'completed';
+        const isRefunded = normStatus === 'refunded';
+        const isVoided = isCancelled || isRejected || isRefunded;
 
-        {/* Order Summary Metrics - Clean Responsive Grid Tiles */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[minmax(195px,1.45fr)_repeat(5,minmax(0,1fr))] gap-3">
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between gap-1.5 min-w-0">
-            <div className="flex items-center gap-1.5 text-slate-400">
-              <FileText className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[10px] font-bold uppercase tracking-wider">Order ID</span>
-            </div>
-            <ReferenceBadge
-              label="Order ID"
-              value={normalizeOrderId(booking.order_number || booking.orderId, booking.id)}
-              tone="order"
-              size="xs"
-              hideLabel
-              onCopy={(val) => triggerToast(`Order ID copied: ${val}`, 'info')}
-            />
-          </div>
-          
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <div className="flex items-center gap-1.5 text-slate-400 mb-2">
-              <User className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[10px] font-bold uppercase tracking-wider">Booked By</span>
-            </div>
-            <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">{booking.customerName || 'Arsalan F'}</span>
-          </div>
+        const formatAmount = (value: number) => {
+          try {
+            return new Intl.NumberFormat('en-US', {
+              style: 'currency',
+              currency: orderCurrency,
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            }).format(value);
+          } catch {
+            return `${orderCurrency} ${value.toFixed(2)}`;
+          }
+        };
 
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <div className="flex items-center gap-1.5 text-slate-400 mb-2">
-              <Calendar className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[10px] font-bold uppercase tracking-wider">Created At</span>
-            </div>
-            <span className="text-xs font-bold text-slate-800 dark:text-slate-100">{booking.createdAt || '12 Jul 2026'}</span>
-          </div>
+        const paymentStatusMeta = isCancelled
+          ? {
+              label: 'Cancelled',
+              pillCls:
+                'bg-red-500/10 text-red-700 dark:text-red-300 border-red-200/80 dark:border-red-500/30',
+              sub: 'Order cancelled',
+            }
+          : isRejected
+          ? {
+              label: 'Rejected',
+              pillCls:
+                'bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-300/80 dark:border-slate-600/70',
+              sub: 'Order rejected',
+            }
+          : isRefunded
+          ? {
+              label: 'Refunded',
+              pillCls:
+                'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-200/80 dark:border-purple-500/30',
+              sub: 'Amount returned',
+            }
+          : isCompleted
+          ? {
+              label: 'Completed',
+              pillCls:
+                'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-200/80 dark:border-sky-500/30',
+              sub: '100% collected',
+            }
+          : {
+              label: 'Paid',
+              pillCls:
+                'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30',
+              sub: '100% collected',
+            };
 
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <div className="flex items-center gap-1.5 text-slate-400 mb-2">
-              <Layers className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[10px] font-bold uppercase tracking-wider">Bookings</span>
-            </div>
-            <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">1</span>
-          </div>
+        const paymentRef = 'dUqvQdv95nm';
+        const transactionId = 'chk_d99p9h7hhjpr05ekuh80';
+        const paymentDateLabel = booking.createdAt
+          ? String(booking.createdAt).replace(/\s+\d{1,2}:\d{2}(\s*[AP]M)?$/i, '')
+          : booking.bookingDate || 'Recorded';
 
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <div className="flex items-center gap-1.5 text-slate-400 mb-2">
-              <Wallet className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[10px] font-bold uppercase tracking-wider">Net Amount</span>
-            </div>
-            <span className="text-xs font-black text-slate-900 dark:text-white">
-              <EurToInrTooltip 
-                amount={booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 40)} 
-                bookingDate={booking.bookingDate} 
-                currency={booking.paymentCurrency || "USD"}
-              >
-                {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                  new Intl.NumberFormat('en-US', {
-                    style: 'currency',
-                    currency: booking.paymentCurrency,
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2
-                  }).format(booking.paymentPrice)
-                ) : (
-                  `USD ${booking.totalPrice || 40}`
-                )}
-              </EurToInrTooltip>
-            </span>
-          </div>
-
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <div className="flex items-center gap-1.5 text-slate-400 mb-2">
-              <Wallet className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[10px] font-bold uppercase tracking-wider">Gross Amount</span>
-            </div>
-            <span className="text-xs font-black text-slate-900 dark:text-white">
-              <EurToInrTooltip 
-                amount={booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 40)} 
-                bookingDate={booking.bookingDate} 
-                currency={booking.paymentCurrency || "USD"}
-              >
-                {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                  new Intl.NumberFormat('en-US', {
-                    style: 'currency',
-                    currency: booking.paymentCurrency,
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2
-                  }).format(booking.paymentPrice)
-                ) : (
-                  `USD ${booking.totalPrice || 40}`
-                )}
-              </EurToInrTooltip>
-            </span>
-          </div>
-        </div>
-
-        {/* Payments Section with Smooth AnimatePresence */}
-        <AnimatePresence>
-          {showPayments && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.25, ease: 'easeInOut' }}
-              className="overflow-hidden pt-6 border-t border-slate-100 dark:border-slate-800 mt-6 space-y-4"
-            >
-              <h4 className="text-xs font-black uppercase tracking-wider text-slate-400">
-                Payment Transactions
-              </h4>
-
-              <div className="w-full max-w-[340px] border border-slate-200 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5 bg-white dark:bg-slate-900 shadow-md relative overflow-hidden group hover:border-brand/40 transition-all">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-[11px] font-bold text-slate-400">Payment 1</span>
-                  <div className="flex items-center gap-1 text-slate-400 text-xs">
-                    <span>12 Jul 2026</span>
-                    <MoreVertical className="w-3.5 h-3.5" />
-                  </div>
+        return (
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            {/* Header Row */}
+            <div className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-lg bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300 flex items-center justify-center shrink-0">
+                  <Receipt className="w-[18px] h-[18px]" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                    Order Summary
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                    Financial overview and captured payment history
+                  </p>
                 </div>
+              </div>
 
-                <div className="mb-4">
-                  <p className="text-xl font-black text-slate-900 dark:text-white mb-2 tracking-tight">
-                    <EurToInrTooltip 
-                      amount={booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 40)} 
-                      bookingDate={booking.bookingDate} 
-                      currency={booking.paymentCurrency || "USD"}
+              <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
+                <div className="sm:text-right">
+                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    Gross Total
+                  </p>
+                  <p className="text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-white tracking-tight leading-tight">
+                    <EurToInrTooltip
+                      amount={orderAmount}
+                      bookingDate={booking.bookingDate}
+                      currency={orderCurrency}
                     >
-                      {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                        new Intl.NumberFormat('en-US', {
-                          style: 'currency',
-                          currency: booking.paymentCurrency,
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2
-                        }).format(booking.paymentPrice)
-                      ) : (
-                        `USD ${booking.totalPrice || 40}`
-                      )}
+                      {formatAmount(orderAmount)}
                     </EurToInrTooltip>
                   </p>
-                  <span className="px-2.5 py-0.5 text-[10px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-full inline-flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                    Successful
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowPayments(!showPayments)}
+                  className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                >
+                  <span>{showPayments ? 'Hide Payments' : 'View Payments'}</span>
+                  {showPayments ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Clean Hairline-Divided Summary Strip (No Nested Card Boxes) */}
+            <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[minmax(210px,1.5fr)_minmax(140px,1.1fr)_minmax(160px,1.2fr)_minmax(80px,0.55fr)_minmax(130px,0.95fr)_minmax(120px,0.85fr)] px-5 sm:px-6 py-5 gap-x-5 gap-y-5">
+              {/* Order ID */}
+              <div className="col-span-2 sm:col-span-1 flex flex-col gap-1.5 min-w-0">
+                <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Order ID
+                </dt>
+                <dd className="min-w-0">
+                  <ReferenceBadge
+                    label="Order ID"
+                    value={orderIdValue}
+                    tone="order"
+                    size="sm"
+                    hideLabel
+                    className="self-start w-fit"
+                    onCopy={(val) => triggerToast(`Order ID copied: ${val}`, 'info')}
+                  />
+                </dd>
+              </div>
+
+              {/* Booked By */}
+              <div className="flex flex-col gap-1 min-w-0 lg:border-l lg:border-slate-100 lg:dark:border-slate-800 lg:pl-5">
+                <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Booked By
+                </dt>
+                <dd className="text-[13px] font-semibold text-slate-900 dark:text-white truncate">
+                  {booking.customerName || 'Lead Guest'}
+                </dd>
+              </div>
+
+              {/* Created At */}
+              <div className="flex flex-col gap-1 min-w-0 lg:border-l lg:border-slate-100 lg:dark:border-slate-800 lg:pl-5">
+                <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Created At
+                </dt>
+                <dd className="text-[13px] font-semibold text-slate-900 dark:text-white font-mono tabular-nums truncate">
+                  {booking.createdAt || '—'}
+                </dd>
+              </div>
+
+              {/* Bookings Count */}
+              <div className="flex flex-col gap-1 min-w-0 lg:border-l lg:border-slate-100 lg:dark:border-slate-800 lg:pl-5">
+                <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Bookings
+                </dt>
+                <dd className="text-[13px] font-semibold text-slate-900 dark:text-white font-mono tabular-nums">
+                  1
+                </dd>
+              </div>
+
+              {/* Payment Status */}
+              <div className="flex flex-col gap-1 min-w-0 lg:border-l lg:border-slate-100 lg:dark:border-slate-800 lg:pl-5">
+                <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Payment Status
+                </dt>
+                <dd className="flex flex-col items-start gap-0.5">
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold leading-none ${paymentStatusMeta.pillCls}`}
+                  >
+                    {paymentStatusMeta.label}
                   </span>
-                </div>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {paymentStatusMeta.sub}
+                  </span>
+                </dd>
+              </div>
 
-                {/* PAID Stamp */}
-                <div className="absolute right-4 top-14 -rotate-[15deg] z-10 pointer-events-none opacity-90">
-                  <div className="border-[2.5px] border-emerald-500 rounded-xl px-3 py-1.5 text-emerald-500 text-xs font-black tracking-widest flex items-center justify-center shadow-xs">
-                    PAID
-                  </div>
-                </div>
+              {/* Collected Amount */}
+              <div className="flex flex-col gap-1 min-w-0 lg:border-l lg:border-slate-100 lg:dark:border-slate-800 lg:pl-5">
+                <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  {isVoided ? 'Original Paid' : 'Collected'}
+                </dt>
+                <dd className="text-[13px] font-bold text-slate-900 dark:text-white font-mono tabular-nums">
+                  <EurToInrTooltip
+                    amount={orderAmount}
+                    bookingDate={booking.bookingDate}
+                    currency={orderCurrency}
+                  >
+                    {formatAmount(orderAmount)}
+                  </EurToInrTooltip>
+                </dd>
+              </div>
+            </dl>
 
-                <div className="space-y-2.5 pt-4 border-t border-dashed border-slate-200 dark:border-slate-800 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-500">Payment Ref:</span>
-                    <span className="font-mono text-slate-700 dark:text-slate-300 select-all">dUqvQdv95nm</span>
-                  </div>
-                  
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-500">Mode:</span>
-                    <span className="font-semibold text-slate-700 dark:text-slate-300">/TazapayV2</span>
+            {/* Full-Width Payment Transactions Ledger */}
+            <AnimatePresence initial={false}>
+              {showPayments && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.2, ease: 'easeInOut' }}
+                  className="overflow-hidden border-t border-slate-200/80 dark:border-slate-800"
+                >
+                  {/* Ledger Subheader */}
+                  <div className="px-5 sm:px-6 py-2.5 bg-slate-50/70 dark:bg-slate-950/40 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        Payment Transactions
+                      </span>
+                      <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                        ·
+                      </span>
+                      <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                        1 transaction
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 hidden sm:inline">
+                      {orderCurrency}
+                    </span>
                   </div>
 
-                  <div>
-                    <span className="font-bold text-slate-500 block mb-0.5">Transaction ID:</span>
-                    <span className="font-mono text-[11px] text-slate-600 dark:text-slate-400 break-all select-all">chk_d99p9h7hhjpr05ekuh80</span>
+                  {/* Desktop Table (>= md) */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          <th className="py-2.5 pl-6 pr-3 font-medium">Payment</th>
+                          <th className="py-2.5 px-3 font-medium">Amount</th>
+                          <th className="py-2.5 px-3 font-medium">Status</th>
+                          <th className="py-2.5 px-3 font-medium">Method</th>
+                          <th className="py-2.5 px-3 font-medium">Payment Ref</th>
+                          <th className="py-2.5 px-3 font-medium">Transaction ID</th>
+                          <th className="py-2.5 pl-3 pr-6 font-medium text-right">Details</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors">
+                          <td className="py-3.5 pl-6 pr-3 whitespace-nowrap">
+                            <p className="font-semibold text-slate-900 dark:text-white">
+                              Payment 1
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
+                              {paymentDateLabel}
+                            </p>
+                          </td>
+                          <td className="py-3.5 px-3 font-mono font-bold tabular-nums text-slate-900 dark:text-white whitespace-nowrap">
+                            <EurToInrTooltip
+                              amount={orderAmount}
+                              bookingDate={booking.bookingDate}
+                              currency={orderCurrency}
+                            >
+                              {formatAmount(orderAmount)}
+                            </EurToInrTooltip>
+                          </td>
+                          <td className="py-3.5 px-3 whitespace-nowrap">
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold ${paymentStatusMeta.pillCls}`}
+                            >
+                              {isVoided ? paymentStatusMeta.label : 'Successful'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-3 font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                            TazapayV2
+                          </td>
+                          <td className="py-3.5 px-3 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => void copyToClipboard(paymentRef, 'Payment Ref')}
+                              title="Click to copy Payment Ref"
+                              className="inline-flex items-center gap-1.5 font-mono text-slate-700 dark:text-slate-200 hover:text-[#0b66f5] dark:hover:text-blue-400 transition-colors cursor-pointer"
+                            >
+                              <span>{paymentRef}</span>
+                              <Copy className="w-3 h-3 text-slate-400" />
+                            </button>
+                          </td>
+                          <td className="py-3.5 px-3">
+                            <button
+                              type="button"
+                              onClick={() => void copyToClipboard(transactionId, 'Transaction ID')}
+                              title="Click to copy Transaction ID"
+                              className="inline-flex items-center gap-1.5 font-mono text-[11.5px] text-slate-600 dark:text-slate-300 hover:text-[#0b66f5] dark:hover:text-blue-400 transition-colors cursor-pointer"
+                            >
+                              <span className="truncate max-w-[190px]">{transactionId}</span>
+                              <Copy className="w-3 h-3 text-slate-400 shrink-0" />
+                            </button>
+                          </td>
+                          <td className="py-3.5 pl-3 pr-6 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setShowPaymentDetails(!showPaymentDetails)}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#0b66f5] dark:text-blue-400 hover:underline cursor-pointer"
+                            >
+                              <span>{showPaymentDetails ? 'Hide' : 'Details'}</span>
+                              {showPaymentDetails ? (
+                                <ChevronUp className="w-3.5 h-3.5" />
+                              ) : (
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
                   </div>
 
-                  <AnimatePresence>
+                  {/* Mobile Stacked Row (< md) */}
+                  <div className="md:hidden px-5 py-4 space-y-3 text-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-semibold text-slate-900 dark:text-white">Payment 1</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
+                          {paymentDateLabel} · TazapayV2
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-mono font-bold tabular-nums text-sm text-slate-900 dark:text-white">
+                          <EurToInrTooltip
+                            amount={orderAmount}
+                            bookingDate={booking.bookingDate}
+                            currency={orderCurrency}
+                          >
+                            {formatAmount(orderAmount)}
+                          </EurToInrTooltip>
+                        </p>
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold mt-1 ${paymentStatusMeta.pillCls}`}
+                        >
+                          {isVoided ? paymentStatusMeta.label : 'Successful'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <dl className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-slate-500 dark:text-slate-400">Payment Ref</dt>
+                        <dd>
+                          <button
+                            type="button"
+                            onClick={() => void copyToClipboard(paymentRef, 'Payment Ref')}
+                            className="inline-flex items-center gap-1 font-mono text-slate-800 dark:text-slate-200 cursor-pointer"
+                          >
+                            <span>{paymentRef}</span>
+                            <Copy className="w-3 h-3 text-slate-400" />
+                          </button>
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-slate-500 dark:text-slate-400 shrink-0">Transaction ID</dt>
+                        <dd className="min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => void copyToClipboard(transactionId, 'Transaction ID')}
+                            className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-700 dark:text-slate-300 max-w-full cursor-pointer"
+                          >
+                            <span className="truncate">{transactionId}</span>
+                            <Copy className="w-3 h-3 text-slate-400 shrink-0" />
+                          </button>
+                        </dd>
+                      </div>
+                    </dl>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowPaymentDetails(!showPaymentDetails)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#0b66f5] dark:text-blue-400 hover:underline cursor-pointer pt-1"
+                    >
+                      <span>{showPaymentDetails ? 'Hide gateway details' : 'Show gateway details'}</span>
+                      {showPaymentDetails ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Expandable Gateway / Advanced Details Strip */}
+                  <AnimatePresence initial={false}>
                     {showPaymentDetails && (
-                      <motion.div 
-                        initial={{ height: 0, opacity: 0 }} 
-                        animate={{ height: 'auto', opacity: 1 }} 
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.2 }}
-                        className="overflow-hidden space-y-2.5 pt-2 border-t border-dashed border-slate-200 dark:border-slate-800"
+                        transition={{ duration: 0.18 }}
+                        className="overflow-hidden border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40"
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-slate-500">Gateway:</span>
-                          <span className="font-semibold text-slate-700 dark:text-slate-300">Stripe</span>
-                        </div>
-                        <div>
-                          <span className="font-bold text-slate-500 block mb-0.5">Card Details:</span>
-                          <span className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 font-mono">
-                            <CreditCard className="w-3.5 h-3.5 text-brand" />
-                            •••• •••• •••• 4242
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-slate-500">IP Address:</span>
-                          <span className="font-mono text-slate-700 dark:text-slate-300">192.168.1.1</span>
-                        </div>
+                        <dl className="px-5 sm:px-6 py-3.5 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+                          <div>
+                            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
+                              Gateway
+                            </dt>
+                            <dd className="font-semibold text-slate-800 dark:text-slate-200">
+                              Stripe
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
+                              Card Details
+                            </dt>
+                            <dd className="font-mono font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5">
+                              <CreditCard className="w-3.5 h-3.5 text-[#0b66f5]" />
+                              <span>•••• 4242</span>
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
+                              IP Address
+                            </dt>
+                            <dd className="font-mono text-slate-700 dark:text-slate-300 tabular-nums">
+                              192.168.1.1
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
+                              Settlement
+                            </dt>
+                            <dd className="font-semibold text-slate-800 dark:text-slate-200">
+                              {isVoided ? 'Adjusted' : 'Captured'}
+                            </dd>
+                          </div>
+                        </dl>
                       </motion.div>
                     )}
                   </AnimatePresence>
-
-                  <div className="pt-2 text-center">
-                    <button 
-                      type="button"
-                      onClick={() => setShowPaymentDetails(!showPaymentDetails)}
-                      className="text-brand text-xs font-bold hover:underline cursor-pointer"
-                    >
-                      {showPaymentDetails ? 'Hide Payment Details' : 'Show Advanced Details'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </section>
+        );
+      })()}
 
       {/* 3. ACTIVE BOOKING CARD */}
       <div className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-6">
