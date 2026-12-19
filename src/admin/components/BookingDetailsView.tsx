@@ -570,8 +570,7 @@ export default function BookingDetailsView({
         return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-orange-500/10 text-orange-600 dark:text-orange-300 border border-orange-200/60 dark:border-orange-500/30 uppercase tracking-wider">CONFIRMATION PENDING</span>;
       case 'completed':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[10px] font-black bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-500/30 uppercase tracking-wider">
-            <span className="w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded text-[10px] font-black bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-500/30 uppercase tracking-wider">
             COMPLETED
           </span>
         );
@@ -594,28 +593,22 @@ export default function BookingDetailsView({
 
   const normBookingStatus = permissions.normalizedStatus;
   const statusColors = {
-    borderColor: normBookingStatus === 'confirmed' ? 'border-emerald-500' 
-      : normBookingStatus === 'completed' ? 'border-sky-500'
-      : normBookingStatus === 'cancelled' ? 'border-red-600'
-      : normBookingStatus === 'rejected' ? 'border-slate-500'
-      : normBookingStatus === 'voucher_sent' ? 'border-indigo-500'
-      : normBookingStatus === 'refunded' ? 'border-purple-500'
-      : 'border-[#ff9500]',
-    bgColor: normBookingStatus === 'confirmed' ? 'bg-emerald-500' 
-      : normBookingStatus === 'completed' ? 'bg-sky-500'
-      : normBookingStatus === 'cancelled' ? 'bg-red-600'
-      : normBookingStatus === 'rejected' ? 'bg-slate-500'
-      : normBookingStatus === 'voucher_sent' ? 'bg-indigo-500'
-      : normBookingStatus === 'refunded' ? 'bg-purple-500'
-      : 'bg-[#ff9500]',
-    shadowColor: normBookingStatus === 'confirmed' ? 'shadow-emerald-500/10' 
-      : normBookingStatus === 'completed' ? 'shadow-sky-500/10'
-      : normBookingStatus === 'cancelled' ? 'shadow-red-500/10'
-      : normBookingStatus === 'rejected' ? 'shadow-slate-500/10'
-      : normBookingStatus === 'voucher_sent' ? 'shadow-indigo-500/10'
-      : normBookingStatus === 'refunded' ? 'shadow-purple-500/10'
-      : 'shadow-orange-500/10',
-    icon: <Lightbulb className="w-5 h-5 text-white" />
+    borderColor: normBookingStatus === 'confirmed' ? 'border-emerald-200/80 dark:border-emerald-500/30'
+      : normBookingStatus === 'completed' ? 'border-sky-200/80 dark:border-sky-500/30'
+      : normBookingStatus === 'cancelled' ? 'border-red-200/80 dark:border-red-500/30'
+      : normBookingStatus === 'rejected' ? 'border-slate-200 dark:border-slate-700'
+      : normBookingStatus === 'voucher_sent' ? 'border-indigo-200/80 dark:border-indigo-500/30'
+      : normBookingStatus === 'refunded' ? 'border-purple-200/80 dark:border-purple-500/30'
+      : 'border-amber-200/80 dark:border-amber-500/30',
+    bgColor: normBookingStatus === 'confirmed' ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+      : normBookingStatus === 'completed' ? 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-400'
+      : normBookingStatus === 'cancelled' ? 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-400'
+      : normBookingStatus === 'rejected' ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+      : normBookingStatus === 'voucher_sent' ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-400'
+      : normBookingStatus === 'refunded' ? 'bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-400'
+      : 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400',
+    shadowColor: '',
+    icon: <Ticket className="w-5 h-5" />
   };
 
   if (showRejectPage && permissions.canReject) {
@@ -1123,310 +1116,301 @@ export default function BookingDetailsView({
       })()}
 
       {/* 3. ACTIVE BOOKING CARD */}
-      <div className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-6">
-        {/* Header warning & Status badges */}
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-start gap-3.5 min-w-0">
-              <div className={`w-10 h-10 rounded-xl ${statusColors.bgColor} flex items-center justify-center shadow-sm ${statusColors.shadowColor} shrink-0 mt-0.5`}>
-                {statusColors.icon}
-              </div>
-              <div className="space-y-1 min-w-0">
-                <h2 className="text-base font-extrabold text-slate-900 dark:text-white leading-snug">
+      <section
+        aria-label="Booking details"
+        className="relative bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
+      >
+        {/* Header: Title, inline status & quiet metadata + actions */}
+        <div className="px-5 sm:px-6 py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div
+              className={`w-10 h-10 rounded-xl border ${statusColors.bgColor} ${statusColors.borderColor} flex items-center justify-center shrink-0 mt-0.5`}
+            >
+              {statusColors.icon}
+            </div>
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="text-[17px] font-bold text-slate-900 dark:text-white tracking-tight leading-snug">
                   {booking.attractionName || 'Acropolis of Athens Entry Tickets | Skip-The-Line Admission Tickets'}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
-                  Variant: {booking.variant || 'Acropolis of Athens General Admission Tickets'}
-                </p>
+                <StatusBadge status={booking.status} />
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                <span>Variant: {booking.variant || 'Acropolis of Athens General Admission Tickets'}</span>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+                <span>Direct Booking</span>
+                {permissions.normalizedStatus === 'completed' && (
+                  <>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+                    <span className="text-sky-700 dark:text-sky-400 font-medium">
+                      Travelled{' '}
+                      {(() => {
+                        const raw = String(booking.bookingDate || '').trim();
+                        if (!raw) return 'Scheduled';
+                        const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+                        if (iso) {
+                          const d = new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]), 12));
+                          return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+                        }
+                        return raw;
+                      })()}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
+          </div>
 
-            {/* Actions buttons Row — Strictly Driven by Booking Status, Policy & RBAC Permissions */}
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              {/* Rule 1 (Confirmation Pending): Primary Confirm Booking CTA */}
-              {allowApprove && permissions.showConfirmButton && permissions.canConfirm && (
-                <button
-                  type="button"
-                  disabled={isSubmittingTransition}
-                  onClick={() => setShowConfirmModal(true)}
-                  className="h-[40px] px-4 rounded-[11px] bg-[#ff5a00] hover:bg-[#e85200] active:scale-[0.98] disabled:opacity-60 text-white text-[13px] font-bold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap shadow-xs transition-all cursor-pointer"
-                >
-                  Confirm Booking
-                </button>
-              )}
+          {/* Actions buttons Row — Strictly Driven by Booking Status, Policy & RBAC Permissions */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Rule 1 (Confirmation Pending): Primary Confirm Booking CTA */}
+            {allowApprove && permissions.showConfirmButton && permissions.canConfirm && (
+              <button
+                type="button"
+                disabled={isSubmittingTransition}
+                onClick={() => setShowConfirmModal(true)}
+                className="h-9 px-4 rounded-lg bg-[#ff5a00] hover:bg-[#e85200] active:scale-[0.98] disabled:opacity-60 text-white text-xs font-semibold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
+              >
+                Confirm Booking
+              </button>
+            )}
 
-              {/* Rule 2 (Confirmed): Primary Cancel Booking CTA */}
-              {(allowApprove || allowEdit) && permissions.normalizedStatus === 'confirmed' && permissions.showCancelAction && permissions.canCancel && (
-                <button
-                  type="button"
-                  disabled={isSubmittingTransition}
-                  onClick={() => setShowCancelConfirm(true)}
-                  className="h-[40px] px-4 rounded-[11px] bg-rose-600 hover:bg-rose-700 active:scale-[0.98] disabled:opacity-60 text-white text-[13px] font-bold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap shadow-xs transition-all cursor-pointer"
-                >
-                  Cancel Booking
-                </button>
-              )}
+            {/* Rule 2 (Confirmed): Primary Cancel Booking CTA */}
+            {(allowApprove || allowEdit) && permissions.normalizedStatus === 'confirmed' && permissions.showCancelAction && permissions.canCancel && (
+              <button
+                type="button"
+                disabled={isSubmittingTransition}
+                onClick={() => setShowCancelConfirm(true)}
+                className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-700 active:scale-[0.98] disabled:opacity-60 text-white text-xs font-semibold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
+              >
+                Cancel Booking
+              </button>
+            )}
 
+            <button
+              type="button"
+              onClick={() => {
+                setEscalationPriority('High');
+                setEscalationReason('');
+                setShowEscalationModal(true);
+              }}
+              className="h-9 px-3.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40"
+            >
+              Raise escalation
+            </button>
+
+            {/* Completed Bookings: Direct Modify booking button alongside Raise escalation */}
+            {allowEdit && permissions.normalizedStatus === 'completed' && (
               <button
                 type="button"
                 onClick={() => {
-                  setEscalationPriority('High');
-                  setEscalationReason('');
-                  setShowEscalationModal(true);
+                  setModifyDate(booking.bookingDate || '');
+                  setModifyTimeSlot(booking.timeslot || timeSlot || '');
+                  setModifyTravelers(booking.travelers || 1);
+                  setModifyVariant(booking.variant || '');
+                  setShowModifyModal(true);
                 }}
-                className="h-[40px] px-4 rounded-[11px] bg-white dark:bg-slate-900 border border-slate-300/90 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-900 dark:text-slate-100 text-[13px] font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
+                className="h-9 px-3.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40"
               >
-                Raise escalation
+                Modify booking
+              </button>
+            )}
+
+            <div className="relative" ref={actionMenuRef}>
+              <button
+                type="button"
+                aria-label="More booking actions"
+                aria-expanded={showActionMenu}
+                aria-haspopup="menu"
+                onClick={() => setShowActionMenu(prev => !prev)}
+                className={`w-9 h-9 rounded-lg bg-white dark:bg-slate-900 border transition-colors inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40 ${
+                  showActionMenu
+                    ? 'border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white'
+                    : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <MoreVertical className="w-4 h-4" />
               </button>
 
-              {/* Completed Bookings: Direct Modify booking button alongside Raise escalation */}
-              {allowEdit && permissions.normalizedStatus === 'completed' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setModifyDate(booking.bookingDate || '');
-                    setModifyTimeSlot(booking.timeslot || timeSlot || '');
-                    setModifyTravelers(booking.travelers || 1);
-                    setModifyVariant(booking.variant || '');
-                    setShowModifyModal(true);
-                  }}
-                  className="h-[40px] px-4 rounded-[11px] bg-white dark:bg-slate-900 border border-slate-300/90 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-900 dark:text-slate-100 text-[13px] font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
-                >
-                  Modify booking
-                </button>
-              )}
-
-              <div className="relative" ref={actionMenuRef}>
-                <button
-                  type="button"
-                  aria-label="More booking actions"
-                  aria-expanded={showActionMenu}
-                  aria-haspopup="menu"
-                  onClick={() => setShowActionMenu(prev => !prev)}
-                  className={`w-[40px] h-[40px] rounded-[11px] bg-white dark:bg-slate-900 border transition-colors inline-flex items-center justify-center cursor-pointer ${
-                    showActionMenu
-                      ? 'border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white'
-                      : 'border-slate-300/90 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <MoreVertical className="w-4 h-4" />
-                </button>
-
-                <AnimatePresence>
-                  {showActionMenu && (
-                    <motion.div
-                      role="menu"
-                      initial={{ opacity: 0, y: 6, scale: 0.97 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 4, scale: 0.97 }}
-                      transition={{ duration: 0.14, ease: 'easeOut' }}
-                      className="absolute right-0 top-full mt-2 w-[256px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 shadow-[0_14px_40px_-6px_rgba(15,23,42,0.16)] p-2 z-40"
-                    >
-                      <div className="flex flex-col gap-0.5">
-                        {/* Rule 1: Reject Booking is ONLY shown for Confirmation Pending */}
-                        {allowApprove && permissions.showRejectAction && permissions.canReject && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setShowActionMenu(false);
-                              setShowRejectPage(true);
-                              window.scrollTo({ top: 0, behavior: 'smooth' });
-                            }}
-                            className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                          >
-                            Reject Booking
-                          </button>
-                        )}
-
-                        {/* Modify booking in dropdown for Pending / Confirmed (Completed displays it in top bar) */}
-                        {allowEdit && (permissions.normalizedStatus === 'pending' || permissions.normalizedStatus === 'confirmed') && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setShowActionMenu(false);
-                              setModifyDate(booking.bookingDate || '');
-                              setModifyTimeSlot(booking.timeslot || timeSlot || '');
-                              setModifyTravelers(booking.travelers || 1);
-                              setModifyVariant(booking.variant || '');
-                              setShowModifyModal(true);
-                            }}
-                            className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                          >
-                            Modify booking
-                          </button>
-                        )}
-
-                        {/* Rule 1: Disabled hint only for Confirmation Pending (never displays Cancel on terminal statuses) */}
-                        {permissions.showCancelDisabledHint && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            disabled
-                            className="w-full text-left px-3.5 py-2.5 rounded-xl cursor-not-allowed"
-                          >
-                            <span className="block text-[14px] font-bold text-slate-400 dark:text-slate-500">
-                              Cancel booking
-                            </span>
-                            <span className="block text-[12px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
-                              {permissions.cancelBlockedReason || 'not for confirmation pending bookings'}
-                            </span>
-                          </button>
-                        )}
-
-                        {/* Rule 2 & 3: Cancel booking menu option for Confirmed / Policy-Permitted Completed */}
-                        {(allowApprove || allowEdit) && permissions.showCancelAction && permissions.canCancel && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setShowActionMenu(false);
-                              setShowCancelConfirm(true);
-                            }}
-                            className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-[#b83b2e] dark:text-rose-400 hover:bg-rose-50/80 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
-                          >
-                            Cancel booking
-                          </button>
-                        )}
-
-                        {/* Rule 3: Completed booking explicitly locked by non-refundable / business policy */}
-                        {permissions.normalizedStatus === 'completed' && !permissions.canCancel && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            disabled
-                            className="w-full text-left px-3.5 py-2.5 rounded-xl cursor-not-allowed"
-                          >
-                            <span className="block text-[14px] font-bold text-slate-400 dark:text-slate-500">
-                              Cancel booking
-                            </span>
-                            <span className="block text-[12px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
-                              {permissions.cancelBlockedReason || 'not permitted by policy'}
-                            </span>
-                          </button>
-                        )}
-
-                        {/* Move to Payment Due (disabled) — shown for Completed & Confirmation Pending menus */}
-                        {(permissions.normalizedStatus === 'completed' || permissions.normalizedStatus === 'pending') && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            disabled
-                            className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-slate-400 dark:text-slate-500 cursor-not-allowed"
-                          >
-                            Move to Payment Due
-                          </button>
-                        )}
-
+              <AnimatePresence>
+                {showActionMenu && (
+                  <motion.div
+                    role="menu"
+                    initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                    transition={{ duration: 0.14, ease: 'easeOut' }}
+                    className="absolute right-0 top-full mt-2 w-[256px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-[0_14px_40px_-6px_rgba(15,23,42,0.16)] p-1.5 z-40"
+                  >
+                    <div className="flex flex-col gap-0.5">
+                      {/* Rule 1: Reject Booking is ONLY shown for Confirmation Pending */}
+                      {allowApprove && permissions.showRejectAction && permissions.canReject && (
                         <button
                           type="button"
                           role="menuitem"
                           onClick={() => {
                             setShowActionMenu(false);
-                            setAuditLogs(prev => [
-                              {
-                                id: Date.now().toString(),
-                                title: `TMS sync retriggered for ${booking.bookingRef}`,
-                                time: formatAuditTimestamp(new Date().toISOString()),
-                                color: 'bg-sky-500',
-                              },
-                              ...prev,
-                            ]);
-                            triggerToast(`TMS retriggered for ${booking.bookingRef}.`, 'info');
+                            setShowRejectPage(true);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
                           }}
-                          className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                         >
-                          Retrigger TMS
+                          Reject Booking
                         </button>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+                      )}
+
+                      {/* Modify booking in dropdown for Pending / Confirmed (Completed displays it in top bar) */}
+                      {allowEdit && (permissions.normalizedStatus === 'pending' || permissions.normalizedStatus === 'confirmed') && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowActionMenu(false);
+                            setModifyDate(booking.bookingDate || '');
+                            setModifyTimeSlot(booking.timeslot || timeSlot || '');
+                            setModifyTravelers(booking.travelers || 1);
+                            setModifyVariant(booking.variant || '');
+                            setShowModifyModal(true);
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          Modify booking
+                        </button>
+                      )}
+
+                      {/* Rule 1: Disabled hint only for Confirmation Pending (never displays Cancel on terminal statuses) */}
+                      {permissions.showCancelDisabledHint && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled
+                          className="w-full text-left px-3 py-2 rounded-lg cursor-not-allowed"
+                        >
+                          <span className="block text-[13px] font-semibold text-slate-400 dark:text-slate-500">
+                            Cancel booking
+                          </span>
+                          <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                            {permissions.cancelBlockedReason || 'not for confirmation pending bookings'}
+                          </span>
+                        </button>
+                      )}
+
+                      {/* Rule 2 & 3: Cancel booking menu option for Confirmed / Policy-Permitted Completed */}
+                      {(allowApprove || allowEdit) && permissions.showCancelAction && permissions.canCancel && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowActionMenu(false);
+                            setShowCancelConfirm(true);
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-red-700 dark:text-red-400 hover:bg-red-50/80 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
+                        >
+                          Cancel booking
+                        </button>
+                      )}
+
+                      {/* Rule 3: Completed booking explicitly locked by non-refundable / business policy */}
+                      {permissions.normalizedStatus === 'completed' && !permissions.canCancel && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled
+                          className="w-full text-left px-3 py-2 rounded-lg cursor-not-allowed"
+                        >
+                          <span className="block text-[13px] font-semibold text-slate-400 dark:text-slate-500">
+                            Cancel booking
+                          </span>
+                          <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                            {permissions.cancelBlockedReason || 'not permitted by policy'}
+                          </span>
+                        </button>
+                      )}
+
+                      {/* Move to Payment Due (disabled) — shown for Completed & Confirmation Pending menus */}
+                      {(permissions.normalizedStatus === 'completed' || permissions.normalizedStatus === 'pending') && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled
+                          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-400 dark:text-slate-500 cursor-not-allowed"
+                        >
+                          Move to Payment Due
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setShowActionMenu(false);
+                          setAuditLogs(prev => [
+                            {
+                              id: Date.now().toString(),
+                              title: `TMS sync retriggered for ${booking.bookingRef}`,
+                              time: formatAuditTimestamp(new Date().toISOString()),
+                              color: 'bg-sky-500',
+                            },
+                            ...prev,
+                          ]);
+                          triggerToast(`TMS retriggered for ${booking.bookingRef}.`, 'info');
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      >
+                        Retrigger TMS
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
-
-          {permissions.normalizedStatus === 'completed' ? (
-            <div className="flex flex-wrap items-end justify-between gap-4 pt-1">
-              <div className="space-y-1">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Status
-                </p>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#1e7e4f] dark:bg-emerald-400 shrink-0" />
-                  <span className="text-xl font-extrabold text-[#1e7e4f] dark:text-emerald-400 leading-none tracking-tight">
-                    Completed
-                  </span>
-                </div>
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400 pt-0.5">
-                  Travelled{' '}
-                  {(() => {
-                    const raw = String(booking.bookingDate || '').trim();
-                    if (!raw) return 'Scheduled';
-                    const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-                    if (iso) {
-                      const d = new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]), 12));
-                      return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
-                    }
-                    return raw;
-                  })()}
-                </p>
-              </div>
-
-              <div className="flex items-baseline gap-2.5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Total
-                </span>
-                <span className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums">
-                  {booking.paymentCurrency || 'USD'}{' '}
-                  {Number(
-                    booking.paymentPrice !== undefined ? booking.paymentPrice : booking.totalPrice || 0
-                  ).toFixed(2)}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2">
-              <StatusBadge status={booking.status} />
-              <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80">
-                Direct Booking
-              </span>
-            </div>
-          )}
         </div>
 
-        {/* Travel Specs Grid - Clean Responsive Tiles */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between gap-1.5 min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">PNR</p>
-            <ReferenceBadge
-              label="PNR"
-              value={booking.pnr_number || booking.bookingRef || 'BKWDWDOLOCH7'}
-              tone="pnr"
-              size="xs"
-              hideLabel
-              onCopy={(val) => triggerToast(`PNR copied: ${val}`, 'info')}
-            />
+        {/* Hairline-divided Booking Specs Strip (no nested cards) */}
+        <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
+          <div className="px-5 sm:px-6 py-4 flex flex-col justify-between gap-1.5 min-w-0">
+            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">PNR</dt>
+            <dd className="min-w-0">
+              <ReferenceBadge
+                label="PNR"
+                value={booking.pnr_number || booking.bookingRef || 'BKWDWDOLOCH7'}
+                tone="pnr"
+                size="xs"
+                hideLabel
+                className="self-start w-fit max-w-full"
+                onCopy={(val) => triggerToast(`PNR copied: ${val}`, 'info')}
+              />
+            </dd>
           </div>
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <p className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Travelers</p>
-            <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.travelers || 2}</p>
+
+          <div className="px-5 py-4 border-l border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-1">
+            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Travelers</dt>
+            <dd className="text-[13px] font-semibold font-mono tabular-nums text-slate-900 dark:text-white">
+              {booking.travelers || 2}
+            </dd>
           </div>
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <p className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Date of Travel</p>
-            <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.bookingDate || '30 Jun 2026'}</p>
+
+          <div className="px-5 py-4 border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-1">
+            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Date of Travel</dt>
+            <dd className="text-[13px] font-semibold font-mono tabular-nums text-slate-900 dark:text-white whitespace-nowrap">
+              {booking.bookingDate || '30 Jun 2026'}
+            </dd>
           </div>
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <p className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">End Date</p>
-            <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.bookingDate || '30 Jun 2026'}</p>
+
+          <div className="px-5 py-4 border-t lg:border-t-0 border-l sm:border-l-0 lg:border-l border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-1">
+            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">End Date</dt>
+            <dd className="text-[13px] font-semibold font-mono tabular-nums text-slate-900 dark:text-white whitespace-nowrap">
+              {booking.bookingDate || '30 Jun 2026'}
+            </dd>
           </div>
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <p className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Time Slot</p>
-            <div className="flex items-center justify-between text-slate-800 dark:text-slate-200 font-extrabold">
+
+          <div className="px-5 py-4 border-t lg:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-1 min-w-0">
+            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Time Slot</dt>
+            <dd className="flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-900 dark:text-white min-w-0">
               {isEditingTimeSlot ? (
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   value={timeSlot}
                   onChange={e => setTimeSlot(e.target.value)}
                   onBlur={() => {
@@ -1443,207 +1427,226 @@ export default function BookingDetailsView({
                       (e.currentTarget as HTMLInputElement).blur();
                     }
                   }}
-                  className="w-full border rounded bg-white dark:bg-slate-800 text-xs px-1.5 py-0.5 font-bold"
+                  className="w-full rounded-md border border-[#0b66f5] bg-white dark:bg-slate-800 text-xs px-2 py-0.5 font-semibold focus:outline-none focus:ring-2 focus:ring-[#0b66f5]/25"
                   autoFocus
                 />
               ) : (
                 <>
-                  <span>{timeSlot}</span>
+                  <span className="truncate">{timeSlot}</span>
                   {allowEdit && (
-                    <button type="button" onClick={() => setIsEditingTimeSlot(true)} className="text-brand hover:underline text-[10px] font-bold cursor-pointer">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingTimeSlot(true)}
+                      className="text-[#0b66f5] dark:text-blue-400 hover:underline text-xs font-medium shrink-0 cursor-pointer"
+                    >
                       Edit
                     </button>
                   )}
                 </>
               )}
-            </div>
+            </dd>
           </div>
+
           {(() => {
             const displayCurr = booking.paymentCurrency || 'USD';
             const displayAmt = booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 66);
             return (
+              <div className="px-5 sm:pr-6 py-4 border-t lg:border-t-0 border-l border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-0.5 lg:items-end lg:text-right">
+                <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Booking Total</dt>
+                <dd className="text-[13px] font-bold font-mono tabular-nums text-slate-900 dark:text-white whitespace-nowrap">
+                  <EurToInrTooltip amount={displayAmt} bookingDate={booking.bookingDate} currency={displayCurr}>
+                    {displayCurr} {Number(displayAmt).toFixed(2)}
+                  </EurToInrTooltip>
+                </dd>
+                <dd className="text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                  Net {displayCurr} {Number(displayAmt).toFixed(2)}
+                </dd>
+              </div>
+            );
+          })()}
+        </dl>
+
+        {/* Assigned Booking Agent — Flat hairline-separated row */}
+        <div className="border-t border-slate-100 dark:border-slate-800 px-5 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 shrink-0">
+              <Users className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Assigned Booking Agent
+              </p>
+              <p
+                className={`text-[13px] truncate ${
+                  booking.assignedAgentName || booking.assignedAgentEmail
+                    ? 'font-semibold text-slate-900 dark:text-white'
+                    : 'font-medium text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {booking.assignedAgentName
+                  ? `${booking.assignedAgentName}${booking.assignedAgentEmail ? ` (${booking.assignedAgentEmail})` : ''}`
+                  : booking.assignedAgentEmail || 'Unassigned — All managers can view'}
+              </p>
+            </div>
+          </div>
+
+          {allowAssign && onAssignAgent && (
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+              <select
+                value={selectedAssigneeId}
+                onChange={(e) => setSelectedAssigneeId(e.target.value)}
+                disabled={assignBusy}
+                aria-label="Assign booking to agent"
+                className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-800 dark:text-slate-200 min-w-[200px] focus:outline-none focus:ring-2 focus:ring-[#0b66f5]/25 focus:border-[#0b66f5]"
+              >
+                <option value="">Unassigned</option>
+                {assignableAgents.map((agent) => (
+                  <option key={agent.id} value={agent.id}>
+                    {agent.fullName} · {agent.roleName || agent.roleSlug || 'Agent'}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={assignBusy || selectedAssigneeId === (booking.assignedAgentId || '')}
+                onClick={async () => {
+                  setAssignBusy(true);
+                  try {
+                    const res = await onAssignAgent(booking.id, selectedAssigneeId);
+                    if (res.ok) {
+                      setAuditLogs((prev) => [
+                        {
+                          id: `assign-${Date.now()}`,
+                          title: res.assignedAgentName ? 'Booking Agent Assigned' : 'Booking Assignment Cleared',
+                          time: formatAuditTimestamp(),
+                          color: res.assignedAgentName ? 'bg-sky-500' : 'bg-slate-400',
+                          reason: res.assignedAgentName
+                            ? `Assigned to ${res.assignedAgentName}`
+                            : 'Assignment cleared',
+                        },
+                        ...prev,
+                      ]);
+                    }
+                  } finally {
+                    setAssignBusy(false);
+                  }
+                }}
+                className="h-9 px-4 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] disabled:bg-slate-100 disabled:text-slate-400 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 text-white text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
+              >
+                {assignBusy ? 'Saving...' : 'Assign Agent'}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Booking Contents Ledger Section */}
+        <div className="border-t border-slate-100 dark:border-slate-800">
+          <div className="px-5 sm:px-6 py-3 flex items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-950/30 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-baseline gap-2 min-w-0">
+              <h4 className="text-[13px] font-semibold text-slate-900 dark:text-white">
+                Booking Contents
+              </h4>
+              <span className="text-xs text-slate-400 dark:text-slate-500">1 line item</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => triggerToast("Directing to package configurations and inventory allocations edit panel...", "info")}
+              className="text-[#0b66f5] dark:text-blue-400 text-xs font-semibold hover:underline cursor-pointer shrink-0"
+            >
+              Edit
+            </button>
+          </div>
+
+          {(() => {
+            const displayCurr = booking.paymentCurrency || 'USD';
+            const units = booking.travelers || 1;
+            const currentPrice = booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 66);
+            const pricePerUnit = currentPrice / units;
+            const discountPercent = 6;
+            const struckThroughPrice = currentPrice * 1.06;
+
+            return (
               <>
-                <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                  <p className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Net Amount</p>
-                  <p className="font-extrabold text-slate-900 dark:text-white">
-                    <EurToInrTooltip amount={displayAmt} bookingDate={booking.bookingDate} currency={displayCurr}>
-                      {displayCurr} {Number(displayAmt).toFixed(2)}
-                    </EurToInrTooltip>
-                  </p>
+                {/* Mobile Stacked View (< md) */}
+                <div className="md:hidden px-5 py-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">Adult</p>
+                    <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 rounded-md tabular-nums">
+                      -{discountPercent}% off
+                    </span>
+                  </div>
+                  <dl className="grid grid-cols-3 gap-3 text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div>
+                      <dt className="text-[11px] text-slate-500 dark:text-slate-400">Units</dt>
+                      <dd className="font-mono font-semibold text-slate-900 dark:text-white mt-0.5 tabular-nums">
+                        {units}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-slate-500 dark:text-slate-400">Unit Price</dt>
+                      <dd className="font-mono font-medium text-slate-700 dark:text-slate-300 mt-0.5 tabular-nums">
+                        {displayCurr} {pricePerUnit.toFixed(2)}
+                      </dd>
+                    </div>
+                    <div className="text-right">
+                      <dt className="text-[11px] text-slate-500 dark:text-slate-400">Total</dt>
+                      <dd className="mt-0.5">
+                        <span className="block line-through text-slate-400 dark:text-slate-500 font-mono text-[10px] tabular-nums">
+                          {displayCurr} {struckThroughPrice.toFixed(2)}
+                        </span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
+                          {displayCurr} {currentPrice.toFixed(2)}
+                        </span>
+                      </dd>
+                    </div>
+                  </dl>
                 </div>
-                <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                  <p className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Gross Amount</p>
-                  <p className="font-extrabold text-slate-900 dark:text-white">
-                    <EurToInrTooltip amount={displayAmt} bookingDate={booking.bookingDate} currency={displayCurr}>
-                      {displayCurr} {Number(displayAmt).toFixed(2)}
-                    </EurToInrTooltip>
-                  </p>
+
+                {/* Desktop Ledger Table (>= md) */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        <th className="py-2.5 pl-6 pr-4 font-medium text-left">Inventory Type</th>
+                        <th className="py-2.5 px-4 font-medium text-right">Units</th>
+                        <th className="py-2.5 px-4 font-medium text-right">Unit Price</th>
+                        <th className="py-2.5 px-4 font-medium text-right">Discount</th>
+                        <th className="py-2.5 pl-4 pr-6 font-medium text-right">Total Price</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors">
+                        <td className="py-3.5 pl-6 pr-4 text-[13px] font-semibold text-slate-900 dark:text-white">
+                          Adult
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-mono tabular-nums text-[13px] text-slate-700 dark:text-slate-300">
+                          {units}
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-mono tabular-nums text-[13px] text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                          {displayCurr} {pricePerUnit.toFixed(2)}
+                        </td>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold tabular-nums">
+                            -{discountPercent}%
+                          </span>
+                        </td>
+                        <td className="py-3.5 pl-4 pr-6 text-right whitespace-nowrap">
+                          <span className="line-through text-slate-400 dark:text-slate-500 font-mono tabular-nums text-[11px] mr-2">
+                            {displayCurr} {struckThroughPrice.toFixed(2)}
+                          </span>
+                          <span className="text-[13px] font-bold font-mono tabular-nums text-slate-900 dark:text-white">
+                            {displayCurr} {currentPrice.toFixed(2)}
+                          </span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
               </>
             );
           })()}
         </div>
-
-          {/* Assigned Booking Agent */}
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0">
-                <Users className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Assigned Booking Agent
-                </p>
-                <p className="text-xs font-bold text-slate-900 dark:text-white truncate mt-0.5">
-                  {booking.assignedAgentName
-                    ? `${booking.assignedAgentName}${booking.assignedAgentEmail ? ` (${booking.assignedAgentEmail})` : ''}`
-                    : booking.assignedAgentEmail || 'Unassigned — All managers can view'}
-                </p>
-              </div>
-            </div>
-
-            {allowAssign && onAssignAgent && (
-              <div className="flex items-center gap-2 shrink-0">
-                <select
-                  value={selectedAssigneeId}
-                  onChange={(e) => setSelectedAssigneeId(e.target.value)}
-                  disabled={assignBusy}
-                  aria-label="Assign booking to agent"
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 min-w-[200px]"
-                >
-                  <option value="">Unassigned</option>
-                  {assignableAgents.map((agent) => (
-                    <option key={agent.id} value={agent.id}>
-                      {agent.fullName} · {agent.roleName || agent.roleSlug || 'Agent'}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={assignBusy || selectedAssigneeId === (booking.assignedAgentId || '')}
-                  onClick={async () => {
-                    setAssignBusy(true);
-                    try {
-                      const res = await onAssignAgent(booking.id, selectedAssigneeId);
-                      if (res.ok) {
-                        setAuditLogs((prev) => [
-                          {
-                            id: `assign-${Date.now()}`,
-                            title: res.assignedAgentName ? 'Booking Agent Assigned' : 'Booking Assignment Cleared',
-                            time: formatAuditTimestamp(),
-                            color: res.assignedAgentName ? 'bg-sky-500' : 'bg-slate-400',
-                            reason: res.assignedAgentName
-                              ? `Assigned to ${res.assignedAgentName}`
-                              : 'Assignment cleared',
-                          },
-                          ...prev,
-                        ]);
-                      }
-                    } finally {
-                      setAssignBusy(false);
-                    }
-                  }}
-                  className="px-3.5 py-1.5 rounded-lg bg-slate-900 dark:bg-sky-600 hover:opacity-90 disabled:opacity-45 text-white text-xs font-semibold cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
-                >
-                  {assignBusy ? 'Saving...' : 'Assign Agent'}
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Booking Contents Embedded Section */}
-          <div className="w-full h-px bg-slate-100 dark:bg-slate-800 pt-px" />
-
-          <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <h4 className="text-[14px] font-semibold text-slate-800 dark:text-slate-200">Booking Contents</h4>
-              <button 
-                type="button"
-                onClick={() => triggerToast("Directing to package configurations and inventory allocations edit panel...", "info")}
-                className="text-orange-500 text-[11px] font-bold hover:underline cursor-pointer"
-              >
-                Edit
-              </button>
-            </div>
-
-            {(() => {
-              const displayCurr = booking.paymentCurrency || 'USD';
-              const units = booking.travelers || 1;
-              const currentPrice = booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 66);
-              const pricePerUnit = currentPrice / units;
-              const discountPercent = 6;
-              const struckThroughPrice = currentPrice * 1.06;
-
-              return (
-                <>
-                  {/* Mobile Stacked Card View (< lg) */}
-                  <div className="lg:hidden bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 rounded-xl p-4 space-y-3">
-                    <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200/70 dark:border-slate-800">
-                      <div>
-                        <p className="text-[10px] font-bold uppercase text-slate-400">Inventory Type</p>
-                        <p className="text-sm font-bold text-slate-800 dark:text-slate-100 mt-0.5">Adult</p>
-                      </div>
-                      <span className="bg-[#bbf7d0]/70 text-[#166534] dark:bg-emerald-950/40 dark:text-emerald-400 px-2 py-0.5 text-[11px] font-bold rounded-md">
-                        -{discountPercent}% OFF
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2 text-xs">
-                      <div>
-                        <p className="text-[10px] text-slate-400 font-medium">Units</p>
-                        <p className="font-bold text-slate-800 dark:text-slate-100 mt-0.5 tabular-nums">{units}</p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] text-slate-400 font-medium">Price / Unit</p>
-                        <p className="font-semibold text-slate-600 dark:text-slate-300 mt-0.5 tabular-nums">{displayCurr} {pricePerUnit.toFixed(2)}</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-[10px] text-slate-400 font-medium">Total Price</p>
-                        <p className="line-through text-slate-400 text-[10px] tabular-nums">{displayCurr} {struckThroughPrice.toFixed(2)}</p>
-                        <p className="font-extrabold text-slate-900 dark:text-white tabular-nums">{displayCurr} {currentPrice.toFixed(2)}</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Desktop Table View (>= lg) */}
-                  <div className="hidden lg:block overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-[11px]">
-                      <thead>
-                        <tr className="text-slate-400 dark:text-slate-500 font-normal">
-                          <th className="pb-3 pl-4 font-normal text-left">Inventory Type</th>
-                          <th className="pb-3 px-3 font-normal text-center">Units</th>
-                          <th className="pb-3 px-3 font-normal text-center">Price per Unit</th>
-                          <th className="pb-3 pr-4 font-normal text-right">Total Price</th>
-                        </tr>
-                      </thead>
-                      <tbody className="text-slate-700 dark:text-slate-300">
-                        <tr className="bg-slate-50/60 dark:bg-slate-900/20 rounded-lg overflow-hidden">
-                          <td className="py-4 pl-4 rounded-l-lg text-slate-600 dark:text-slate-400 text-xs font-normal text-left">Adult</td>
-                          <td className="py-4 px-3 text-center text-slate-800 dark:text-slate-100 text-xs font-normal tabular-nums">{units}</td>
-                          <td className="py-4 px-3 text-center text-slate-600 dark:text-slate-400 text-xs font-normal tabular-nums">{displayCurr} {pricePerUnit.toFixed(2)}</td>
-                          <td className="py-4 pr-4 rounded-r-lg text-right">
-                            <div className="inline-flex items-center gap-2.5 text-left">
-                              <div className="flex flex-col">
-                                <span className="line-through text-slate-400 dark:text-slate-500 text-[10px] font-normal leading-tight mb-0.5 tabular-nums">
-                                  {displayCurr} {struckThroughPrice.toFixed(2)}
-                                </span>
-                                <span className="text-slate-800 dark:text-slate-200 text-xs font-semibold leading-tight tabular-nums">
-                                  {displayCurr} {currentPrice.toFixed(2)}
-                                </span>
-                              </div>
-                              <span className="bg-[#bbf7d0]/70 text-[#166534] dark:bg-emerald-950/40 dark:text-emerald-400 px-1.5 py-0.5 text-[10px] font-bold rounded-md leading-none">
-                                {discountPercent}%
-                              </span>
-                            </div>
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              );
-            })()}
-          </div>
-        </div>
+      </section>
 
         {/* BOOKING LEVEL INFORMATION CARD */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
