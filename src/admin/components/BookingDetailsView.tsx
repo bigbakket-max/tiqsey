@@ -9,6 +9,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ReferenceBadge } from './ReferenceBadge';
 import { normalizeOrderId, normalizePnr } from '../utils/bookingReferences';
 import { EurToInrTooltip } from './EurToInrTooltip';
+import { OrderProgressBar } from './OrderProgressBar';
 import { AllocateVendorModal, VendorAllocationPayload } from './AllocateVendorModal';
 import RejectBookingPage, { RejectBookingPayload } from './RejectBookingPage';
 import ConfirmBookingModal from './ConfirmBookingModal';
@@ -407,7 +408,7 @@ export default function BookingDetailsView({
         : nextNorm === 'cancelled'
         ? 'bg-red-600'
         : nextNorm === 'rejected'
-        ? 'bg-slate-500'
+        ? 'bg-orange-500'
         : nextNorm === 'completed'
         ? 'bg-sky-500'
         : 'bg-blue-500';
@@ -577,7 +578,7 @@ export default function BookingDetailsView({
       case 'cancelled':
         return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-red-500/10 text-red-700 dark:text-red-300 border border-red-200/70 dark:border-red-500/30 uppercase tracking-wider">CANCELLED</span>;
       case 'rejected':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-300/80 dark:border-slate-600/70 uppercase tracking-wider">REJECTED</span>;
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-orange-500/10 text-orange-700 dark:text-orange-300 border border-orange-200/80 dark:border-orange-500/30 uppercase tracking-wider">REJECTED</span>;
       case 'voucher_sent':
         return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-500/30 uppercase tracking-wider">VOUCHER SENT</span>;
       case 'refund_processing':
@@ -596,14 +597,14 @@ export default function BookingDetailsView({
     borderColor: normBookingStatus === 'confirmed' ? 'border-emerald-200/80 dark:border-emerald-500/30'
       : normBookingStatus === 'completed' ? 'border-sky-200/80 dark:border-sky-500/30'
       : normBookingStatus === 'cancelled' ? 'border-red-200/80 dark:border-red-500/30'
-      : normBookingStatus === 'rejected' ? 'border-slate-200 dark:border-slate-700'
+      : normBookingStatus === 'rejected' ? 'border-orange-200/80 dark:border-orange-500/30'
       : normBookingStatus === 'voucher_sent' ? 'border-indigo-200/80 dark:border-indigo-500/30'
       : normBookingStatus === 'refunded' ? 'border-purple-200/80 dark:border-purple-500/30'
       : 'border-amber-200/80 dark:border-amber-500/30',
     bgColor: normBookingStatus === 'confirmed' ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
       : normBookingStatus === 'completed' ? 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-400'
       : normBookingStatus === 'cancelled' ? 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-400'
-      : normBookingStatus === 'rejected' ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+      : normBookingStatus === 'rejected' ? 'bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-400'
       : normBookingStatus === 'voucher_sent' ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-400'
       : normBookingStatus === 'refunded' ? 'bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-400'
       : 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400',
@@ -678,6 +679,21 @@ export default function BookingDetailsView({
         </button>
       </div>
 
+      {/* ORDER PROGRESS / STATUS BAR */}
+      <OrderProgressBar
+        status={booking.status}
+        createdAt={booking.createdAt}
+        bookingDate={booking.bookingDate}
+        currency={booking.paymentCurrency || 'USD'}
+        totalAmount={
+          booking.paymentPrice !== undefined
+            ? Number(booking.paymentPrice)
+            : Number(booking.totalPrice || 0)
+        }
+        collectedAmount={booking.collectedAmount}
+        vendorName={booking.vendorName}
+      />
+
       {/* 1. ORDER SUMMARY CARD & PAYMENTS LEDGER */}
       {(() => {
         const orderCurrency = (booking.paymentCurrency || 'USD').toUpperCase();
@@ -715,7 +731,7 @@ export default function BookingDetailsView({
           ? {
               label: 'Rejected',
               pillCls:
-                'bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-300/80 dark:border-slate-600/70',
+                'bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-200/80 dark:border-orange-500/30',
               sub: 'Order rejected',
             }
           : isRefunded
@@ -1649,355 +1665,528 @@ export default function BookingDetailsView({
       </section>
 
         {/* BOOKING LEVEL INFORMATION CARD */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400">
-              <MapPin className="w-4 h-4" />
-            </span>
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Booking Level Information</h3>
-              <p className="text-[11px] text-slate-400">Geographic jurisdiction and region data</p>
-            </div>
-          </div>
-          
-          <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
+        {(() => {
+          const rawCity = (booking.city || '').trim();
+          const cityLower = rawCity.toLowerCase();
+          const country = (() => {
+            if (cityLower.includes('paris')) return 'France';
+            if (cityLower.includes('sydney') || cityLower.includes('melbourne')) return 'Australia';
+            if (cityLower.includes('singapore')) return 'Singapore';
+            if (cityLower.includes('tokyo') || cityLower.includes('osaka') || cityLower.includes('kyoto')) return 'Japan';
+            if (cityLower.includes('barcelona') || cityLower.includes('madrid')) return 'Spain';
+            if (cityLower.includes('amsterdam')) return 'Netherlands';
+            if (cityLower.includes('london') || cityLower.includes('edinburgh')) return 'United Kingdom';
+            if (cityLower.includes('new york') || cityLower.includes('usa') || cityLower.includes('san diego') || cityLower.includes('las vegas') || cityLower.includes('orlando')) return 'United States';
+            if (cityLower.includes('rome') || cityLower.includes('florence') || cityLower.includes('venice') || cityLower.includes('milan')) return 'Italy';
+            if (cityLower.includes('dubai') || cityLower.includes('abu dhabi')) return 'United Arab Emirates';
+            if (cityLower.includes('bangkok') || cityLower.includes('phuket') || cityLower.includes('pattaya')) return 'Thailand';
+            if (cityLower.includes('bali')) return 'Indonesia';
+            if (cityLower.includes('athens')) return 'Greece';
+            if (cityLower.includes('istanbul')) return 'Turkey';
+            if (cityLower.includes('lisbon')) return 'Portugal';
+            if (cityLower.includes('zurich') || cityLower.includes('geneva')) return 'Switzerland';
+            if (cityLower.includes('prague')) return 'Czech Republic';
+            if (cityLower.includes('vienna')) return 'Austria';
+            if (cityLower.includes('berlin') || cityLower.includes('munich')) return 'Germany';
+            return 'International';
+          })();
+          const displayCurr = booking.paymentCurrency || 'USD';
 
-          <div className="grid grid-cols-2 sm:grid-cols-2 gap-3 text-xs">
-            <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <span className="text-slate-400 font-bold uppercase text-[10px]">State</span>
-              <strong className="text-slate-800 dark:text-slate-200 font-extrabold">NA</strong>
-            </div>
-            <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <span className="text-slate-400 font-bold uppercase text-[10px]">Country</span>
-              <strong className="text-slate-800 dark:text-slate-200 font-extrabold">{(() => {
-                const city = booking.city?.toLowerCase() || '';
-                if (city.includes('paris')) return 'France';
-                if (city.includes('sydney') || city.includes('melbourne')) return 'Australia';
-                if (city.includes('singapore')) return 'Singapore';
-                if (city.includes('tokyo') || city.includes('osaka') || city.includes('kyoto')) return 'Japan';
-                if (city.includes('barcelona') || city.includes('madrid')) return 'Spain';
-                if (city.includes('amsterdam')) return 'Netherlands';
-                if (city.includes('london') || city.includes('edinburgh')) return 'United Kingdom';
-                if (city.includes('new york') || city.includes('usa') || city.includes('san diego') || city.includes('las vegas') || city.includes('orlando')) return 'United States';
-                if (city.includes('rome') || city.includes('florence') || city.includes('venice') || city.includes('milan')) return 'Italy';
-                if (city.includes('dubai') || city.includes('abu dhabi')) return 'United Arab Emirates';
-                if (city.includes('bangkok') || city.includes('phuket') || city.includes('pattaya')) return 'Thailand';
-                if (city.includes('bali')) return 'Indonesia';
-                if (city.includes('athens')) return 'Greece';
-                if (city.includes('istanbul')) return 'Turkey';
-                if (city.includes('lisbon')) return 'Portugal';
-                if (city.includes('zurich') || city.includes('geneva')) return 'Switzerland';
-                if (city.includes('prague')) return 'Czech Republic';
-                if (city.includes('vienna')) return 'Austria';
-                if (city.includes('berlin') || city.includes('munich')) return 'Germany';
-                return 'International';
-              })()}</strong>
-            </div>
-          </div>
-        </div>
+          return (
+            <section
+              aria-label="Booking level information"
+              className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
+            >
+              <div className="px-5 sm:px-6 py-4 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-400 flex items-center justify-center shrink-0">
+                  <MapPin className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-[15px] font-bold text-slate-900 dark:text-white tracking-tight leading-snug">
+                    Booking Level Information
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Destination and regional details
+                  </p>
+                </div>
+              </div>
+
+              <dl className="grid grid-cols-2 lg:grid-cols-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30">
+                <div className="px-5 sm:px-6 py-4 flex flex-col gap-1 min-w-0">
+                  <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">City</dt>
+                  <dd
+                    className={`text-[13px] truncate ${
+                      rawCity
+                        ? 'font-semibold text-slate-900 dark:text-white'
+                        : 'font-medium text-slate-400 dark:text-slate-500'
+                    }`}
+                  >
+                    {rawCity || 'Not specified'}
+                  </dd>
+                </div>
+
+                <div className="px-5 py-4 border-l border-slate-200/70 dark:border-slate-800 flex flex-col gap-1 min-w-0">
+                  <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    State / Region
+                  </dt>
+                  <dd className="text-[13px] font-medium text-slate-400 dark:text-slate-500 truncate">
+                    Not specified
+                  </dd>
+                </div>
+
+                <div className="px-5 sm:px-6 py-4 border-t lg:border-t-0 lg:border-l border-slate-200/70 dark:border-slate-800 flex flex-col gap-1 min-w-0">
+                  <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Country</dt>
+                  <dd className="text-[13px] font-semibold text-slate-900 dark:text-white truncate">
+                    {country}
+                  </dd>
+                </div>
+
+                <div className="px-5 sm:pr-6 py-4 border-t lg:border-t-0 border-l border-slate-200/70 dark:border-slate-800 flex flex-col gap-1 min-w-0">
+                  <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    Billing Currency
+                  </dt>
+                  <dd className="text-[13px] font-semibold font-mono tabular-nums text-slate-900 dark:text-white">
+                    {displayCurr}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          );
+        })()}
 
         {/* 4. CUSTOMER INFORMATION & PASSENGER DETAILS CARD */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-6">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-brand/10 text-brand">
-              <Users className="w-5 h-5" />
-            </span>
-            <div>
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Customer Information & Passenger Details</h3>
-              <p className="text-xs text-slate-400">Primary guest contacts and passenger manifest</p>
-            </div>
-          </div>
-          
-          <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
+        {(() => {
+          const primaryEmail = booking.customerEmail || '';
+          const primaryPhone = booking.customerPhone || '';
+          const totalTravelers = booking.travelers || passengersList.length || 0;
 
-          {/* Customer Fields Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-            <div className="flex items-center gap-3 bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="p-2 bg-white dark:bg-slate-900 text-brand rounded-lg shadow-xs">
-                <User className="w-4 h-4" />
-              </span>
-              <div>
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Travelers</p>
-                <p className="font-extrabold text-slate-900 dark:text-white mt-0.5">{booking.travelers || 2}</p>
-              </div>
-            </div>
+          const computeAge = (dobString?: string): number | null => {
+            if (!dobString) return null;
+            const dob = new Date(dobString);
+            if (isNaN(dob.getTime())) return null;
+            const today = new Date();
+            let age = today.getFullYear() - dob.getFullYear();
+            const m = today.getMonth() - dob.getMonth();
+            if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
+              age--;
+            }
+            return age >= 0 ? age : null;
+          };
 
-            <div className="flex items-center gap-3 bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="p-2 bg-white dark:bg-slate-900 text-brand rounded-lg shadow-xs">
-                <User className="w-4 h-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Name</p>
-                <p className="font-extrabold text-slate-900 dark:text-white truncate mt-0.5">{booking.customerName || 'Jacob davis'}</p>
-              </div>
-            </div>
+          const formatType = (value?: string) => {
+            if (!value) return 'Adult';
+            return value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
+          };
 
-            <div className="flex items-center gap-3 bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 min-w-0">
-              <span className="p-2 bg-white dark:bg-slate-900 text-brand rounded-lg shadow-xs shrink-0">
-                <Mail className="w-4 h-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Email</p>
-                <p className="font-extrabold text-slate-900 dark:text-white truncate mt-0.5">{booking.customerEmail || 'alyshaawaluddin@gmail.com'}</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="p-2 bg-white dark:bg-slate-900 text-brand rounded-lg shadow-xs">
-                <Phone className="w-4 h-4" />
-              </span>
-              <div>
-                <p className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Phone</p>
-                <p className="font-extrabold text-slate-900 dark:text-white mt-0.5">{booking.customerPhone || '+6281381847386'}</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Subsection Divider */}
-          <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
-
-          {/* Subsection Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h4 className="text-xs font-black uppercase text-slate-400 dark:text-slate-500 tracking-wider">Passenger Details Manifest</h4>
-              <p className="text-[11px] text-slate-500 font-bold mt-0.5">Total Registered: {passengersList.length} Passengers</p>
-            </div>
-
-            {allowEdit && (
-              <div className="flex flex-wrap items-center gap-2">
-                <button 
-                  type="button"
-                  onClick={() => setIsAddingPassenger(true)}
-                  className="flex items-center gap-1.5 bg-brand hover:opacity-90 text-white px-4 py-2 rounded-xl text-xs font-black transition-all shadow-xs cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  Add Passenger
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Add passenger inline modal */}
-          <AnimatePresence>
-            {isAddingPassenger && (
-              <motion.div 
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                className="bg-slate-50 dark:bg-slate-800/50 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-4 shadow-sm"
-              >
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-extrabold text-slate-900 dark:text-white">Add New Passenger Profile</h4>
-                  <button type="button" onClick={() => setIsAddingPassenger(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Full Name</label>
-                    <input 
-                      type="text" 
-                      value={newPassengerName}
-                      onChange={e => setNewPassengerName(e.target.value)}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-medium"
-                      placeholder="e.g. John Doe"
-                    />
+          return (
+            <section
+              aria-label="Customer information and passenger details"
+              className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
+            >
+              {/* Header */}
+              <div className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-400 flex items-center justify-center shrink-0">
+                    <Users className="w-4 h-4" />
                   </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Email Address</label>
-                    <input 
-                      type="email" 
-                      value={newPassengerEmail}
-                      onChange={e => setNewPassengerEmail(e.target.value)}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-medium"
-                      placeholder="e.g. john@example.com"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Passenger Type</label>
-                    <select 
-                      value={newPassengerType}
-                      onChange={e => setNewPassengerType(e.target.value as 'Adult' | 'Child')}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-medium"
-                    >
-                      <option value="Adult">Adult</option>
-                      <option value="Child">Child</option>
-                    </select>
+                  <div className="min-w-0">
+                    <h3 className="text-[15px] font-bold text-slate-900 dark:text-white tracking-tight leading-snug">
+                      Customer Information &amp; Passenger Details
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Primary guest contact and passenger manifest
+                    </p>
                   </div>
                 </div>
-                <div className="flex justify-end gap-2.5 pt-2">
-                  <button type="button" onClick={() => setIsAddingPassenger(false)} className="px-4 py-2 text-xs text-slate-600 font-bold hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl cursor-pointer">
-                    Cancel
-                  </button>
-                  <button 
+
+                {allowEdit && (
+                  <button
                     type="button"
-                    onClick={() => {
-                      const trimmedName = newPassengerName.trim();
-                      if (!trimmedName) {
-                        triggerToast('Please enter the traveler full name.', 'error');
-                        return;
-                      }
-                      const parts = trimmedName.split(/\s+/);
-                      const updatedPassengers: Passenger[] = [...passengersList, {
-                        id: `pax-${Date.now()}`,
-                        name: trimmedName,
-                        email: newPassengerEmail.trim() || booking.customerEmail || '',
-                        firstName: parts[0] || trimmedName,
-                        lastName: parts.slice(1).join(' ') || '',
-                        type: newPassengerType,
-                        status: 'Saved'
-                      }];
-                      setPassengersList(updatedPassengers);
-                      onUpdateBooking({
-                        ...booking,
-                        passengers: updatedPassengers,
-                        travelers: Math.max(booking.travelers || 0, updatedPassengers.length)
-                      });
-                      setNewPassengerName('');
-                      setNewPassengerEmail('');
-                      setIsAddingPassenger(false);
-                      triggerToast("New traveler profile saved successfully!", "success");
-                    }}
-                    className="px-4 py-2 bg-brand text-white rounded-xl font-bold cursor-pointer shadow-xs"
+                    onClick={() => setIsAddingPassenger(prev => !prev)}
+                    className="h-9 px-3.5 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shrink-0 self-start sm:self-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40"
                   >
-                    Save Profile
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Passenger</span>
                   </button>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                )}
+              </div>
 
-          {/* Passengers Mobile Cards (< lg) */}
-          <div className="lg:hidden space-y-3">
-            {passengersList.map((pass, index) => {
-              const dobString = pass.dob || '';
-              const dob = dobString ? new Date(dobString) : null;
-              let computedAge: string | number = '-';
-              if (dob && !isNaN(dob.getTime())) {
-                const today = new Date();
-                let age = today.getFullYear() - dob.getFullYear();
-                const m = today.getMonth() - dob.getMonth();
-                if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
-                  age--;
-                }
-                computedAge = age >= 0 ? age : '-';
-              }
-              const nameParts = (pass.name || '').trim().split(/\s+/);
-              return (
-                <div key={index} className="bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 rounded-xl p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200/70 dark:border-slate-800">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-sm font-extrabold text-slate-800 dark:text-slate-100 truncate">{pass.name}</span>
-                      {index === 0 && (
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-400 text-amber-950 tracking-wider shrink-0">
-                          PRIMARY
-                        </span>
-                      )}
-                    </div>
-                    <button 
-                      type="button"
-                      onClick={() => triggerToast(`Passport details noted for passenger ${index+1}.`, "info")}
-                      className="text-brand font-bold text-xs hover:underline cursor-pointer px-2.5 py-1.5 rounded-md bg-brand/5 border border-brand/20 min-h-[36px]"
-                    >
-                      + Add Passport
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 text-xs">
-                    <div className="col-span-2 min-w-0">
-                      <p className="text-[10px] font-bold uppercase text-slate-400">Email</p>
-                      <p className="font-semibold text-slate-700 dark:text-slate-200 break-all select-all mt-0.5">{pass.email || (index === 0 ? booking.customerEmail : '') || '—'}</p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-bold uppercase text-slate-400">Phone</p>
-                      <p className="font-semibold text-slate-700 dark:text-slate-200 tabular-nums mt-0.5">{[pass.phoneCode, pass.phone || (index === 0 ? booking.customerPhone : '')].filter(Boolean).join(' ') || '—'}</p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-bold uppercase text-slate-400">Gender & Age</p>
-                      <p className="font-semibold text-slate-700 dark:text-slate-200 uppercase mt-0.5 tabular-nums">
-                        {pass.gender || pass.type || 'Adult'} • <span className="text-[#5fa6d9]">{computedAge !== '-' ? `${computedAge} yrs` : '—'}</span>
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-bold uppercase text-slate-400">First / Last Name</p>
-                      <p className="font-semibold text-slate-700 dark:text-slate-200 mt-0.5">{pass.firstName || nameParts[0] || '—'} {pass.lastName || nameParts.slice(1).join(' ')}</p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-bold uppercase text-slate-400">Date of Birth</p>
-                      <p className="font-mono font-semibold text-slate-700 dark:text-slate-200 tabular-nums mt-0.5">{pass.dob || '—'}</p>
-                    </div>
-                  </div>
+              {/* Primary Guest Summary Strip (hairline-divided, no nested cards) */}
+              <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30">
+                <div className="px-5 sm:px-6 py-4 flex flex-col gap-1 min-w-0">
+                  <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Travelers</dt>
+                  <dd className="text-[13px] font-semibold font-mono tabular-nums text-slate-900 dark:text-white">
+                    {totalTravelers}
+                  </dd>
                 </div>
-              );
-            })}
-          </div>
 
-          {/* Passengers Table Grid Layout Desktop (>= lg) */}
-          <div className="hidden lg:block overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 dark:bg-slate-950 text-slate-400 dark:text-slate-500 font-black text-[10px] uppercase border-b border-slate-100 dark:border-slate-800">
-                  <th className="py-2.5 px-3">Add Passport</th>
-                  <th className="py-2.5 px-3">Full Name</th>
-                  <th className="py-2.5 px-3">Email</th>
-                  <th className="py-2.5 px-3">Phone</th>
-                  <th className="py-2.5 px-3 text-center">Country Code</th>
-                  <th className="py-2.5 px-3">First Name</th>
-                  <th className="py-2.5 px-3">Last Name</th>
-                  <th className="py-2.5 px-3">Gender</th>
-                  <th className="py-2.5 px-3">Date of Birth</th>
-                  <th className="py-2.5 px-3 text-center">Age</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-semibold text-slate-700 dark:text-slate-300">
-                {passengersList.map((pass, index) => (
-                  <tr key={index} className="hover:bg-slate-50/50 dark:hover:bg-slate-950/20 transition-colors">
-                    <td className="py-3 px-3">
-                      <button 
+                <div className="px-5 py-4 border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 flex flex-col gap-1 min-w-0">
+                  <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    Primary Guest
+                  </dt>
+                  <dd className="text-[13px] font-semibold text-slate-900 dark:text-white truncate">
+                    {booking.customerName || 'Not specified'}
+                  </dd>
+                </div>
+
+                <div className="px-5 sm:px-6 py-4 border-t lg:border-t-0 lg:border-l border-slate-200/70 dark:border-slate-800 flex flex-col gap-1 min-w-0">
+                  <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Email</dt>
+                  <dd className="min-w-0">
+                    {primaryEmail ? (
+                      <button
                         type="button"
-                        onClick={() => triggerToast(`Uploading passport attachments for passenger ${index+1}...`, "info")}
-                        className="text-brand font-bold hover:underline cursor-pointer"
+                        onClick={() => copyToClipboard(primaryEmail, 'Customer email copied')}
+                        title={`Copy ${primaryEmail}`}
+                        className="group inline-flex items-center gap-1.5 max-w-full text-[13px] font-semibold text-slate-900 dark:text-white hover:text-[#0b66f5] dark:hover:text-blue-400 transition-colors cursor-pointer"
                       >
-                        + Add Passport
+                        <Mail className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#0b66f5] dark:group-hover:text-blue-400 shrink-0" />
+                        <span className="truncate">{primaryEmail}</span>
+                        <Copy className="w-3 h-3 text-slate-300 dark:text-slate-600 group-hover:text-[#0b66f5] dark:group-hover:text-blue-400 shrink-0" />
                       </button>
-                    </td>
-                    <td className="py-3 px-3 font-extrabold text-slate-800 dark:text-slate-100">
-                      <div className="flex items-center gap-1.5">
-                        <span>{pass.name}</span>
-                        {index === 0 && (
-                          <span className="px-1.5 py-0.5 rounded text-[8px] font-black bg-amber-400 text-amber-950 tracking-wider">
-                            PRIMARY
-                          </span>
-                        )}
+                    ) : (
+                      <span className="text-[13px] font-medium text-slate-400 dark:text-slate-500">
+                        Not specified
+                      </span>
+                    )}
+                  </dd>
+                </div>
+
+                <div className="px-5 sm:pr-6 py-4 border-t lg:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 flex flex-col gap-1 min-w-0">
+                  <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Phone</dt>
+                  <dd className="min-w-0">
+                    {primaryPhone ? (
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(primaryPhone, 'Customer phone copied')}
+                        title={`Copy ${primaryPhone}`}
+                        className="group inline-flex items-center gap-1.5 max-w-full text-[13px] font-semibold font-mono tabular-nums text-slate-900 dark:text-white hover:text-[#0b66f5] dark:hover:text-blue-400 transition-colors cursor-pointer"
+                      >
+                        <Phone className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#0b66f5] dark:group-hover:text-blue-400 shrink-0" />
+                        <span className="truncate">{primaryPhone}</span>
+                        <Copy className="w-3 h-3 text-slate-300 dark:text-slate-600 group-hover:text-[#0b66f5] dark:group-hover:text-blue-400 shrink-0" />
+                      </button>
+                    ) : (
+                      <span className="text-[13px] font-medium text-slate-400 dark:text-slate-500">
+                        Not specified
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+
+              {/* Inline Add Passenger Form (flat tinted band) */}
+              <AnimatePresence initial={false}>
+                {isAddingPassenger && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.18 }}
+                    className="overflow-hidden border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50"
+                  >
+                    <div className="px-5 sm:px-6 py-4 space-y-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-[13px] font-semibold text-slate-900 dark:text-white">
+                          Add New Passenger
+                        </h4>
+                        <button
+                          type="button"
+                          aria-label="Close add passenger form"
+                          onClick={() => setIsAddingPassenger(false)}
+                          className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
                       </div>
-                    </td>
-                    <td className="py-3 px-3 break-all select-all">{pass.email || (index === 0 ? booking.customerEmail : '') || '—'}</td>
-                    <td className="py-3 px-3 tabular-nums">{pass.phone || (index === 0 ? booking.customerPhone : '') || '—'}</td>
-                    <td className="py-3 px-3 text-center tabular-nums">{pass.phoneCode || '—'}</td>
-                    <td className="py-3 px-3">{pass.firstName || (pass.name || '').trim().split(/\s+/)[0] || '—'}</td>
-                    <td className="py-3 px-3">{pass.lastName || (pass.name || '').trim().split(/\s+/).slice(1).join(' ') || '—'}</td>
-                    <td className="py-3 px-3 uppercase text-[10px]">{pass.gender || pass.type || 'Adult'}</td>
-                    <td className="py-3 px-3 font-mono tabular-nums">{pass.dob || '—'}</td>
-                    <td className="py-3 px-3 text-center font-bold text-[#5fa6d9] dark:text-[#7da7c4] font-mono tabular-nums">
-                      {(() => {
-                        const dobString = pass.dob || '';
-                        if (!dobString) return '-';
-                        const dob = new Date(dobString);
-                        if (isNaN(dob.getTime())) return '-';
-                        const today = new Date();
-                        let age = today.getFullYear() - dob.getFullYear();
-                        const m = today.getMonth() - dob.getMonth();
-                        if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
-                          age--;
-                        }
-                        return age >= 0 ? age : '-';
-                      })()}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                            Full Name
+                          </label>
+                          <input
+                            type="text"
+                            value={newPassengerName}
+                            onChange={e => setNewPassengerName(e.target.value)}
+                            className="w-full h-9 px-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-medium focus:outline-none focus:ring-2 focus:ring-[#0b66f5]/25 focus:border-[#0b66f5]"
+                            placeholder="e.g. John Doe"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                            Email Address
+                          </label>
+                          <input
+                            type="email"
+                            value={newPassengerEmail}
+                            onChange={e => setNewPassengerEmail(e.target.value)}
+                            className="w-full h-9 px-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-medium focus:outline-none focus:ring-2 focus:ring-[#0b66f5]/25 focus:border-[#0b66f5]"
+                            placeholder="e.g. john@example.com"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                            Passenger Type
+                          </label>
+                          <select
+                            value={newPassengerType}
+                            onChange={e => setNewPassengerType(e.target.value as 'Adult' | 'Child')}
+                            className="w-full h-9 px-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-medium focus:outline-none focus:ring-2 focus:ring-[#0b66f5]/25 focus:border-[#0b66f5]"
+                          >
+                            <option value="Adult">Adult</option>
+                            <option value="Child">Child</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setIsAddingPassenger(false)}
+                          className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const trimmedName = newPassengerName.trim();
+                            if (!trimmedName) {
+                              triggerToast('Please enter the traveler full name.', 'error');
+                              return;
+                            }
+                            const parts = trimmedName.split(/\s+/);
+                            const updatedPassengers: Passenger[] = [
+                              ...passengersList,
+                              {
+                                id: `pax-${Date.now()}`,
+                                name: trimmedName,
+                                email: newPassengerEmail.trim() || booking.customerEmail || '',
+                                firstName: parts[0] || trimmedName,
+                                lastName: parts.slice(1).join(' ') || '',
+                                type: newPassengerType,
+                                status: 'Saved',
+                              },
+                            ];
+                            setPassengersList(updatedPassengers);
+                            onUpdateBooking({
+                              ...booking,
+                              passengers: updatedPassengers,
+                              travelers: Math.max(booking.travelers || 0, updatedPassengers.length),
+                            });
+                            setNewPassengerName('');
+                            setNewPassengerEmail('');
+                            setIsAddingPassenger(false);
+                            triggerToast('New traveler profile saved successfully!', 'success');
+                          }}
+                          className="h-9 px-4 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] text-white text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          Save Passenger
+                        </button>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Manifest Subheader */}
+              <div className="border-t border-slate-100 dark:border-slate-800 px-5 sm:px-6 py-3 flex items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-950/30 border-b">
+                <div className="flex items-baseline gap-2 min-w-0">
+                  <h4 className="text-[13px] font-semibold text-slate-900 dark:text-white">
+                    Passenger Manifest
+                  </h4>
+                  <span className="text-xs text-slate-400 dark:text-slate-500 font-mono tabular-nums">
+                    {passengersList.length} {passengersList.length === 1 ? 'passenger' : 'passengers'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Mobile Stacked Manifest (< md) */}
+              <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                {passengersList.length === 0 ? (
+                  <p className="px-5 py-6 text-xs text-slate-500 dark:text-slate-400 text-center">
+                    No passengers registered yet.
+                  </p>
+                ) : (
+                  passengersList.map((pass, index) => {
+                    const age = computeAge(pass.dob);
+                    const email = pass.email || (index === 0 ? primaryEmail : '');
+                    const phone = [pass.phoneCode, pass.phone || (index === 0 ? primaryPhone : '')]
+                      .filter(Boolean)
+                      .join(' ');
+                    const typeLabel = formatType(pass.type);
+                    const genderLabel = pass.gender ? formatType(pass.gender) : '';
+
+                    return (
+                      <div key={pass.id || index} className="px-5 py-4 space-y-2.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[13px] font-semibold text-slate-900 dark:text-white truncate">
+                              {pass.name}
+                            </span>
+                            {index === 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-semibold shrink-0">
+                                Primary
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => triggerToast(`Passport details noted for passenger ${index + 1}.`, 'info')}
+                            className="text-[#0b66f5] dark:text-blue-400 text-xs font-semibold hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                          >
+                            + Add Passport
+                          </button>
+                        </div>
+
+                        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                          <div>
+                            <dt className="text-[11px] text-slate-500 dark:text-slate-400">Type</dt>
+                            <dd className="text-slate-800 dark:text-slate-200 font-medium mt-0.5">
+                              {typeLabel}
+                              {genderLabel ? ` · ${genderLabel}` : ''}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-[11px] text-slate-500 dark:text-slate-400">Age / DOB</dt>
+                            <dd className="font-mono tabular-nums text-slate-700 dark:text-slate-300 mt-0.5">
+                              {age !== null ? `${age} yrs` : '—'}
+                              {pass.dob ? ` · ${pass.dob}` : ''}
+                            </dd>
+                          </div>
+                          {(email || phone) && (
+                            <div className="col-span-2 min-w-0">
+                              <dt className="text-[11px] text-slate-500 dark:text-slate-400">Contact</dt>
+                              <dd className="text-slate-700 dark:text-slate-300 mt-0.5 space-y-0.5">
+                                {email && <div className="truncate">{email}</div>}
+                                {phone && <div className="font-mono tabular-nums">{phone}</div>}
+                              </dd>
+                            </div>
+                          )}
+                        </dl>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Desktop Manifest Table (>= md) */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <th className="py-2.5 pl-6 pr-4 font-medium">Passenger</th>
+                      <th className="py-2.5 px-4 font-medium">Type</th>
+                      <th className="py-2.5 px-4 font-medium">Contact</th>
+                      <th className="py-2.5 px-4 font-medium">Date of Birth</th>
+                      <th className="py-2.5 px-4 font-medium text-right">Age</th>
+                      <th className="py-2.5 pl-4 pr-6 font-medium text-right">Passport</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {passengersList.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="py-8 text-center text-xs text-slate-500 dark:text-slate-400"
+                        >
+                          No passengers registered yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      passengersList.map((pass, index) => {
+                        const age = computeAge(pass.dob);
+                        const email = pass.email || (index === 0 ? primaryEmail : '');
+                        const phone = [pass.phoneCode, pass.phone || (index === 0 ? primaryPhone : '')]
+                          .filter(Boolean)
+                          .join(' ');
+                        const typeLabel = formatType(pass.type);
+                        const genderLabel = pass.gender ? formatType(pass.gender) : '';
+
+                        return (
+                          <tr
+                            key={pass.id || index}
+                            className="hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors"
+                          >
+                            <td className="py-3.5 pl-6 pr-4 whitespace-nowrap">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[13px] font-semibold text-slate-900 dark:text-white">
+                                  {pass.name}
+                                </span>
+                                {index === 0 && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-500/30 text-[10px] font-semibold leading-none">
+                                    Primary
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+
+                            <td className="py-3.5 px-4 whitespace-nowrap text-[13px] text-slate-700 dark:text-slate-300">
+                              <span>{typeLabel}</span>
+                              {genderLabel && (
+                                <span className="text-slate-400 dark:text-slate-500 text-xs">
+                                  {' '}
+                                  · {genderLabel}
+                                </span>
+                              )}
+                            </td>
+
+                            <td className="py-3.5 px-4 text-xs min-w-[200px]">
+                              {email || phone ? (
+                                <div className="space-y-0.5">
+                                  {email && (
+                                    <div className="text-slate-800 dark:text-slate-200 truncate max-w-[260px]">
+                                      {email}
+                                    </div>
+                                  )}
+                                  {phone && (
+                                    <div className="text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                                      {phone}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-slate-400 dark:text-slate-500">—</span>
+                              )}
+                            </td>
+
+                            <td className="py-3.5 px-4 whitespace-nowrap font-mono tabular-nums text-xs">
+                              {pass.dob ? (
+                                <span className="text-slate-700 dark:text-slate-300">{pass.dob}</span>
+                              ) : (
+                                <span className="text-slate-400 dark:text-slate-500">—</span>
+                              )}
+                            </td>
+
+                            <td className="py-3.5 px-4 whitespace-nowrap text-right font-mono tabular-nums text-xs">
+                              {age !== null ? (
+                                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                  {age}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 dark:text-slate-500">—</span>
+                              )}
+                            </td>
+
+                            <td className="py-3.5 pl-4 pr-6 whitespace-nowrap text-right">
+                              <button
+                                type="button"
+                                onClick={() => triggerToast(`Uploading passport attachments for passenger ${index + 1}...`, 'info')}
+                                className="text-[#0b66f5] dark:text-blue-400 text-xs font-semibold hover:underline cursor-pointer"
+                              >
+                                + Add Passport
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          );
+        })()}
 
       {/* 5. PAYMENT INFORMATION CARD */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-6">

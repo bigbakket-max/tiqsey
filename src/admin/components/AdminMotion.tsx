@@ -282,9 +282,9 @@ const STATUS_CONFIG: Record<
     Icon: XCircle,
   },
   rejected: {
-    bg: 'bg-slate-100 dark:bg-slate-800/80',
-    text: 'text-slate-700 dark:text-slate-300',
-    border: 'border-slate-300/80 dark:border-slate-600/70',
+    bg: 'bg-orange-50 dark:bg-orange-500/15',
+    text: 'text-orange-700 dark:text-orange-300',
+    border: 'border-orange-200/80 dark:border-orange-500/30',
     Icon: XCircle,
   },
   failed: {

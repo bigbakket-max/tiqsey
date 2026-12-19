@@ -452,8 +452,8 @@ export default function MyBookingsPage({
                               </span>
                             )}
                             {booking.status === 'rejected' && (
-                              <span className="flex items-center gap-1 text-[10px] font-extrabold text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/30 px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-slate-200 dark:border-slate-800/30">
-                                <XCircle className="w-3 h-3 text-slate-500" />
+                              <span className="flex items-center gap-1 text-[10px] font-extrabold text-orange-700 dark:text-orange-300 bg-orange-50 dark:bg-orange-500/15 px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-orange-200/80 dark:border-orange-500/30">
+                                <XCircle className="w-3 h-3 text-orange-600 dark:text-orange-400" />
                                 {t('rejectedStatus', 'Rejected')}
                               </span>
                             )}
@@ -584,7 +584,7 @@ export default function MyBookingsPage({
                           )}
 
                           {isRejected && (
-                            <span className="text-[10px] font-semibold text-rose-500 italic">
+                            <span className="text-[10px] font-semibold text-orange-600 dark:text-orange-400 italic">
                               Rejected
                             </span>
                           )}
@@ -720,8 +720,8 @@ export default function MyBookingsPage({
                       </span>
                     )}
                     {selectedBookingForTicket.status === "rejected" && (
-                      <span className="inline-flex items-center gap-1.5 mt-1 text-[10px] font-black text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/30 px-2 py-0.5 rounded-full uppercase tracking-wider border border-slate-200 dark:border-slate-800/30 shadow-2xs">
-                        <XCircle className="w-3 h-3 text-slate-500" />
+                      <span className="inline-flex items-center gap-1.5 mt-1 text-[10px] font-black text-orange-700 dark:text-orange-300 bg-orange-50 dark:bg-orange-500/15 px-2 py-0.5 rounded-full uppercase tracking-wider border border-orange-200/80 dark:border-orange-500/30 shadow-2xs">
+                        <XCircle className="w-3 h-3 text-orange-600 dark:text-orange-400" />
                         Rejected
                       </span>
                     )}

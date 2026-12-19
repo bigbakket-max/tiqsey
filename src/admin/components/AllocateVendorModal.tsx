@@ -147,7 +147,7 @@ export function AllocateVendorModal({ isOpen, onClose, booking, onSave }: Alloca
       case 'rejected':
         return {
           text: 'Rejected',
-          classes: 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-300/80 dark:border-slate-600/70'
+          classes: 'bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-200/80 dark:border-orange-500/30'
         };
       case 'pending':
       default:
