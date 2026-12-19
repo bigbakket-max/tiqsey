@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FileText, Paperclip, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { ReferenceBadge } from './ReferenceBadge';
 
 export interface ConfirmBookingTarget {
   id: string;
@@ -133,12 +134,10 @@ export default function ConfirmBookingModal({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-8 gap-y-7">
                   {/* Row 1 */}
                   <div>
-                    <p className="text-[12.5px] font-normal text-slate-500 dark:text-slate-400">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
                       PNR
                     </p>
-                    <p className="text-[14.5px] font-medium text-slate-900 dark:text-slate-100 mt-1 break-all">
-                      {pnrCode}
-                    </p>
+                    <ReferenceBadge label="PNR" value={pnrCode} tone="pnr" size="sm" hideLabel />
                   </div>
 
                   <div>

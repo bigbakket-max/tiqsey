@@ -4,13 +4,13 @@ import {
   Calendar,
   Check,
   ChevronDown,
-  Copy,
   CreditCard,
   User,
   Wallet,
   AlertCircle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { ReferenceBadge } from './ReferenceBadge';
 
 export interface RejectBookingTarget {
   id: string;
@@ -138,7 +138,6 @@ export default function RejectBookingPage({
 
   const [commentReason, setCommentReason] = useState('');
   const [pnrInput, setPnrInput] = useState('');
-  const [copiedPnr, setCopiedPnr] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -162,18 +161,6 @@ export default function RejectBookingPage({
   const isPnrMatched =
     pnrInput.trim().length > 0 &&
     pnrInput.trim().toUpperCase() === pnrCode.toUpperCase();
-
-  const handleCopyPnr = async () => {
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(pnrCode);
-      }
-      setCopiedPnr(true);
-      setTimeout(() => setCopiedPnr(false), 1800);
-    } catch {
-      // Fallback ignored
-    }
-  };
 
   const handleRealCashChange = (val: string) => {
     setPartialRealCash(val);
@@ -295,26 +282,10 @@ export default function RejectBookingPage({
                 <div className="flex items-start gap-2.5 min-w-[130px]">
                   <CreditCard className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-tight">
+                    <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-tight mb-1.5">
                       PNR
                     </p>
-                    <div className="flex items-center gap-1.5 mt-1">
-                      <span className="text-[13px] font-semibold text-slate-800 dark:text-slate-100 select-all">
-                        {pnrCode}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleCopyPnr}
-                        title="Copy PNR"
-                        className="p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                      >
-                        {copiedPnr ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-500" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </div>
+                    <ReferenceBadge label="PNR" value={pnrCode} tone="pnr" size="sm" hideLabel />
                   </div>
                 </div>
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Mail, ShieldCheck, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { ReferenceBadge } from './ReferenceBadge';
 import {
   evaluateCancellationPolicy,
   formatBookingStatusLabel,
@@ -132,9 +133,10 @@ export default function CancelBookingModal({
                   >
                     Cancel Booking
                   </h3>
-                  <p className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400">
-                    PNR {pnrCode} · Current Status: {formatBookingStatusLabel(booking.status)}
-                  </p>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px] font-medium text-slate-500 dark:text-slate-400">
+                    <ReferenceBadge label="PNR" value={pnrCode} tone="pnr" size="xs" />
+                    <span>Status: {formatBookingStatusLabel(booking.status)}</span>
+                  </div>
                 </div>
               </div>
               <button

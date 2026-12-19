@@ -6,6 +6,7 @@ import {
   CreditCard, Compass, Lightbulb, QrCode, Download, ShieldAlert, Check, Users, Coins
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { ReferenceBadge } from './ReferenceBadge';
 import { EurToInrTooltip } from './EurToInrTooltip';
 import { AllocateVendorModal, VendorAllocationPayload } from './AllocateVendorModal';
 import RejectBookingPage, { RejectBookingPayload } from './RejectBookingPage';
@@ -705,12 +706,19 @@ export default function BookingDetailsView({
 
         {/* Order Summary Metrics - Clean Responsive Grid Tiles */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <div className="flex items-center gap-1.5 text-slate-400 mb-2">
+          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between gap-1.5 min-w-0">
+            <div className="flex items-center gap-1.5 text-slate-400">
               <FileText className="w-3.5 h-3.5 shrink-0" />
               <span className="text-[10px] font-bold uppercase tracking-wider">Order ID</span>
             </div>
-            <span className="text-xs font-black text-slate-800 dark:text-slate-100 select-all break-all tabular-nums">{booking.order_number || booking.orderId || 'OD8229'}</span>
+            <ReferenceBadge
+              label="ID"
+              value={booking.order_number || booking.orderId || 'OD8229'}
+              tone="order"
+              size="xs"
+              hideLabel
+              onCopy={(val) => triggerToast(`Order ID copied: ${val}`, 'info')}
+            />
           </div>
           
           <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
@@ -1179,9 +1187,16 @@ export default function BookingDetailsView({
 
         {/* Travel Specs Grid - Clean Responsive Tiles */}
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <p className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">PNR</p>
-            <p className="font-extrabold text-slate-800 dark:text-slate-200 select-all">{booking.pnr_number || booking.bookingRef || 'BKWDWDOLOCH7'}</p>
+          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between gap-1.5 min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">PNR</p>
+            <ReferenceBadge
+              label="PNR"
+              value={booking.pnr_number || booking.bookingRef || 'BKWDWDOLOCH7'}
+              tone="pnr"
+              size="xs"
+              hideLabel
+              onCopy={(val) => triggerToast(`PNR copied: ${val}`, 'info')}
+            />
           </div>
           <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
             <p className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Travelers</p>
@@ -2418,26 +2433,26 @@ export default function BookingDetailsView({
 
           <div className="md:col-span-2 space-y-3.5 text-xs">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Booking Ref / PNR</p>
-                <div className="flex items-center justify-between">
-                  <span className="font-extrabold text-slate-800 dark:text-white select-all">{booking.bookingRef || booking.pnr_number || 'BK-8829'}</span>
-                  <button onClick={() => copyToClipboard(booking.bookingRef || 'BK-8829', 'Booking Ref')} className="text-brand hover:underline font-bold text-xs flex items-center gap-1 cursor-pointer">
-                    <Copy className="w-3 h-3" />
-                    Copy
-                  </button>
-                </div>
+              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between gap-2">
+                <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Booking Ref / PNR</p>
+                <ReferenceBadge
+                  label="PNR"
+                  value={booking.bookingRef || booking.pnr_number || 'BK-8829'}
+                  tone="pnr"
+                  size="sm"
+                  onCopy={(val) => triggerToast(`PNR copied: ${val}`, 'info')}
+                />
               </div>
 
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Order Number</p>
-                <div className="flex items-center justify-between">
-                  <span className="font-extrabold text-slate-800 dark:text-white select-all">{booking.order_number || booking.orderId || 'ORD-9912'}</span>
-                  <button onClick={() => copyToClipboard(booking.order_number || booking.orderId || 'ORD-9912', 'Order ID')} className="text-brand hover:underline font-bold text-xs flex items-center gap-1 cursor-pointer">
-                    <Copy className="w-3 h-3" />
-                    Copy
-                  </button>
-                </div>
+              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between gap-2">
+                <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Order Number</p>
+                <ReferenceBadge
+                  label="ID"
+                  value={booking.order_number || booking.orderId || 'ORD-9912'}
+                  tone="order"
+                  size="sm"
+                  onCopy={(val) => triggerToast(`Order ID copied: ${val}`, 'info')}
+                />
               </div>
             </div>
 

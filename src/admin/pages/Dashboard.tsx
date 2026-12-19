@@ -20,6 +20,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { ReferenceBadge } from '../components/ReferenceBadge';
 import { 
   AreaChart, 
   Area, 
@@ -498,8 +499,11 @@ export default function Dashboard() {
                   onClick={() => navigate(`/bookings?orderId=${encodeURIComponent(order.orderId)}`)}
                   className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group"
                 >
-                  <td className="py-3 px-3 font-mono font-bold text-blue-600 dark:text-sky-400 group-hover:underline">
-                    {order.pnr}
+                  <td className="py-3 px-3">
+                    <div className="flex flex-col items-start gap-1">
+                      <ReferenceBadge label="PNR" value={order.pnr} tone="pnr" size="xs" />
+                      <ReferenceBadge label="ID" value={order.orderId} tone="order" size="xs" />
+                    </div>
                   </td>
                   <td className="py-3 px-3">
                     <p className="font-semibold text-slate-800 dark:text-slate-200">{order.customer}</p>
@@ -532,10 +536,11 @@ export default function Dashboard() {
               onClick={() => navigate(`/bookings?orderId=${encodeURIComponent(order.orderId)}`)}
               className="w-full text-left p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition-colors cursor-pointer space-y-2"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-bold text-blue-600 dark:text-sky-400">
-                  {order.pnr}
-                </span>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <ReferenceBadge label="PNR" value={order.pnr} tone="pnr" size="xs" />
+                  <ReferenceBadge label="ID" value={order.orderId} tone="order" size="xs" />
+                </div>
                 <AdminStatusBadge status={normalizeStatusVariant(order.status)} label={order.status} />
               </div>
               <p className="text-xs font-bold text-slate-800 dark:text-slate-100 line-clamp-1">

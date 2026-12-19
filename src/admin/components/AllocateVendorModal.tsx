@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Copy, Users, Calendar, Check, ChevronDown } from 'lucide-react';
+import { X, Users, Calendar, ChevronDown } from 'lucide-react';
+import { ReferenceBadge } from './ReferenceBadge';
 
 interface Passenger {
   name: string;
@@ -65,7 +66,6 @@ export function AllocateVendorModal({ isOpen, onClose, booking, onSave }: Alloca
   const [description, setDescription] = useState('');
   const [bestService, setBestService] = useState('');
   const [payableAmount, setPayableAmount] = useState('');
-  const [copied, setCopied] = useState(false);
 
   // Sync state if booking prop changes
   useEffect(() => {
@@ -100,12 +100,6 @@ export function AllocateVendorModal({ isOpen, onClose, booking, onSave }: Alloca
       }
     }
   }, [booking]);
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(booking.bookingRef);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
 
   const handleSave = () => {
     const parsedAmount = parseFloat(payableAmount.replace(/[^0-9.]/g, ''));
@@ -189,20 +183,11 @@ export function AllocateVendorModal({ isOpen, onClose, booking, onSave }: Alloca
           {/* Booking Info Header Row */}
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-lg sm:text-[22px] font-medium tracking-tight text-slate-900 dark:text-slate-100 truncate tabular-nums">{booking.bookingRef}</span>
-                <button 
-                  type="button"
-                  onClick={handleCopy} 
-                  title="Copy booking reference"
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
-                >
-                  {copied ? (
-                    <Check className="w-4 h-4 text-emerald-500" />
-                  ) : (
-                    <Copy className="w-4 h-4" />
-                  )}
-                </button>
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <ReferenceBadge label="PNR" value={booking.bookingRef} tone="pnr" size="sm" />
+                {booking.orderId && (
+                  <ReferenceBadge label="ID" value={booking.orderId} tone="order" size="sm" />
+                )}
               </div>
               <span className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${badgeStyle} tracking-wide shrink-0`}>
                 {badgeText}

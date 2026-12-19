@@ -10,7 +10,6 @@ import {
   AlertCircle,
   Download,
   Check,
-  Copy,
   ArrowRight,
   ArrowUpDown,
   X,
@@ -22,6 +21,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { ReferenceBadge } from '../components/ReferenceBadge';
 import BookingDetailsView, {
   BookingTransitionRequest,
   BookingTransitionResponse,
@@ -204,9 +204,6 @@ export default function Bookings() {
   // Creation Modal State
   const [createModalMode, setCreateModalMode] = useState<CreateOrderMode | null>(null);
 
-  // Copy Feedback State
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
@@ -362,32 +359,6 @@ export default function Bookings() {
           ? 'Orders Notice'
           : 'Orders Updated',
     });
-  };
-
-  const handleCopy = async (text: string, key: string, label: string) => {
-    if (!text || text === '--') return;
-    try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        const el = document.createElement('textarea');
-        el.value = text;
-        el.style.position = 'fixed';
-        el.style.opacity = '0';
-        document.body.appendChild(el);
-        el.focus();
-        el.select();
-        document.execCommand('copy');
-        document.body.removeChild(el);
-      }
-      setCopiedKey(key);
-      triggerToast(`${label} copied: ${text}`, 'info');
-      setTimeout(() => {
-        setCopiedKey((prev) => (prev === key ? null : prev));
-      }, 1800);
-    } catch {
-      triggerToast(`Could not copy ${label}.`, 'error');
-    }
   };
 
   const saveBookingToBackend = async (
@@ -1953,7 +1924,13 @@ export default function Bookings() {
     filteredAndSortedBookings.every((b) => selectedIds.has(b.id));
 
   return (
-    <div className="w-full max-w-[1440px] mx-auto pb-20 md:pb-10 space-y-5 font-sans">
+    <div
+      className={`w-full max-w-[1440px] mx-auto flex-1 flex flex-col space-y-5 font-sans ${
+        paginatedBookings.length === 0 && !(isRefreshing && bookings.length === 0)
+          ? 'pb-4 md:pb-2'
+          : 'pb-20 md:pb-10'
+      }`}
+    >
       {fetchError && (
         <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 px-4 py-3 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-medium">
           <div className="flex items-center gap-2">
@@ -2359,7 +2336,7 @@ export default function Bookings() {
       </div>
 
       {/* Row 4: Two-Row Horizontal Order Cards Feed */}
-      <div className="space-y-3.5">
+      <div className="flex-1 flex flex-col space-y-3.5">
         {isRefreshing && bookings.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 rounded-xl p-4">
             <TableSkeleton rows={5} cols={4} />
@@ -2373,8 +2350,6 @@ export default function Bookings() {
               const paid = getOrderPaid(booking);
               const balance = Math.max(0, total - paid);
               const paidPercent = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
-              const orderCopyKey = `order-${booking.id}`;
-              const pnrCopyKey = `pnr-${booking.id}`;
 
               return (
                 <article
@@ -2401,26 +2376,13 @@ export default function Bookings() {
                       )}
 
                       <div className="sm:pr-5 sm:border-r border-slate-200/80 dark:border-slate-700/80 min-w-0">
-                        <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
-                          Order ID
-                        </p>
-                        <div className="mt-1 flex items-center gap-1.5">
-                          <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white tabular-nums truncate">
-                            {booking.orderId}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(booking.orderId, orderCopyKey, 'Order ID')}
-                            aria-label={`Copy order ID ${booking.orderId}`}
-                            className="text-slate-400 hover:text-[#0b66f5] dark:hover:text-blue-400 transition-colors cursor-pointer shrink-0"
-                          >
-                            {copiedKey === orderCopyKey ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
+                        <ReferenceBadge
+                          label="ID"
+                          value={booking.orderId}
+                          tone="order"
+                          size="sm"
+                          onCopy={(val) => triggerToast(`Order ID copied: ${val}`, 'info')}
+                        />
                       </div>
 
                       <div className="sm:pr-5 sm:border-r border-slate-200/80 dark:border-slate-700/80 min-w-0">
@@ -2499,28 +2461,17 @@ export default function Bookings() {
                     {/* Middle: PNR & Travelers */}
                     <div className="grid grid-cols-2 lg:flex lg:items-center gap-6 lg:w-[22%] shrink-0">
                       <div className="min-w-0">
-                        <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
+                        <p className="text-[10.5px] font-medium text-slate-400 dark:text-slate-500 leading-none mb-1.5">
                           PNR
                         </p>
-                        <div className="mt-1.5 flex items-center gap-1.5">
-                          <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white tracking-wide tabular-nums truncate">
-                            {booking.bookingRef || '—'}
-                          </span>
-                          {booking.bookingRef && (
-                            <button
-                              type="button"
-                              onClick={() => handleCopy(booking.bookingRef, pnrCopyKey, 'PNR')}
-                              aria-label={`Copy PNR ${booking.bookingRef}`}
-                              className="text-slate-400 hover:text-[#0b66f5] dark:hover:text-blue-400 transition-colors cursor-pointer shrink-0"
-                            >
-                              {copiedKey === pnrCopyKey ? (
-                                <Check className="w-3.5 h-3.5 text-emerald-600" />
-                              ) : (
-                                <Copy className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                          )}
-                        </div>
+                        <ReferenceBadge
+                          label="PNR"
+                          value={booking.bookingRef}
+                          tone="pnr"
+                          size="sm"
+                          hideLabel
+                          onCopy={(val) => triggerToast(`PNR copied: ${val}`, 'info')}
+                        />
                       </div>
 
                       <div className="min-w-0">
@@ -2612,23 +2563,87 @@ export default function Bookings() {
             </div>
           </>
         ) : (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 rounded-xl py-16 px-6 text-center flex flex-col items-center justify-center">
-            <div className="w-12 h-12 rounded-xl bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-400 flex items-center justify-center mb-3">
-              <Ticket className="w-5 h-5" strokeWidth={1.9} />
-            </div>
-            <p className="text-sm font-semibold text-slate-900 dark:text-white">
+          <div className="flex-1 w-full min-h-[380px] sm:min-h-[460px] flex flex-col items-center justify-center px-6 py-16 text-center select-none">
+            {/* Soft Empty-Inbox Illustration */}
+            <svg
+              viewBox="0 0 120 104"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+              className="w-28 h-24 mb-4 text-slate-300 dark:text-slate-600"
+            >
+              {/* Floating speech bubble */}
+              <path
+                d="M84 12C95.046 12 104 19.611 104 29C104 38.389 95.046 46 84 46C80.916 46 77.994 45.407 75.388 44.349L66 47.5L68.426 40.312C65.654 37.33 64 33.347 64 29C64 19.611 72.954 12 84 12Z"
+                className="fill-slate-200/80 dark:fill-slate-700/70"
+              />
+              <circle cx="77" cy="29" r="2.2" className="fill-white dark:fill-slate-900" />
+              <circle cx="84" cy="29" r="2.2" className="fill-white dark:fill-slate-900" />
+              <circle cx="91" cy="29" r="2.2" className="fill-white dark:fill-slate-900" />
+
+              {/* Document sheet inside tray */}
+              <rect
+                x="33"
+                y="34"
+                width="48"
+                height="48"
+                rx="4"
+                className="fill-slate-100 dark:fill-slate-800/90"
+              />
+              <rect
+                x="41"
+                y="43"
+                width="32"
+                height="13"
+                rx="2"
+                className="fill-slate-200/90 dark:fill-slate-700"
+              />
+              <rect
+                x="41"
+                y="62"
+                width="32"
+                height="3.5"
+                rx="1.75"
+                className="fill-slate-200/90 dark:fill-slate-700"
+              />
+              <rect
+                x="41"
+                y="69"
+                width="22"
+                height="3.5"
+                rx="1.75"
+                className="fill-slate-200/90 dark:fill-slate-700"
+              />
+
+              {/* Inbox tray back rim */}
+              <path
+                d="M21 71L33 64H81L93 71V87C93 90.314 90.314 93 87 93H27C23.686 93 21 90.314 21 87V71Z"
+                className="fill-slate-200 dark:fill-slate-700/80"
+              />
+              {/* Inbox tray front cutout */}
+              <path
+                d="M21 71H42C42 76.523 46.477 81 52 81H62C67.523 81 72 76.523 72 71H93V87C93 90.314 90.314 93 87 93H27C23.686 93 21 90.314 21 87V71Z"
+                className="fill-slate-300/90 dark:fill-slate-600/80"
+              />
+            </svg>
+
+            <h3 className="text-[15px] font-semibold text-slate-600 dark:text-slate-300 tracking-tight">
               {selectedOrderSystemTab === 'old_system'
-                ? 'No old system orders found'
-                : 'No orders match your search or filters'}
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">
-              Try clearing active filters or create a new offline or custom booking.
+                ? 'No Old System Orders Found'
+                : 'No Orders Found'}
+            </h3>
+            <p className="text-xs text-slate-400 dark:text-slate-500 mt-1.5 max-w-sm">
+              {activeFilterCount > 0 || searchQuery.trim() !== ''
+                ? 'Try adjusting your search or clearing active filters to see matching orders.'
+                : selectedOrderSystemTab === 'old_system'
+                ? 'Legacy bookings migrated from the previous system will appear here.'
+                : 'Orders will appear here once customers book or you create a new booking.'}
             </p>
             {(activeFilterCount > 0 || searchQuery.trim() !== '') && (
               <button
                 type="button"
                 onClick={clearAllFilters}
-                className="mt-4 h-9 px-4 text-xs font-semibold text-white bg-[#0b66f5] hover:bg-[#0955cf] rounded-lg transition-colors cursor-pointer"
+                className="mt-5 h-9 px-4 text-xs font-semibold text-white bg-[#0b66f5] hover:bg-[#0955cf] rounded-lg transition-colors cursor-pointer select-auto shadow-xs"
               >
                 Reset filters
               </button>

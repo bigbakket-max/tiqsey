@@ -891,7 +891,7 @@ export default function AdminLayout() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.18, ease: ADMIN_EASE }}
-                className="w-full min-w-0"
+                className="w-full min-w-0 min-h-full flex flex-col"
               >
                 <Outlet />
               </motion.div>
