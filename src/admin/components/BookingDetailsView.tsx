@@ -222,7 +222,18 @@ export default function BookingDetailsView({
       newStatus: normalizeBookingStatus(booking.status),
     },
   ]);
-  const [showAllHistory, setShowAllHistory] = useState(true);
+  const [showAllHistory, setShowAllHistory] = useState(false);
+
+  useEffect(() => {
+    if (!showAllHistory) return;
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowAllHistory(false);
+      }
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [showAllHistory]);
 
   useEffect(() => {
     if (!showActionMenu) return;
@@ -3470,44 +3481,90 @@ export default function BookingDetailsView({
         </div>
 
         <div className="border-t border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900">
-          <div className="px-5 sm:px-6 py-3.5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
+          <div className="px-5 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
               <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Action History
               </h4>
               <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                 · {auditLogs.length} {auditLogs.length === 1 ? 'event' : 'events'}
               </span>
+              {auditLogs[0] && (
+                <span className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
+                  · Latest: <span className="font-medium text-slate-600 dark:text-slate-300">{auditLogs[0].title}</span>{' '}
+                  <span className="font-mono tabular-nums">({auditLogs[0].time})</span>
+                </span>
+              )}
             </div>
             <button
               type="button"
-              onClick={() => setShowAllHistory(!showAllHistory)}
-              className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer shrink-0"
+              onClick={() => setShowAllHistory(true)}
+              className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer shrink-0 inline-flex items-center justify-center gap-1.5"
             >
-              {showAllHistory ? 'Hide History' : 'Show History'}
+              <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
+              Show History
             </button>
           </div>
+        </div>
 
-          <AnimatePresence initial={false}>
-            {showAllHistory && (
+        {/* Action History Popup Modal */}
+        <AnimatePresence>
+          {showAllHistory && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={() => setShowAllHistory(false)}
+              className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="action-history-modal-title"
+            >
               <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.22, ease: 'easeInOut' }}
-                className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
+                initial={{ opacity: 0, scale: 0.96, y: 8 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: 8 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-2xl max-h-[85vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden flex flex-col"
               >
-                <div className="max-h-[280px] overflow-y-auto px-5 sm:px-6 divide-y divide-slate-100 dark:divide-slate-800/80 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-slate-700 [&::-webkit-scrollbar-thumb]:rounded-full">
-                  <AnimatePresence initial={false}>
-                    {auditLogs.map((log, idx) => (
-                      <motion.div
-                        key={log.id}
-                        initial={{ opacity: 0, y: -6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0 }}
-                        transition={{ duration: 0.2, delay: idx * 0.025 }}
-                        className="py-3 flex flex-col gap-1 text-xs"
+                <div className="px-5 sm:px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                      <Clock className="w-[18px] h-[18px]" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3
+                        id="action-history-modal-title"
+                        className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight"
                       >
+                        Action History &amp; Audit Log
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums truncate">
+                        {normalizeOrderId(booking.order_number || booking.orderId, booking.id)} · {auditLogs.length}{' '}
+                        {auditLogs.length === 1 ? 'event' : 'events'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllHistory(false)}
+                    aria-label="Close action history"
+                    className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-2 divide-y divide-slate-100 dark:divide-slate-800/80 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-slate-700 [&::-webkit-scrollbar-thumb]:rounded-full">
+                  {auditLogs.length === 0 ? (
+                    <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+                      No history events recorded yet.
+                    </div>
+                  ) : (
+                    auditLogs.map((log) => (
+                      <div key={log.id} className="py-3.5 flex flex-col gap-1.5 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2 min-w-0">
                             <span className={`w-2 h-2 rounded-full shrink-0 ${log.color}`} aria-hidden="true" />
@@ -3562,14 +3619,24 @@ export default function BookingDetailsView({
                             )}
                           </div>
                         )}
-                      </motion.div>
-                    ))}
-                  </AnimatePresence>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="px-5 sm:px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 flex items-center justify-end shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllHistory(false)}
+                    className="h-9 px-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                  >
+                    Close
+                  </button>
                 </div>
               </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
 
       {/* 14. RESELLER INFORMATION COLLAPSIBLE CARD */}
