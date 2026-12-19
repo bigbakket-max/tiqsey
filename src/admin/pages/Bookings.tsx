@@ -2302,23 +2302,23 @@ export default function Bookings() {
             {activeFilterChips.map((chip, idx) => (
               <span
                 key={`${chip.type}-${chip.value}-${idx}`}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium"
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-[#0b66f5] dark:border-blue-400 text-[#0b66f5] dark:text-blue-300 font-medium shadow-2xs"
               >
                 <span>{chip.label}</span>
                 <button
                   type="button"
                   onClick={() => handleRemoveChip(chip)}
                   aria-label={`Remove ${chip.label} filter`}
-                  className="text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                  className="text-[#0b66f5]/80 hover:text-[#0955cf] dark:text-blue-300/80 dark:hover:text-blue-200 hover:bg-[#edf4ff] dark:hover:bg-blue-500/20 rounded p-0.5 transition-colors cursor-pointer inline-flex items-center justify-center"
                 >
-                  <X className="w-3 h-3" />
+                  <X className="w-3.5 h-3.5" strokeWidth={2.25} />
                 </button>
               </span>
             ))}
             <button
               type="button"
               onClick={clearAllFilters}
-              className="text-xs font-medium text-[#0b66f5] hover:underline cursor-pointer px-1"
+              className="text-xs font-semibold text-slate-600 hover:text-[#0b66f5] dark:text-slate-400 dark:hover:text-blue-300 hover:underline cursor-pointer px-1.5 py-1 transition-colors"
             >
               Clear all
             </button>
