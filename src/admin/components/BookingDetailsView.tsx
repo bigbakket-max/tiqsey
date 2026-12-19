@@ -2189,205 +2189,352 @@ export default function BookingDetailsView({
         })()}
 
       {/* 5. PAYMENT INFORMATION CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-6">
-        <div className="flex items-center gap-2.5">
-          <span className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
-            <DollarSign className="w-5 h-5" />
-          </span>
-          <div>
-            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Payment Information</h3>
-            <p className="text-xs text-slate-400">Financial breakdown, collected amounts, and payment parts</p>
-          </div>
-        </div>
+      {(() => {
+        const payCurrency = (booking.paymentCurrency || 'USD').toUpperCase();
+        const totalAmt =
+          booking.paymentPrice !== undefined
+            ? Number(booking.paymentPrice)
+            : Number(booking.totalPrice || 0);
+        const normPayStatus = normalizeBookingStatus(booking.status);
+        const rawPayLower = String(booking.status || '').toLowerCase().trim();
+        const isPayCancelled = normPayStatus === 'cancelled';
+        const isPayRejected = normPayStatus === 'rejected';
+        const isPayRefunded = normPayStatus === 'refunded';
+        const isPayDue = normPayStatus === 'payment_due' || rawPayLower === 'partial_paid';
+        const isPayVoided = isPayCancelled || isPayRejected || isPayRefunded;
 
-        <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
+        const collectedAmt = isPayDue
+          ? Math.max(0, Math.min(totalAmt, Number(booking.collectedAmount || 0)))
+          : isPayVoided
+          ? 0
+          : totalAmt;
+        const pendingAmt = isPayVoided ? 0 : Math.max(0, totalAmt - collectedAmt);
+        const refundedAmt = isPayRefunded ? totalAmt : 0;
+        const authorizedAmt = 0;
 
-        {/* Payment Metrics Cards Grid */}
-        <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-5 gap-3.5">
-          {/* Total Amount */}
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <p className="text-slate-400 dark:text-slate-500 text-[10px] font-black uppercase tracking-wider mb-2">TOTAL AMOUNT</p>
-            <p className="font-extrabold text-[#e3000f] text-base">
-              <EurToInrTooltip 
-                amount={booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 66)} 
-                bookingDate={booking.bookingDate} 
-                currency={booking.paymentCurrency || "USD"}
-              >
-                {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                  new Intl.NumberFormat('en-US', {
-                    style: 'currency',
-                    currency: booking.paymentCurrency,
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2
-                  }).format(booking.paymentPrice)
-                ) : (
-                  `USD ${booking.totalPrice || 66}`
-                )}
-              </EurToInrTooltip>
-            </p>
-          </div>
+        const collectedPct =
+          totalAmt > 0 ? Math.min(100, Math.round((collectedAmt / totalAmt) * 100)) : 100;
+        const pendingPct =
+          totalAmt > 0 ? Math.min(100, Math.round((pendingAmt / totalAmt) * 100)) : 0;
 
-          {/* Collected */}
-          <div className="relative bg-slate-50/80 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <span className="absolute top-3 right-3 text-[10px] font-black text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md">
-              100.00%
-            </span>
-            <div>
-              <p className="text-slate-400 dark:text-slate-500 text-[10px] font-black uppercase tracking-wider mb-2">COLLECTED</p>
-              <p className="font-extrabold text-slate-900 dark:text-white text-base">
-                <EurToInrTooltip 
-                  amount={booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.collectedAmount ?? booking.totalPrice ?? 66)} 
-                  bookingDate={booking.bookingDate} 
-                  currency={booking.paymentCurrency || "USD"}
-                >
-                  {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                    new Intl.NumberFormat('en-US', {
-                      style: 'currency',
-                      currency: booking.paymentCurrency,
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2
-                    }).format(booking.paymentPrice)
-                  ) : (
-                    `USD ${booking.collectedAmount ?? booking.totalPrice ?? 66}`
-                  )}
-                </EurToInrTooltip>
-              </p>
-            </div>
-          </div>
+        const fmtCurrency = (val: number) => {
+          try {
+            return new Intl.NumberFormat('en-US', {
+              style: 'currency',
+              currency: payCurrency,
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            }).format(val);
+          } catch {
+            return `${payCurrency} ${val.toFixed(2)}`;
+          }
+        };
 
-          {/* Pending */}
-          <div className="relative bg-slate-50/80 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <span className="absolute top-3 right-3 text-[10px] font-black text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md">
-              0.00%
-            </span>
-            <div>
-              <p className="text-slate-400 dark:text-slate-500 text-[10px] font-black uppercase tracking-wider mb-2">PENDING</p>
-              <p className="font-extrabold text-slate-900 dark:text-white text-base">{booking.paymentCurrency || "USD"} 0</p>
-            </div>
-          </div>
+        const paymentRefId = 'chk_d99p9h7hhjpr05ekuh80';
+        const partDate = (booking.bookingDate || '30 Jun 2026').trim();
 
-          {/* Authorized Amount */}
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <p className="text-slate-400 dark:text-slate-500 text-[10px] font-black uppercase tracking-wider mb-2">AUTHORIZED AMOUNT</p>
-            <p className="font-extrabold text-slate-900 dark:text-white text-base">{booking.paymentCurrency || "USD"} 0</p>
-          </div>
+        const partStatusMeta = isPayCancelled
+          ? {
+              label: 'Cancelled',
+              cls: 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-300 border-red-200/80 dark:border-red-500/30',
+              barCls: 'bg-red-600 dark:bg-red-500',
+              barWidth: 100,
+            }
+          : isPayRejected
+          ? {
+              label: 'Rejected',
+              cls: 'bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-200/80 dark:border-orange-500/30',
+              barCls: 'bg-orange-500 dark:bg-orange-400',
+              barWidth: 100,
+            }
+          : isPayRefunded
+          ? {
+              label: 'Refunded',
+              cls: 'bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-200/80 dark:border-purple-500/30',
+              barCls: 'bg-purple-500 dark:bg-purple-400',
+              barWidth: 100,
+            }
+          : isPayDue && pendingAmt > 0
+          ? {
+              label: collectedAmt > 0 ? 'Partial' : 'Pending',
+              cls: 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-500/30',
+              barCls: 'bg-amber-500',
+              barWidth: collectedPct,
+            }
+          : {
+              label: 'Paid',
+              cls: 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30',
+              barCls: 'bg-emerald-600 dark:bg-emerald-500',
+              barWidth: 100,
+            };
 
-          {/* Refunded */}
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <p className="text-slate-400 dark:text-slate-500 text-[10px] font-black uppercase tracking-wider mb-2">REFUNDED</p>
-            <p className="font-extrabold text-slate-400 text-base">N.A.</p>
-          </div>
-        </div>
-
-        <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
-
-        {/* Payment Parts List Section */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider text-[11px] pt-1">
-            <CreditCard className="w-4 h-4 text-[#94a3b8]" />
-            <span>PAYMENT PARTS</span>
-          </div>
-
-          {/* Mobile Stacked Card for Payment Parts (< lg) */}
-          <div className="lg:hidden bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 rounded-xl p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200/70 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Part #1</span>
-                <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 text-[10px] font-black tracking-wider uppercase">
-                  PAID
-                </span>
+        return (
+          <section
+            aria-label="Payment information"
+            className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
+          >
+            {/* Header */}
+            <div className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <DollarSign className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-[15px] font-bold text-slate-900 dark:text-white tracking-tight leading-snug">
+                    Payment Information
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Financial breakdown, collected balance, and payment schedule
+                  </p>
+                </div>
               </div>
-              <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">
-                <EurToInrTooltip 
-                  amount={booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 66)} 
-                  bookingDate={booking.bookingDate} 
-                  currency={booking.paymentCurrency || "USD"}
-                >
-                  {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                    new Intl.NumberFormat('en-US', {
-                      style: 'currency',
-                      currency: booking.paymentCurrency,
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2
-                    }).format(booking.paymentPrice)
-                  ) : (
-                    `USD ${booking.totalPrice || 66}`
-                  )}
-                </EurToInrTooltip>
+
+              <span
+                className={`inline-flex items-center self-start sm:self-auto px-2.5 py-1 rounded-md border text-[11px] font-semibold whitespace-nowrap ${partStatusMeta.cls}`}
+              >
+                {partStatusMeta.label}
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <p className="text-[10px] font-bold uppercase text-slate-400">Paid On</p>
-                <p className="font-semibold text-slate-700 dark:text-slate-300 tabular-nums mt-0.5">{booking.bookingDate || '30 Jun 2026'}</p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase text-slate-400">Due Date</p>
-                <p className="font-semibold text-slate-700 dark:text-slate-300 tabular-nums mt-0.5">{booking.bookingDate || '30 Jun 2026'}</p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase text-slate-400">Pay To</p>
-                <p className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">portal</p>
-              </div>
-              <div className="col-span-2">
-                <p className="text-[10px] font-bold uppercase text-slate-400">Collected in Payment</p>
-                <p className="font-mono text-[#e3000f] font-bold select-all break-all mt-0.5">chk_d9119e3p124cb543ns8g</p>
+
+            {/* Slim Collection Progress Track */}
+            <div className="px-5 sm:px-6 pb-4">
+              <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${partStatusMeta.barCls}`}
+                  style={{ width: `${partStatusMeta.barWidth}%` }}
+                />
               </div>
             </div>
-          </div>
 
-          {/* Desktop Table for Payment Parts (>= lg) */}
-          <div className="hidden lg:block overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="text-[#94a3b8] dark:text-slate-500 font-bold uppercase tracking-wider text-[10px] border-b border-slate-100 dark:border-slate-800 pb-3">
-                  <th className="pb-3 pr-3 font-bold">PART</th>
-                  <th className="pb-3 px-3 font-bold">AMOUNT</th>
-                  <th className="pb-3 px-3 font-bold">PAID ON</th>
-                  <th className="pb-3 px-3 font-bold">DUE DATE</th>
-                  <th className="pb-3 px-3 font-bold">STATUS</th>
-                  <th className="pb-3 px-3 font-bold">PAY TO</th>
-                  <th className="pb-3 pl-3 font-bold">COLLECTED IN PAYMENT</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-semibold text-slate-700 dark:text-slate-300">
-                <tr className="hover:bg-slate-50/50 dark:hover:bg-slate-950/20 transition-colors">
-                  <td className="py-4 pr-3 font-medium text-slate-600 dark:text-slate-400 tabular-nums">1</td>
-                  <td className="py-4 px-3 font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">
-                    <EurToInrTooltip 
-                      amount={booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 66)} 
-                      bookingDate={booking.bookingDate} 
-                      currency={booking.paymentCurrency || "USD"}
-                    >
-                      {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                        new Intl.NumberFormat('en-US', {
-                          style: 'currency',
-                          currency: booking.paymentCurrency,
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2
-                        }).format(booking.paymentPrice)
-                      ) : (
-                        `USD ${booking.totalPrice || 66}`
-                      )}
-                    </EurToInrTooltip>
-                  </td>
-                  <td className="py-4 px-3 font-medium text-slate-600 dark:text-slate-400 tabular-nums">{booking.bookingDate || '30 Jun 2026'}</td>
-                  <td className="py-4 px-3 font-medium text-slate-600 dark:text-slate-400 tabular-nums">{booking.bookingDate || '30 Jun 2026'}</td>
-                  <td className="py-4 px-3">
-                    <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 text-[10px] font-black tracking-wider uppercase">
-                      PAID
+            {/* Hairline-divided KPI Strip (no nested cards) */}
+            <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30">
+              {/* Total Amount */}
+              <div className="px-5 sm:px-6 py-4 flex flex-col gap-1 min-w-0">
+                <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Total Amount
+                </dt>
+                <dd className="text-[15px] font-bold font-mono tabular-nums text-slate-900 dark:text-white whitespace-nowrap">
+                  <EurToInrTooltip
+                    amount={totalAmt}
+                    bookingDate={booking.bookingDate}
+                    currency={payCurrency}
+                  >
+                    {fmtCurrency(totalAmt)}
+                  </EurToInrTooltip>
+                </dd>
+                <dd className="text-[11px] text-slate-400 dark:text-slate-500">Order total</dd>
+              </div>
+
+              {/* Collected */}
+              <div className="px-5 py-4 border-l border-slate-200/70 dark:border-slate-800 flex flex-col gap-1 min-w-0">
+                <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Collected
+                </dt>
+                <dd className="text-[15px] font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                  <EurToInrTooltip
+                    amount={collectedAmt}
+                    bookingDate={booking.bookingDate}
+                    currency={payCurrency}
+                  >
+                    {fmtCurrency(collectedAmt)}
+                  </EurToInrTooltip>
+                </dd>
+                <dd className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                  {collectedPct}% of total
+                </dd>
+              </div>
+
+              {/* Pending */}
+              <div className="px-5 py-4 border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 flex flex-col gap-1 min-w-0">
+                <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Pending
+                </dt>
+                <dd
+                  className={`text-[15px] font-bold font-mono tabular-nums whitespace-nowrap ${
+                    pendingAmt > 0
+                      ? 'text-amber-700 dark:text-amber-400'
+                      : 'text-slate-900 dark:text-white'
+                  }`}
+                >
+                  {fmtCurrency(pendingAmt)}
+                </dd>
+                <dd className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                  {pendingAmt > 0 ? `${pendingPct}% balance due` : 'No balance due'}
+                </dd>
+              </div>
+
+              {/* Authorized Amount */}
+              <div className="px-5 py-4 border-t lg:border-t-0 border-l sm:border-l-0 lg:border-l border-slate-200/70 dark:border-slate-800 flex flex-col gap-1 min-w-0">
+                <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Authorized
+                </dt>
+                <dd className="text-[15px] font-semibold font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                  {fmtCurrency(authorizedAmt)}
+                </dd>
+                <dd className="text-[11px] text-slate-400 dark:text-slate-500">Hold amount</dd>
+              </div>
+
+              {/* Refunded */}
+              <div className="col-span-2 sm:col-span-1 px-5 sm:pr-6 py-4 border-t lg:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 flex flex-col gap-1 min-w-0">
+                <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Refunded
+                </dt>
+                <dd
+                  className={`text-[15px] font-mono tabular-nums whitespace-nowrap ${
+                    refundedAmt > 0
+                      ? 'font-bold text-purple-700 dark:text-purple-400'
+                      : 'font-medium text-slate-400 dark:text-slate-500'
+                  }`}
+                >
+                  {refundedAmt > 0 ? fmtCurrency(refundedAmt) : '—'}
+                </dd>
+                <dd className="text-[11px] text-slate-400 dark:text-slate-500">
+                  {refundedAmt > 0 ? 'Returned to guest' : 'No refunds issued'}
+                </dd>
+              </div>
+            </dl>
+
+            {/* Payment Parts Section */}
+            <div className="border-t border-slate-100 dark:border-slate-800">
+              <div className="px-5 sm:px-6 py-3 flex items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-950/30 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CreditCard className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <h4 className="text-[13px] font-semibold text-slate-900 dark:text-white">
+                    Payment Parts
+                  </h4>
+                  <span className="text-xs text-slate-400 dark:text-slate-500 font-mono tabular-nums">
+                    1 part
+                  </span>
+                </div>
+                <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
+                  {payCurrency}
+                </span>
+              </div>
+
+              {/* Mobile Stacked View (< md) */}
+              <div className="md:hidden px-5 py-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[13px] font-semibold text-slate-900 dark:text-white font-mono tabular-nums">
+                      Part #1
                     </span>
-                  </td>
-                  <td className="py-4 px-3 font-medium text-slate-600 dark:text-slate-400">portal</td>
-                  <td className="py-4 pl-3 font-mono text-[#e3000f] font-bold select-all">
-                    chk_d9119e3p124cb543ns8g
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold ${partStatusMeta.cls}`}
+                    >
+                      {partStatusMeta.label}
+                    </span>
+                  </div>
+                  <span className="text-sm font-bold font-mono tabular-nums text-slate-900 dark:text-white">
+                    <EurToInrTooltip
+                      amount={totalAmt}
+                      bookingDate={booking.bookingDate}
+                      currency={payCurrency}
+                    >
+                      {fmtCurrency(totalAmt)}
+                    </EurToInrTooltip>
+                  </span>
+                </div>
+
+                <dl className="grid grid-cols-2 gap-3 text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div>
+                    <dt className="text-[11px] text-slate-500 dark:text-slate-400">Paid On</dt>
+                    <dd className="font-mono tabular-nums text-slate-800 dark:text-slate-200 mt-0.5">
+                      {isPayDue && collectedAmt === 0 ? '—' : partDate}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-slate-500 dark:text-slate-400">Due Date</dt>
+                    <dd className="font-mono tabular-nums text-slate-800 dark:text-slate-200 mt-0.5">
+                      {partDate}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-slate-500 dark:text-slate-400">Pay To</dt>
+                    <dd className="font-medium text-slate-800 dark:text-slate-200 mt-0.5">
+                      Portal
+                    </dd>
+                  </div>
+                  <div className="col-span-2 min-w-0">
+                    <dt className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Payment Reference
+                    </dt>
+                    <dd className="mt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(paymentRefId, 'Payment reference copied')}
+                        className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-[#0b66f5] dark:hover:text-blue-400 transition-colors cursor-pointer break-all text-left"
+                      >
+                        <span>{paymentRefId}</span>
+                        <Copy className="w-3 h-3 text-slate-400 shrink-0" />
+                      </button>
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              {/* Desktop Ledger Table (>= md) */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <th className="py-2.5 pl-6 pr-4 font-medium">Part</th>
+                      <th className="py-2.5 px-4 font-medium text-right">Amount</th>
+                      <th className="py-2.5 px-4 font-medium">Paid On</th>
+                      <th className="py-2.5 px-4 font-medium">Due Date</th>
+                      <th className="py-2.5 px-4 font-medium">Status</th>
+                      <th className="py-2.5 px-4 font-medium">Pay To</th>
+                      <th className="py-2.5 pl-4 pr-6 font-medium text-right">Payment Reference</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors">
+                      <td className="py-3.5 pl-6 pr-4 font-mono tabular-nums text-[13px] font-medium text-slate-600 dark:text-slate-400">
+                        #1
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono tabular-nums text-[13px] font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                        <EurToInrTooltip
+                          amount={totalAmt}
+                          bookingDate={booking.bookingDate}
+                          currency={payCurrency}
+                        >
+                          {fmtCurrency(totalAmt)}
+                        </EurToInrTooltip>
+                      </td>
+                      <td className="py-3.5 px-4 font-mono tabular-nums text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        {isPayDue && collectedAmt === 0 ? '—' : partDate}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono tabular-nums text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        {partDate}
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold ${partStatusMeta.cls}`}
+                        >
+                          {partStatusMeta.label}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-xs font-medium text-slate-700 dark:text-slate-300">
+                        Portal
+                      </td>
+                      <td className="py-3.5 pl-4 pr-6 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => copyToClipboard(paymentRefId, 'Payment reference copied')}
+                          title={`Copy ${paymentRefId}`}
+                          className="group inline-flex items-center gap-1.5 font-mono text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-[#0b66f5] dark:hover:text-blue-400 transition-colors cursor-pointer"
+                        >
+                          <span>{paymentRefId}</span>
+                          <Copy className="w-3 h-3 text-slate-400 group-hover:text-[#0b66f5] dark:group-hover:text-blue-400 shrink-0" />
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* 6. RELATED BOOKINGS COLLAPSIBLE CARD */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-sm">
@@ -2437,124 +2584,188 @@ export default function BookingDetailsView({
 
       {/* 9. BOOKING'S NET PROFIT STATS BOX */}
       {(() => {
-        const currencyToUse = booking.paymentCurrency || "USD";
-        const paid = booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 66);
+        const currencyToUse = (booking.paymentCurrency || 'USD').toUpperCase();
+        const paid =
+          booking.paymentPrice !== undefined
+            ? Number(booking.paymentPrice)
+            : Number(booking.totalPrice || 66);
         const pg = parseFloat((paid * 0.04).toFixed(2));
-        const parsedVendorPayable = parseFloat(String(booking.vendorPayable || '').replace(/[^0-9.]/g, ''));
-        const vendorCost = !isNaN(parsedVendorPayable) && parsedVendorPayable > 0 ? parsedVendorPayable : 0;
-        const isCancelled = booking.status === 'cancelled' || booking.status === 'rejected';
-        const refunded = isCancelled ? paid : 0;
-        const refundPg = isCancelled ? pg : 0;
+        const parsedVendorPayable = parseFloat(
+          String(booking.vendorPayable || '').replace(/[^0-9.]/g, '')
+        );
+        const vendorCost =
+          !isNaN(parsedVendorPayable) && parsedVendorPayable > 0 ? parsedVendorPayable : 0;
+        const normProfitStatus = normalizeBookingStatus(booking.status);
+        const isVoidedBooking =
+          normProfitStatus === 'cancelled' ||
+          normProfitStatus === 'rejected' ||
+          normProfitStatus === 'refunded';
+        const refunded = isVoidedBooking ? paid : 0;
+        const refundPg = isVoidedBooking ? pg : 0;
         const cancellation = 0;
-        const net = isCancelled ? -pg : parseFloat((paid - pg - vendorCost).toFixed(2));
+        const net = isVoidedBooking ? -pg : parseFloat((paid - pg - vendorCost).toFixed(2));
         const isProfit = net >= 0;
+        const marginPct = !isVoidedBooking && paid > 0 ? (net / paid) * 100 : null;
 
-        const formatValue = (val: number) => {
-          if (booking.paymentCurrency) {
+        const formatValue = (val: number, curr = currencyToUse) => {
+          try {
             return new Intl.NumberFormat('en-US', {
               style: 'currency',
-              currency: booking.paymentCurrency,
+              currency: curr,
               minimumFractionDigits: 2,
-              maximumFractionDigits: 2
+              maximumFractionDigits: 2,
             }).format(val);
+          } catch {
+            return `${curr} ${val.toFixed(2)}`;
           }
-          return `USD ${val.toFixed(2)}`;
+        };
+
+        const renderRow = (
+          label: string,
+          amount: number,
+          opts?: {
+            currency?: string;
+            tooltip?: boolean;
+            prefix?: string;
+            highlightCls?: string;
+          }
+        ) => {
+          const curr = (opts?.currency || currencyToUse).toUpperCase();
+          const isZero = Math.abs(amount) < 0.005;
+          const formatted = `${opts?.prefix && !isZero ? opts.prefix : ''}${formatValue(amount, curr)}`;
+          const valueNode = opts?.tooltip ? (
+            <EurToInrTooltip amount={amount} bookingDate={booking.bookingDate} currency={curr}>
+              {formatted}
+            </EurToInrTooltip>
+          ) : (
+            formatted
+          );
+
+          return (
+            <div className="flex items-center justify-between gap-4 py-2.5 text-xs">
+              <dt className="text-slate-600 dark:text-slate-400 font-medium">{label}</dt>
+              <dd
+                className={`font-mono tabular-nums whitespace-nowrap ${
+                  isZero
+                    ? 'text-slate-400 dark:text-slate-500 font-medium'
+                    : opts?.highlightCls || 'text-slate-900 dark:text-white font-semibold'
+                }`}
+              >
+                {valueNode}
+              </dd>
+            </div>
+          );
         };
 
         return (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-6">
-            <div className="flex items-center gap-2.5">
-              <span className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
-                <Coins className="w-5 h-5" />
-              </span>
-              <div>
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Booking's Net Profit</h3>
-                <p className="text-xs text-slate-400">Calculated earnings, gateway deductions, and vendor breakdowns</p>
+          <section
+            aria-label="Booking net profit"
+            className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
+          >
+            {/* Header with headline Net Profit figure */}
+            <div className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    isProfit
+                      ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                      : 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-400'
+                  }`}
+                >
+                  <Coins className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-[15px] font-bold text-slate-900 dark:text-white tracking-tight leading-snug">
+                    Booking&apos;s Net Profit
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {isVoidedBooking
+                      ? 'Booking refunded · Gateway fee deducted'
+                      : `Paid ${formatValue(paid)} − PG ${formatValue(pg)} − Vendor ${formatValue(vendorCost)}`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 shrink-0 sm:text-right">
+                <div>
+                  <div className="flex sm:justify-end items-center gap-2 mb-0.5">
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      {isProfit ? 'Net Profit' : 'Net Loss'}
+                    </span>
+                    {marginPct !== null && (
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] font-semibold font-mono tabular-nums">
+                        {marginPct.toFixed(1)}%
+                      </span>
+                    )}
+                  </div>
+                  <p
+                    className={`text-xl font-bold font-mono tabular-nums tracking-tight leading-none ${
+                      isProfit
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-red-600 dark:text-red-400'
+                    }`}
+                  >
+                    <EurToInrTooltip
+                      amount={net}
+                      bookingDate={booking.bookingDate}
+                      currency={currencyToUse}
+                    >
+                      {isProfit ? formatValue(net) : `−${formatValue(Math.abs(net))}`}
+                    </EurToInrTooltip>
+                  </p>
+                </div>
               </div>
             </div>
 
-            <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
+            {/* Structured 3-column hairline-divided financial breakdown */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30">
+              {/* Group 1: Revenue & Settlement */}
+              <div className="px-5 sm:px-6 py-4">
+                <h4 className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
+                  Revenue &amp; Settlement
+                </h4>
+                <dl className="divide-y divide-slate-200/60 dark:divide-slate-800/80">
+                  {renderRow('Paid Amount', paid, { tooltip: true })}
+                  {renderRow('Settled Amount', 0)}
+                  {renderRow('Vendor Payable', vendorCost, {
+                    currency: booking.vendorCurrency || currencyToUse,
+                    prefix: '−',
+                  })}
+                </dl>
+              </div>
 
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Net Profit Amount</p>
-              <p className={`text-2xl font-black tracking-tight ${
-                isProfit 
-                  ? 'text-emerald-600 dark:text-emerald-400' 
-                  : 'text-rose-600 dark:text-rose-400'
-              }`}>
-                <EurToInrTooltip amount={net} bookingDate={booking.bookingDate} currency={currencyToUse}>
-                  {isProfit ? formatValue(net) : `-${formatValue(Math.abs(net))}`}
-                </EurToInrTooltip>
-              </p>
-            </div>
+              {/* Group 2: Gateway & Charges */}
+              <div className="px-5 sm:px-6 py-4 border-t lg:border-t-0 lg:border-l border-slate-200/70 dark:border-slate-800">
+                <h4 className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
+                  Gateway &amp; Charges
+                </h4>
+                <dl className="divide-y divide-slate-200/60 dark:divide-slate-800/80">
+                  {renderRow('PG Charges (4%)', pg, { tooltip: true, prefix: '−' })}
+                  {renderRow('Refund PG Charges', refundPg, { tooltip: true })}
+                  {renderRow('Cancellation Charges', cancellation, { tooltip: true })}
+                  {renderRow('Vendor Penalty', 0)}
+                </dl>
+              </div>
 
-            <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">GST</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">{currencyToUse} 0</span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">TCS</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">{currencyToUse} 0</span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">Pg Charges</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">
-                  <EurToInrTooltip amount={pg} bookingDate={booking.bookingDate} currency={currencyToUse}>
-                    {formatValue(pg)}
-                  </EurToInrTooltip>
-                </span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">Refund Pg Charges</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">
-                  <EurToInrTooltip amount={refundPg} bookingDate={booking.bookingDate} currency={currencyToUse}>
-                    {formatValue(refundPg)}
-                  </EurToInrTooltip>
-                </span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">Vendor Payable</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">
-                  {vendorCost > 0 ? `${booking.vendorCurrency || currencyToUse} ${vendorCost.toFixed(2)}` : `${currencyToUse} 0`}
-                </span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">Paid Amount</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">
-                  <EurToInrTooltip amount={paid} bookingDate={booking.bookingDate} currency={currencyToUse}>
-                    {formatValue(paid)}
-                  </EurToInrTooltip>
-                </span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">Settled Amount</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">{currencyToUse} 0</span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">Refunded Amount</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">
-                  <EurToInrTooltip amount={refunded} bookingDate={booking.bookingDate} currency={currencyToUse}>
-                    {formatValue(refunded)}
-                  </EurToInrTooltip>
-                </span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">Cancellation Charges</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">
-                  <EurToInrTooltip amount={cancellation} bookingDate={booking.bookingDate} currency={currencyToUse}>
-                    {formatValue(cancellation)}
-                  </EurToInrTooltip>
-                </span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">Vendor Penalty</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">{currencyToUse} 0</span>
+              {/* Group 3: Taxes & Refunds */}
+              <div className="px-5 sm:px-6 py-4 border-t lg:border-t-0 lg:border-l border-slate-200/70 dark:border-slate-800">
+                <h4 className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
+                  Taxes &amp; Refunds
+                </h4>
+                <dl className="divide-y divide-slate-200/60 dark:divide-slate-800/80">
+                  {renderRow('GST', 0)}
+                  {renderRow('TCS', 0)}
+                  {renderRow('Refunded Amount', refunded, {
+                    tooltip: true,
+                    highlightCls:
+                      normProfitStatus === 'rejected'
+                        ? 'text-orange-700 dark:text-orange-400 font-semibold'
+                        : 'text-red-600 dark:text-red-400 font-semibold',
+                  })}
+                </dl>
               </div>
             </div>
-          </div>
+          </section>
         );
       })()}
 
