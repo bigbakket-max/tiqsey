@@ -2102,12 +2102,19 @@ export default function BookingDetailsView({
                               {pass.dob ? ` · ${pass.dob}` : ''}
                             </dd>
                           </div>
-                          {(email || phone) && (
+                          {email && (
                             <div className="col-span-2 min-w-0">
-                              <dt className="text-[11px] text-slate-500 dark:text-slate-400">Contact</dt>
-                              <dd className="text-slate-700 dark:text-slate-300 mt-0.5 space-y-0.5">
-                                {email && <div className="truncate">{email}</div>}
-                                {phone && <div className="font-mono tabular-nums">{phone}</div>}
+                              <dt className="text-[11px] text-slate-500 dark:text-slate-400">Email</dt>
+                              <dd className="text-slate-800 dark:text-slate-200 mt-0.5 truncate">
+                                {email}
+                              </dd>
+                            </div>
+                          )}
+                          {phone && (
+                            <div className="col-span-2 min-w-0">
+                              <dt className="text-[11px] text-slate-500 dark:text-slate-400">Phone</dt>
+                              <dd className="font-mono tabular-nums text-slate-700 dark:text-slate-300 mt-0.5">
+                                {phone}
                               </dd>
                             </div>
                           )}
@@ -2125,7 +2132,8 @@ export default function BookingDetailsView({
                     <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                       <th className="py-2.5 pl-6 pr-4 font-medium">Passenger</th>
                       <th className="py-2.5 px-4 font-medium">Type</th>
-                      <th className="py-2.5 px-4 font-medium">Contact</th>
+                      <th className="py-2.5 px-4 font-medium">Email</th>
+                      <th className="py-2.5 px-4 font-medium">Phone</th>
                       <th className="py-2.5 px-4 font-medium">Date of Birth</th>
                       <th className="py-2.5 px-4 font-medium text-right">Age</th>
                       <th className="py-2.5 pl-4 pr-6 font-medium text-right">Passport</th>
@@ -2135,7 +2143,7 @@ export default function BookingDetailsView({
                     {passengersList.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={6}
+                          colSpan={7}
                           className="py-8 text-center text-xs text-slate-500 dark:text-slate-400"
                         >
                           No passengers registered yet.
@@ -2179,20 +2187,21 @@ export default function BookingDetailsView({
                               )}
                             </td>
 
-                            <td className="py-3.5 px-4 text-xs min-w-[200px]">
-                              {email || phone ? (
-                                <div className="space-y-0.5">
-                                  {email && (
-                                    <div className="text-slate-800 dark:text-slate-200 truncate max-w-[260px]">
-                                      {email}
-                                    </div>
-                                  )}
-                                  {phone && (
-                                    <div className="text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                                      {phone}
-                                    </div>
-                                  )}
-                                </div>
+                            <td className="py-3.5 px-4 text-xs min-w-[180px]">
+                              {email ? (
+                                <span className="text-slate-800 dark:text-slate-200 truncate block max-w-[240px]">
+                                  {email}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 dark:text-slate-500">—</span>
+                              )}
+                            </td>
+
+                            <td className="py-3.5 px-4 whitespace-nowrap text-xs">
+                              {phone ? (
+                                <span className="text-slate-700 dark:text-slate-300 font-mono tabular-nums">
+                                  {phone}
+                                </span>
                               ) : (
                                 <span className="text-slate-400 dark:text-slate-500">—</span>
                               )}
