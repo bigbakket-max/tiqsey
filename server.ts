@@ -19,6 +19,19 @@ import {
   evaluateCancellationPolicy,
 } from './src/shared/bookingWorkflow';
 import {
+  REVIEW_MAX_PHOTOS,
+  REVIEW_MAX_PHOTO_BYTES,
+  isBookingStatusEligibleForReview,
+  isBookingEligibleForReview,
+  isBookingRefunded,
+  validateReviewCommentContent,
+  validateReviewRatingValue,
+  parseReviewPhotosJson,
+  computeActivityRatingStats,
+  isSafeReviewPhotoUrl,
+  type ReviewModerationStatus,
+} from './src/shared/reviewPolicy';
+import {
   dispatchBookingCustomerEmail,
   type BookingEmailTemplateType,
 } from './server/bookingEmailService';
@@ -835,36 +848,78 @@ async function saveToSupabase(booking: any) {
   }
 }
 
-// Save/Update review in Supabase
+// Save/Update review in Supabase (with graceful column fallback)
 async function saveReviewToSupabase(review: any) {
   const supabase = getSupabaseClient();
   if (!supabase) return false;
 
-  try {
-    const payload = {
-      id: review.id || `rev-${Date.now()}`,
-      booking_id: review.bookingId,
-      attraction_id: review.attractionId,
-      user_id: review.userId || 'anonymous',
-      user_name: review.userName || 'Guest',
-      user_email: review.userEmail || '',
-      rating: Number(review.rating),
-      comment: review.comment || '',
-      created_at: review.createdAt || new Date().toISOString()
-    };
+  const corePayload = {
+    id: review.id || `rev-${Date.now()}`,
+    booking_id: review.bookingId,
+    attraction_id: review.attractionId,
+    user_id: review.userId,
+    user_name: review.userName,
+    user_email: review.userEmail || '',
+    rating: Number(review.rating),
+    comment: review.comment || '',
+    created_at: review.createdAt || new Date().toISOString(),
+  };
+
+  const fullPayload = {
+    ...corePayload,
+    photos_json: typeof review.photosJson === 'string'
+      ? review.photosJson
+      : JSON.stringify(Array.isArray(review.photos) ? review.photos : []),
+    status: review.status || 'pending',
+    verified_booking: review.verifiedBooking !== false,
+    moderation_note: review.moderationNote || '',
+    moderated_by: review.moderatedBy || '',
+    moderated_at: review.moderatedAt || null,
+    updated_at: review.updatedAt || new Date().toISOString(),
+  };
+
+  const upsertWithTimeout = async (payloadToWrite: Record<string, any>) => {
     const timeoutPromise = new Promise((_, reject) =>
       setTimeout(() => reject(new Error("Supabase review save timed out")), 5000)
     );
-    const savePromise = supabase.from('reviews').upsert(payload, { onConflict: 'id' });
-    const { error }: any = await Promise.race([savePromise, timeoutPromise]);
+    const savePromise = supabase.from('reviews').upsert(payloadToWrite, { onConflict: 'id' });
+    return await Promise.race([savePromise, timeoutPromise]) as any;
+  };
+
+  try {
+    let { error } = await upsertWithTimeout(fullPayload);
+    if (error && /column|schema cache/i.test(String(error.message || ''))) {
+      const retry = await upsertWithTimeout(corePayload);
+      error = retry.error;
+    }
     if (error) {
       console.warn(`[Supabase Review Warning]:`, error.message);
       return false;
     }
-    console.log(`[Supabase] Stored customer review ${payload.id} in Supabase table "reviews"`);
+    console.log(`[Supabase] Stored customer review ${fullPayload.id} (${fullPayload.status}) in Supabase table "reviews"`);
     return true;
   } catch (err: any) {
     console.warn(`[Supabase Review Warning]:`, err.message || err);
+    return false;
+  }
+}
+
+async function deleteReviewFromSupabase(reviewId: string) {
+  const supabase = getSupabaseClient();
+  if (!supabase) return false;
+  try {
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error("Supabase review delete timed out")), 5000)
+    );
+    const delPromise = supabase.from('reviews').delete().eq('id', reviewId);
+    const { error }: any = await Promise.race([delPromise, timeoutPromise]);
+    if (error) {
+      console.warn(`[Supabase Review Delete Warning]:`, error.message);
+      return false;
+    }
+    return true;
+  } catch (err: any) {
+    console.warn(`[Supabase Review Delete Warning]:`, err.message || err);
     return false;
   }
 }
@@ -1039,13 +1094,22 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS reviews (
     id TEXT PRIMARY KEY,
     booking_id TEXT UNIQUE NOT NULL,
+    order_number TEXT DEFAULT '',
     attraction_id TEXT NOT NULL,
+    attraction_name TEXT DEFAULT '',
     user_id TEXT NOT NULL,
     user_name TEXT NOT NULL,
     user_email TEXT NOT NULL,
-    rating INTEGER NOT NULL,
+    rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
     comment TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    photos_json TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+    verified_booking INTEGER NOT NULL DEFAULT 1,
+    moderation_note TEXT DEFAULT '',
+    moderated_by TEXT DEFAULT '',
+    moderated_at TEXT DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT DEFAULT ''
   );
   CREATE UNIQUE INDEX IF NOT EXISTS idx_reviews_booking_id ON reviews(booking_id);
 
@@ -1064,7 +1128,31 @@ db.exec(`
     two_factor_enabled INTEGER DEFAULT 0,
     two_factor_secret TEXT
   );
+`);
 
+// Ensure legacy SQLite reviews table has moderation/photo columns before creating status index
+try {
+  const revCols = (db.pragma('table_info(reviews)') as Array<{ name: string }>).map((c) => c.name);
+  const ensureRevCol = (name: string, def: string) => {
+    if (!revCols.includes(name)) {
+      db.exec(`ALTER TABLE reviews ADD COLUMN ${name} ${def}`);
+    }
+  };
+  ensureRevCol('order_number', "TEXT DEFAULT ''");
+  ensureRevCol('attraction_name', "TEXT DEFAULT ''");
+  ensureRevCol('photos_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureRevCol('status', "TEXT NOT NULL DEFAULT 'pending'");
+  ensureRevCol('verified_booking', 'INTEGER NOT NULL DEFAULT 1');
+  ensureRevCol('moderation_note', "TEXT DEFAULT ''");
+  ensureRevCol('moderated_by', "TEXT DEFAULT ''");
+  ensureRevCol('moderated_at', "TEXT DEFAULT ''");
+  ensureRevCol('updated_at', "TEXT DEFAULT ''");
+  db.exec('CREATE INDEX IF NOT EXISTS idx_reviews_attraction_status ON reviews(attraction_id, status)');
+} catch (migErr) {
+  console.warn('[Database] Review schema migration notice:', migErr);
+}
+
+db.exec(`
   CREATE TABLE IF NOT EXISTS backend_sessions (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -7689,82 +7777,513 @@ async function startServer() {
     }
   });
 
-  // Get all reviews for a specific attraction
+  // Per-user rate limit map for review submission spam prevention
+  const reviewRateLimitMap = new Map<string, number[]>();
+  const isReviewRateLimited = (key: string): boolean => {
+    const now = Date.now();
+    const windowMs = 10 * 60 * 1000;
+    const maxAttempts = 5;
+    const prev = (reviewRateLimitMap.get(key) || []).filter((ts) => now - ts < windowMs);
+    if (prev.length >= maxAttempts) {
+      reviewRateLimitMap.set(key, prev);
+      return true;
+    }
+    prev.push(now);
+    reviewRateLimitMap.set(key, prev);
+    return false;
+  };
+
+  const mapDbReviewRow = (r: any, includePrivate = false) => {
+    const base = {
+      id: r.id,
+      bookingId: r.booking_id,
+      orderNumber: r.order_number || '',
+      attractionId: r.attraction_id,
+      attractionName: r.attraction_name || '',
+      userName: r.user_name || 'Verified Traveler',
+      rating: Number(r.rating) || 0,
+      comment: r.comment || '',
+      photos: parseReviewPhotosJson(r.photos_json),
+      status: (['pending', 'approved', 'rejected'].includes(String(r.status || '').toLowerCase())
+        ? String(r.status).toLowerCase()
+        : 'pending') as ReviewModerationStatus,
+      verifiedBooking: r.verified_booking !== 0,
+      createdAt: r.created_at || '',
+      updatedAt: r.updated_at || '',
+    };
+    if (!includePrivate) return base;
+    return {
+      ...base,
+      userId: r.user_id || '',
+      userEmail: r.user_email || '',
+      moderationNote: r.moderation_note || '',
+      moderatedBy: r.moderated_by || '',
+      moderatedAt: r.moderated_at || '',
+    };
+  };
+
+  const sanitizeSubmittedPhotos = (rawPhotos: unknown): {
+    valid: boolean;
+    photos: Array<{ id: string; url: string; caption?: string }>;
+    error?: string;
+  } => {
+    if (rawPhotos === undefined || rawPhotos === null) {
+      return { valid: true, photos: [] };
+    }
+    if (!Array.isArray(rawPhotos)) {
+      return { valid: false, photos: [], error: 'Invalid photos payload.' };
+    }
+    if (rawPhotos.length > REVIEW_MAX_PHOTOS) {
+      return {
+        valid: false,
+        photos: [],
+        error: `You can upload up to ${REVIEW_MAX_PHOTOS} photos per review.`,
+      };
+    }
+    const clean: Array<{ id: string; url: string; caption?: string }> = [];
+    for (let i = 0; i < rawPhotos.length; i += 1) {
+      const item = rawPhotos[i];
+      const url = typeof item === 'string' ? item.trim() : String(item?.url || '').trim();
+      if (!isSafeReviewPhotoUrl(url)) {
+        return {
+          valid: false,
+          photos: [],
+          error: 'Only JPG, PNG, or WebP images (or HTTPS image URLs) are allowed.',
+        };
+      }
+      if (url.startsWith('data:image/')) {
+        const base64Part = url.split(',')[1] || '';
+        const approxBytes = Math.ceil((base64Part.length * 3) / 4);
+        if (approxBytes > REVIEW_MAX_PHOTO_BYTES) {
+          return {
+            valid: false,
+            photos: [],
+            error: 'Each uploaded photo must be 2 MB or smaller.',
+          };
+        }
+      }
+      clean.push({
+        id: `rev-photo-${Date.now()}-${i}`,
+        url,
+        caption: typeof item?.caption === 'string' ? item.caption.trim().slice(0, 120) : undefined,
+      });
+    }
+    return { valid: true, photos: clean };
+  };
+
+  // Public: Get ONLY APPROVED reviews & approved-only rating aggregate for an attraction
   app.get("/api/reviews/attraction/:attractionId", (req, res) => {
     try {
-      const { attractionId } = req.params;
-      console.log(`[Database] Fetching reviews for attraction: ${attractionId}`);
-      const rows = db.prepare('SELECT * FROM reviews WHERE attraction_id = ? ORDER BY created_at DESC').all(attractionId) as any[];
-      res.json({ success: true, reviews: rows });
+      const attractionId = String(req.params.attractionId || '').trim();
+      if (!attractionId) {
+        return res.status(400).json({ error: 'Activity ID is required.' });
+      }
+      const rows = db.prepare(`
+        SELECT * FROM reviews
+        WHERE attraction_id = ? AND lower(coalesce(status, 'pending')) = 'approved'
+        ORDER BY created_at DESC
+      `).all(attractionId) as any[];
+      const reviews = rows.map((r) => mapDbReviewRow(r, false));
+      const stats = computeActivityRatingStats(reviews);
+      res.json({ success: true, reviews, stats });
     } catch (err: any) {
-      console.error("[Database Error] Failed to fetch reviews:", err);
-      res.status(500).json({ error: "Failed to fetch reviews", details: err.message });
+      console.error("[Database Error] Failed to fetch approved reviews:", err);
+      res.status(500).json({ error: "Failed to fetch reviews." });
     }
   });
 
-  // Get a single review for a specific booking
+  // Check authenticated customer's review eligibility for a specific activity
+  app.get("/api/reviews/eligibility/:attractionId", (req, res) => {
+    try {
+      const attractionId = String(req.params.attractionId || '').trim();
+      const signedUser = getSignedSessionUser(req);
+      if (!signedUser || !signedUser.email) {
+        return res.json({
+          success: true,
+          authenticated: false,
+          eligibleBookings: [],
+          existingReviews: [],
+          ineligibleBookingStatuses: [],
+        });
+      }
+
+      const emailLower = String(signedUser.email).trim().toLowerCase();
+      const userBookings = db.prepare(`
+        SELECT id, order_number, attraction_id, attraction_name, booking_date, status, payment_status, refunded_at, rating
+        FROM bookings
+        WHERE attraction_id = ? AND lower(coalesce(guest_email, '')) = ?
+        ORDER BY booking_date DESC, created_at DESC
+      `).all(attractionId, emailLower) as any[];
+
+      const userReviewsRaw = db.prepare(`
+        SELECT * FROM reviews
+        WHERE attraction_id = ? AND (lower(coalesce(user_email, '')) = ? OR user_id = ?)
+        ORDER BY created_at DESC
+      `).all(attractionId, emailLower, String(signedUser.id || '')) as any[];
+
+      const reviewedBookingIds = new Set(userReviewsRaw.map((r) => String(r.booking_id)));
+
+      const eligibleBookings = userBookings
+        .filter((b) =>
+          isBookingEligibleForReview(normalizeBookingStatus(b.status), b.payment_status, b.refunded_at) &&
+          !reviewedBookingIds.has(String(b.id))
+        )
+        .map((b) => ({
+          id: b.id,
+          orderNumber: b.order_number || '',
+          attractionId: b.attraction_id,
+          attractionName: b.attraction_name || '',
+          bookingDate: b.booking_date || '',
+          status: normalizeBookingStatus(b.status),
+        }));
+
+      const ineligibleBookingStatuses = userBookings
+        .filter((b) =>
+          !isBookingEligibleForReview(normalizeBookingStatus(b.status), b.payment_status, b.refunded_at)
+        )
+        .map((b) =>
+          isBookingRefunded(b.payment_status, b.refunded_at)
+            ? 'refunded'
+            : normalizeBookingStatus(b.status)
+        );
+
+      res.json({
+        success: true,
+        authenticated: true,
+        eligibleBookings,
+        existingReviews: userReviewsRaw.map((r) => mapDbReviewRow(r, true)),
+        ineligibleBookingStatuses: Array.from(new Set(ineligibleBookingStatuses)),
+      });
+    } catch (err: any) {
+      console.error("[Database Error] Failed to check review eligibility:", err);
+      res.status(500).json({ error: "Failed to check review eligibility." });
+    }
+  });
+
+  // Get a single review for a specific booking (owner or authenticated admin only)
   app.get("/api/reviews/booking/:bookingId", (req, res) => {
     try {
-      const { bookingId } = req.params;
-      console.log(`[Database] Fetching review for booking: ${bookingId}`);
-      const row = db.prepare('SELECT * FROM reviews WHERE booking_id = ?').get(bookingId);
-      res.json({ success: true, review: row || null });
+      const bookingId = String(req.params.bookingId || '').trim();
+      const signedUser = getSignedSessionUser(req);
+      const isAdmin = checkAdminAuth(req);
+
+      if (!signedUser && !isAdmin) {
+        return res.status(401).json({ error: "Please sign in to view this review." });
+      }
+
+      const booking = db.prepare('SELECT id, guest_email FROM bookings WHERE id = ?').get(bookingId) as { id: string; guest_email?: string } | undefined;
+      if (!isAdmin) {
+        const callerEmail = String(signedUser?.email || '').trim().toLowerCase();
+        const ownerEmail = String(booking?.guest_email || '').trim().toLowerCase();
+        if (!booking || !callerEmail || callerEmail !== ownerEmail) {
+          return res.status(403).json({ error: "You do not have permission to view this booking's review." });
+        }
+      }
+
+      const row = db.prepare('SELECT * FROM reviews WHERE booking_id = ?').get(bookingId) as any;
+      res.json({ success: true, review: row ? mapDbReviewRow(row, true) : null });
     } catch (err: any) {
       console.error("[Database Error] Failed to fetch booking review:", err);
-      res.status(500).json({ error: "Failed to fetch booking review", details: err.message });
+      res.status(500).json({ error: "Failed to fetch booking review." });
     }
   });
 
-  // Submit or update a review
+  // Submit a new verified review (authenticated owner, completed booking only, single review per booking, always Pending)
   app.post("/api/reviews", async (req, res) => {
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin." });
+    }
+    const signedUser = getSignedSessionUser(req);
+    if (!signedUser || !signedUser.id || !signedUser.email || signedUser.id === 'anonymous') {
+      return res.status(401).json({
+        error: "Please sign in or create an account before submitting a review.",
+      });
+    }
+
+    const rateKey = `${signedUser.id}:${req.ip || 'unknown'}`;
+    if (isReviewRateLimited(rateKey)) {
+      return res.status(429).json({
+        error: "Too many review submissions. Please wait a few minutes and try again.",
+      });
+    }
+
     try {
-      const { id, bookingId, attractionId, userId, userName, userEmail, rating, comment, createdAt } = req.body;
-      if (!bookingId || !attractionId || rating === undefined || comment === undefined) {
-        return res.status(400).json({ error: "Missing required fields" });
+      const bookingId = String(req.body?.bookingId || '').trim();
+      const attractionId = String(req.body?.attractionId || '').trim();
+      if (!bookingId || !attractionId) {
+        return res.status(400).json({ error: "Booking ID and activity ID are required." });
       }
 
-      console.log(`[Database] Saving review for booking ${bookingId}`);
+      const ratingCheck = validateReviewRatingValue(req.body?.rating);
+      if (!ratingCheck.valid) {
+        return res.status(400).json({ error: ratingCheck.error });
+      }
 
-      const existing = db.prepare('SELECT id FROM reviews WHERE booking_id = ?').get(bookingId) as { id: string } | undefined;
-      const reviewId = existing?.id || id || `rev-${Date.now()}`;
+      const commentCheck = validateReviewCommentContent(String(req.body?.comment || ''));
+      if (!commentCheck.valid) {
+        return res.status(400).json({ error: commentCheck.error });
+      }
+
+      const photoCheck = sanitizeSubmittedPhotos(req.body?.photos);
+      if (!photoCheck.valid) {
+        return res.status(400).json({ error: photoCheck.error });
+      }
+
+      // Verify booking exists in database
+      const booking = db.prepare(`
+        SELECT id, order_number, attraction_id, attraction_name, guest_email, guest_name, status, payment_status, refunded_at
+        FROM bookings
+        WHERE id = ?
+      `).get(bookingId) as {
+        id: string;
+        order_number?: string;
+        attraction_id?: string;
+        attraction_name?: string;
+        guest_email?: string;
+        guest_name?: string;
+        status?: string;
+        payment_status?: string;
+        refunded_at?: string;
+      } | undefined;
+
+      if (!booking) {
+        return res.status(404).json({
+          error: "Booking not found. Only verified completed bookings can be reviewed.",
+        });
+      }
+
+      // Enforce booking ownership (prevent reviewing another customer's booking)
+      const signedEmail = String(signedUser.email).trim().toLowerCase();
+      const bookingEmail = String(booking.guest_email || '').trim().toLowerCase();
+      if (!bookingEmail || signedEmail !== bookingEmail) {
+        return res.status(403).json({
+          error: "You can only review experiences booked under your own account.",
+        });
+      }
+
+      // Enforce activity link
+      if (String(booking.attraction_id || '').trim() !== attractionId) {
+        return res.status(400).json({
+          error: "This booking does not match the selected activity.",
+        });
+      }
+
+      // Block refunded bookings strictly even if status was previously completed
+      if (isBookingRefunded(booking.payment_status, booking.refunded_at)) {
+        return res.status(403).json({
+          error: "Refunded bookings are not eligible for reviews.",
+        });
+      }
+
+      // Enforce completed booking status strictly
+      const normalizedStatus = normalizeBookingStatus(booking.status);
+      if (!isBookingStatusEligibleForReview(normalizedStatus)) {
+        return res.status(403).json({
+          error: `Reviews can only be submitted after a booking is completed. Current status: ${formatBookingStatusLabel(normalizedStatus)}.`,
+        });
+      }
+
+      // Enforce single review per completed booking
+      const existing = db.prepare('SELECT id, status FROM reviews WHERE booking_id = ?').get(bookingId) as { id: string; status?: string } | undefined;
       if (existing) {
-        const stmt = db.prepare(`
-          UPDATE reviews SET
-            rating = ?,
-            comment = ?,
-            created_at = ?
-          WHERE booking_id = ?
-        `);
-        stmt.run(rating, comment, createdAt, bookingId);
-      } else {
-        const stmt = db.prepare(`
-          INSERT INTO reviews (id, booking_id, attraction_id, user_id, user_name, user_email, rating, comment, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `);
-        stmt.run(reviewId, bookingId, attractionId, userId || 'anonymous', userName || 'Guest', userEmail || '', rating, comment, createdAt);
+        return res.status(409).json({
+          error: "A review has already been submitted for this booking. Only one review is allowed per completed booking.",
+        });
       }
 
-      // Also update rating in the bookings table
-      const bookingStmt = db.prepare('UPDATE bookings SET rating = ? WHERE id = ?');
-      bookingStmt.run(rating, bookingId);
+      const nowIso = new Date().toISOString();
+      const reviewId = `rev-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+      const displayName = String(signedUser.name || booking.guest_name || 'Verified Traveler').trim().slice(0, 80);
+      const photosJson = JSON.stringify(photoCheck.photos);
 
-      // Gracefully sync review to Supabase
+      db.prepare(`
+        INSERT INTO reviews (
+          id, booking_id, order_number, attraction_id, attraction_name,
+          user_id, user_name, user_email, rating, comment, photos_json,
+          status, verified_booking, moderation_note, moderated_by, moderated_at,
+          created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 1, '', '', '', ?, ?)
+      `).run(
+        reviewId,
+        booking.id,
+        booking.order_number || '',
+        booking.attraction_id || attractionId,
+        booking.attraction_name || '',
+        String(signedUser.id),
+        displayName,
+        signedEmail,
+        ratingCheck.value,
+        commentCheck.sanitized,
+        photosJson,
+        nowIso,
+        nowIso
+      );
+
+      // Record booking rating for owner's My Bookings badge (public stats use approved reviews only)
+      db.prepare('UPDATE bookings SET rating = ? WHERE id = ?').run(ratingCheck.value, booking.id);
+
       const supabaseSynced = await saveReviewToSupabase({
         id: reviewId,
-        bookingId,
-        attractionId,
-        userId: userId || 'anonymous',
-        userName: userName || 'Guest',
-        userEmail: userEmail || '',
-        rating,
-        comment,
-        createdAt
+        bookingId: booking.id,
+        attractionId: booking.attraction_id || attractionId,
+        userId: String(signedUser.id),
+        userName: displayName,
+        userEmail: signedEmail,
+        rating: ratingCheck.value,
+        comment: commentCheck.sanitized,
+        photosJson,
+        status: 'pending',
+        verifiedBooking: true,
+        createdAt: nowIso,
+        updatedAt: nowIso,
       });
 
-      res.json({ success: true, id: reviewId, supabaseSynced });
+      const savedRow = db.prepare('SELECT * FROM reviews WHERE id = ?').get(reviewId) as any;
+      res.status(201).json({
+        success: true,
+        id: reviewId,
+        status: 'pending',
+        message: 'Thank you! Your review has been submitted and is pending admin approval.',
+        review: savedRow ? mapDbReviewRow(savedRow, true) : null,
+        supabaseSynced,
+      });
     } catch (err: any) {
+      if (err && String(err.code || '').includes('SQLITE_CONSTRAINT')) {
+        return res.status(409).json({
+          error: "A review has already been submitted for this booking.",
+        });
+      }
       console.error("[Database Error] Failed to save review:", err);
-      res.status(500).json({ error: "Failed to save review", details: err.message });
+      res.status(500).json({ error: "Failed to save review." });
+    }
+  });
+
+  // Admin: List all reviews for moderation (Pending / Approved / Rejected)
+  app.get("/api/admin/reviews", (req, res) => {
+    if (!requireAdminPermission(req, res, 'bookings', 'view')) {
+      return;
+    }
+    try {
+      const statusFilter = String(req.query.status || 'all').trim().toLowerCase();
+      const search = String(req.query.search || '').trim().toLowerCase();
+
+      const allRows = db.prepare('SELECT * FROM reviews ORDER BY created_at DESC').all() as any[];
+      const counts = { all: allRows.length, pending: 0, approved: 0, rejected: 0 };
+      for (const r of allRows) {
+        const s = String(r.status || 'pending').toLowerCase();
+        if (s === 'approved') counts.approved += 1;
+        else if (s === 'rejected') counts.rejected += 1;
+        else counts.pending += 1;
+      }
+
+      const filtered = allRows
+        .filter((r) => {
+          if (statusFilter !== 'all') {
+            const s = String(r.status || 'pending').toLowerCase();
+            if (s !== statusFilter) return false;
+          }
+          if (search) {
+            const hay = `${r.user_name || ''} ${r.user_email || ''} ${r.attraction_name || ''} ${r.attraction_id || ''} ${r.order_number || ''} ${r.booking_id || ''} ${r.comment || ''}`.toLowerCase();
+            if (!hay.includes(search)) return false;
+          }
+          return true;
+        })
+        .map((r) => mapDbReviewRow(r, true));
+
+      res.json({ success: true, reviews: filtered, counts });
+    } catch (err: any) {
+      console.error("[Database Error] Failed to list admin reviews:", err);
+      res.status(500).json({ error: "Failed to load reviews." });
+    }
+  });
+
+  // Admin: Approve or reject a review
+  app.patch("/api/admin/reviews/:id/moderate", async (req, res) => {
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin." });
+    }
+    const staffCtx = requireAdminPermission(req, res, 'bookings', 'approve', {
+      message: 'You do not have permission to moderate customer reviews.',
+    });
+    if (!staffCtx) return;
+
+    try {
+      const reviewId = String(req.params.id || '').trim();
+      const decision = String(req.body?.status || '').trim().toLowerCase();
+      const moderationNote = String(req.body?.moderationNote || '').trim().slice(0, 500);
+
+      if (decision !== 'approved' && decision !== 'rejected' && decision !== 'pending') {
+        return res.status(400).json({ error: "Invalid moderation status. Must be approved, rejected, or pending." });
+      }
+
+      const existing = db.prepare('SELECT * FROM reviews WHERE id = ?').get(reviewId) as any;
+      if (!existing) {
+        return res.status(404).json({ error: "Review not found." });
+      }
+
+      const nowIso = new Date().toISOString();
+      const moderator = String(staffCtx.email || staffCtx.name || 'Admin').trim();
+
+      db.prepare(`
+        UPDATE reviews
+        SET status = ?, moderation_note = ?, moderated_by = ?, moderated_at = ?, updated_at = ?
+        WHERE id = ?
+      `).run(decision, moderationNote, moderator, nowIso, nowIso, reviewId);
+
+      await saveReviewToSupabase({
+        id: existing.id,
+        bookingId: existing.booking_id,
+        attractionId: existing.attraction_id,
+        userId: existing.user_id,
+        userName: existing.user_name,
+        userEmail: existing.user_email,
+        rating: existing.rating,
+        comment: existing.comment,
+        photosJson: existing.photos_json,
+        status: decision,
+        verifiedBooking: existing.verified_booking !== 0,
+        moderationNote,
+        moderatedBy: moderator,
+        moderatedAt: nowIso,
+        createdAt: existing.created_at,
+        updatedAt: nowIso,
+      });
+
+      const updated = db.prepare('SELECT * FROM reviews WHERE id = ?').get(reviewId) as any;
+      res.json({ success: true, review: mapDbReviewRow(updated, true) });
+    } catch (err: any) {
+      console.error("[Database Error] Failed to moderate review:", err);
+      res.status(500).json({ error: "Failed to moderate review." });
+    }
+  });
+
+  // Admin: Remove a review permanently
+  app.delete("/api/admin/reviews/:id", async (req, res) => {
+    if (!isValidCsrfRequest(req)) {
+      return res.status(403).json({ error: "Invalid request origin." });
+    }
+    const staffCtx = requireAdminPermission(req, res, 'bookings', 'delete', {
+      message: 'You do not have permission to delete customer reviews.',
+    });
+    if (!staffCtx) return;
+
+    try {
+      const reviewId = String(req.params.id || '').trim();
+      const existing = db.prepare('SELECT id, booking_id FROM reviews WHERE id = ?').get(reviewId) as { id: string; booking_id: string } | undefined;
+      if (!existing) {
+        return res.status(404).json({ error: "Review not found." });
+      }
+
+      db.prepare('DELETE FROM reviews WHERE id = ?').run(reviewId);
+      if (existing.booking_id) {
+        db.prepare('UPDATE bookings SET rating = NULL WHERE id = ?').run(existing.booking_id);
+      }
+      await deleteReviewFromSupabase(reviewId);
+
+      res.json({ success: true, id: reviewId });
+    } catch (err: any) {
+      console.error("[Database Error] Failed to delete review:", err);
+      res.status(500).json({ error: "Failed to delete review." });
     }
   });
 

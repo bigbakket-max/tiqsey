@@ -1692,10 +1692,10 @@ export default function Bookings() {
       return 'bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200/80 dark:border-purple-500/30';
     }
     if (norm === 'cancelled') {
-      return 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border border-slate-300/80 dark:border-slate-600/70';
+      return 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-300 border border-red-200/80 dark:border-red-500/30';
     }
     if (norm === 'rejected') {
-      return 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-300 border border-red-200/80 dark:border-red-500/30';
+      return 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border border-slate-300/80 dark:border-slate-600/70';
     }
     return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700';
   };

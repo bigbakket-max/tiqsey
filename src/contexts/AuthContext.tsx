@@ -62,8 +62,9 @@ interface AuthContextType {
     bookingId: string,
     attractionId: string,
     rating: number,
-    comment: string
-  ) => Promise<void>;
+    comment: string,
+    photos?: Array<{ id: string; url: string; caption?: string }>
+  ) => Promise<{ status: 'pending' | 'approved' | 'rejected'; message: string }>;
   cancelBooking: (bookingId: string) => Promise<void>;
 }
 
@@ -1258,77 +1259,63 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     bookingId: string,
     attractionId: string,
     rating: number,
-    comment: string
-  ): Promise<void> => {
-    const activeUser = user || { id: 'anonymous', name: 'Verified Customer', email: '' };
-    
-    const now = new Date();
-    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-    const formattedDate = `${months[now.getMonth()]} ${now.getFullYear()}`;
+    comment: string,
+    photos: Array<{ id: string; url: string; caption?: string }> = []
+  ): Promise<{ status: 'pending' | 'approved' | 'rejected'; message: string }> => {
+    if (!user || !user.id || !user.email) {
+      throw new Error('Please sign in or create an account before submitting a review.');
+    }
 
-    const reviewId = `rev-${Date.now()}`;
     try {
-      let reviewSyncedToSupabase = false;
-      try {
-        const response = await fetch(resolveApiUrl('/api/reviews'), {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-          },
-          body: JSON.stringify({
-            id: reviewId,
-            bookingId,
-            attractionId,
-            userId: activeUser.id,
-            userName: activeUser.name,
-            userEmail: activeUser.email,
-            rating,
-            comment,
-            createdAt: formattedDate
-          })
-        });
-        const contentType = response.headers.get("content-type") || "";
-        if (contentType.includes("application/json")) {
-          const data = await response.json();
-          reviewSyncedToSupabase = Boolean(data?.supabaseSynced);
-        }
-      } catch (_) {
-        // Backend not running on static host
+      const response = await fetch(resolveApiUrl('/api/reviews'), {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({
+          bookingId,
+          attractionId,
+          rating,
+          comment,
+          photos,
+        }),
+      });
+
+      const contentType = response.headers.get('content-type') || '';
+      const data = contentType.includes('application/json') ? await response.json() : null;
+
+      if (!response.ok || !data?.success) {
+        throw new Error(
+          data?.error ||
+            (response.status === 401
+              ? 'Please sign in to submit a review.'
+              : response.status === 403
+              ? 'Only verified completed bookings belonging to your account can be reviewed.'
+              : response.status === 409
+              ? 'A review has already been submitted for this booking.'
+              : 'Unable to submit your review right now. Please try again.')
+        );
       }
 
-      // Direct Supabase sync fallback for reviews (only if backend did not already sync)
-      if (!reviewSyncedToSupabase) {
-        try {
-          import('../lib/supabase').then(async ({ supabase, isSupabaseConfigured }) => {
-            if (!isSupabaseConfigured || !supabase) return;
-            try {
-              const { error } = await supabase.from('reviews').upsert({
-                id: reviewId,
-                booking_id: bookingId,
-                attraction_id: attractionId,
-                user_id: activeUser.id,
-                user_name: activeUser.name,
-                user_email: activeUser.email,
-                rating: Number(rating),
-                comment,
-                created_at: new Date().toISOString()
-              }, { onConflict: 'id' });
-              if (error) console.warn('[Supabase Review Sync Warning]:', error.message);
-            } catch (_) {}
-          }).catch(() => {});
-        } catch (_) {}
-      }
-
-      // Update local storage and state
-      const updatedBookings = bookings.map(b => 
+      // Update local booking rating indicator (public rating stats use approved reviews only)
+      const updatedBookings = bookings.map((b) =>
         b.id === bookingId ? { ...b, rating } : b
       );
-      if (activeUser.id !== 'anonymous') {
-        safeStorageSet(window.localStorage, `tiqsey_bookings_${activeUser.id}`, JSON.stringify(updatedBookings));
-      }
+      safeStorageSet(
+        window.localStorage,
+        `tiqsey_bookings_${user.id}`,
+        JSON.stringify(updatedBookings)
+      );
       setBookings(updatedBookings);
+
+      return {
+        status: (data?.status || 'pending') as 'pending' | 'approved' | 'rejected',
+        message:
+          data?.message ||
+          'Thank you! Your review has been submitted and is pending admin approval.',
+      };
     } catch (err: any) {
       console.error('Error in submitReview context method:', err);
       throw err;

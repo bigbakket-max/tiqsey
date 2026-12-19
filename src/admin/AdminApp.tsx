@@ -24,6 +24,7 @@ const Inventory = lazyWithRetry(() => {
 const Bookings = lazyWithRetry(() => import('./pages/Bookings'));
 const NewOfflineBooking = lazyWithRetry(() => import('./pages/NewOfflineBooking'));
 const NewCustomBooking = lazyWithRetry(() => import('./pages/NewCustomBooking'));
+const Reviews = lazyWithRetry(() => import('./pages/Reviews'));
 const Analytics = lazyWithRetry(() => import('./pages/Analytics'));
 const Blog = lazyWithRetry(() => import('./pages/Blog'));
 const BlogPostForm = lazyWithRetry(() => {
@@ -202,6 +203,7 @@ export default function AdminApp({ basename }: AdminAppProps = {}) {
                   <Route path="inventory/edit/:id" element={<RequirePermission moduleId="activities"><LazyPage><Inventory /></LazyPage></RequirePermission>} />
                   <Route path="inventory/new" element={<RequirePermission moduleId="activities"><LazyPage><Inventory /></LazyPage></RequirePermission>} />
                   <Route path="customers" element={<RequirePermission moduleId="customers"><LazyPage><Customers /></LazyPage></RequirePermission>} />
+                  <Route path="reviews" element={<RequirePermission moduleId="bookings"><LazyPage><Reviews /></LazyPage></RequirePermission>} />
                   <Route path="agents" element={<RequirePermission moduleId="agents"><LazyPage><Agents /></LazyPage></RequirePermission>} />
                   <Route path="promotional-banners" element={<RequirePermission moduleId="marketing"><LazyPage><PromotionalBanners /></LazyPage></RequirePermission>} />
                   <Route path="promotional-banners/new" element={<RequirePermission moduleId="marketing"><LazyPage><PromotionalBannerForm /></LazyPage></RequirePermission>} />

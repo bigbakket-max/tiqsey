@@ -405,9 +405,9 @@ export default function BookingDetailsView({
         : nextNorm === 'confirmed'
         ? 'bg-emerald-500'
         : nextNorm === 'cancelled'
-        ? 'bg-slate-500'
-        : nextNorm === 'rejected'
         ? 'bg-red-600'
+        : nextNorm === 'rejected'
+        ? 'bg-slate-500'
         : nextNorm === 'completed'
         ? 'bg-sky-500'
         : 'bg-blue-500';
@@ -576,9 +576,9 @@ export default function BookingDetailsView({
           </span>
         );
       case 'cancelled':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-300/80 dark:border-slate-600/70 uppercase tracking-wider">CANCELLED</span>;
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-red-500/10 text-red-700 dark:text-red-300 border border-red-200/70 dark:border-red-500/30 uppercase tracking-wider">CANCELLED</span>;
       case 'rejected':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-red-500/10 text-red-700 dark:text-red-300 border border-red-200/70 dark:border-red-500/30 uppercase tracking-wider">REJECTED</span>;
+        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-300/80 dark:border-slate-600/70 uppercase tracking-wider">REJECTED</span>;
       case 'voucher_sent':
         return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-500/30 uppercase tracking-wider">VOUCHER SENT</span>;
       case 'refund_processing':
@@ -596,22 +596,22 @@ export default function BookingDetailsView({
   const statusColors = {
     borderColor: normBookingStatus === 'confirmed' ? 'border-emerald-500' 
       : normBookingStatus === 'completed' ? 'border-sky-500'
-      : normBookingStatus === 'cancelled' ? 'border-slate-500'
-      : normBookingStatus === 'rejected' ? 'border-red-600'
+      : normBookingStatus === 'cancelled' ? 'border-red-600'
+      : normBookingStatus === 'rejected' ? 'border-slate-500'
       : normBookingStatus === 'voucher_sent' ? 'border-indigo-500'
       : normBookingStatus === 'refunded' ? 'border-purple-500'
       : 'border-[#ff9500]',
     bgColor: normBookingStatus === 'confirmed' ? 'bg-emerald-500' 
       : normBookingStatus === 'completed' ? 'bg-sky-500'
-      : normBookingStatus === 'cancelled' ? 'bg-slate-500'
-      : normBookingStatus === 'rejected' ? 'bg-red-600'
+      : normBookingStatus === 'cancelled' ? 'bg-red-600'
+      : normBookingStatus === 'rejected' ? 'bg-slate-500'
       : normBookingStatus === 'voucher_sent' ? 'bg-indigo-500'
       : normBookingStatus === 'refunded' ? 'bg-purple-500'
       : 'bg-[#ff9500]',
     shadowColor: normBookingStatus === 'confirmed' ? 'shadow-emerald-500/10' 
       : normBookingStatus === 'completed' ? 'shadow-sky-500/10'
-      : normBookingStatus === 'cancelled' ? 'shadow-slate-500/10'
-      : normBookingStatus === 'rejected' ? 'shadow-red-500/10'
+      : normBookingStatus === 'cancelled' ? 'shadow-red-500/10'
+      : normBookingStatus === 'rejected' ? 'shadow-slate-500/10'
       : normBookingStatus === 'voucher_sent' ? 'shadow-indigo-500/10'
       : normBookingStatus === 'refunded' ? 'shadow-purple-500/10'
       : 'shadow-orange-500/10',

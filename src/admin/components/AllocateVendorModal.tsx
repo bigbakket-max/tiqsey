@@ -142,12 +142,12 @@ export function AllocateVendorModal({ isOpen, onClose, booking, onSave }: Alloca
       case 'cancelled':
         return {
           text: 'Cancelled',
-          classes: 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-300/80 dark:border-slate-600/70'
+          classes: 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-300 border-red-200/80 dark:border-red-500/30'
         };
       case 'rejected':
         return {
           text: 'Rejected',
-          classes: 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-300 border-red-200/80 dark:border-red-500/30'
+          classes: 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-300/80 dark:border-slate-600/70'
         };
       case 'pending':
       default:

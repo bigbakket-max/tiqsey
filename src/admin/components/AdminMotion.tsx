@@ -210,6 +210,7 @@ export type AdminStatusVariant =
   | 'completed'
   | 'confirmed'
   | 'cancelled'
+  | 'rejected'
   | 'failed'
   | 'draft'
   | 'published';
@@ -275,6 +276,12 @@ const STATUS_CONFIG: Record<
     Icon: PauseCircle,
   },
   cancelled: {
+    bg: 'bg-red-50 dark:bg-red-500/15',
+    text: 'text-red-700 dark:text-red-300',
+    border: 'border-red-200/80 dark:border-red-500/30',
+    Icon: XCircle,
+  },
+  rejected: {
     bg: 'bg-slate-100 dark:bg-slate-800/80',
     text: 'text-slate-700 dark:text-slate-300',
     border: 'border-slate-300/80 dark:border-slate-600/70',
@@ -298,7 +305,8 @@ export function normalizeStatusVariant(status?: string | null): AdminStatusVaria
   if (s === 'draft' || s === 'paused') return 'draft';
   if (s === 'inactive' || s === 'disabled' || s === 'archived' || s === 'expired') return 'inactive';
   if (s === 'cancelled' || s === 'canceled' || s === 'refunded') return 'cancelled';
-  if (s === 'failed' || s === 'error' || s === 'rejected' || s === 'disconnected') return 'failed';
+  if (s === 'rejected') return 'rejected';
+  if (s === 'failed' || s === 'error' || s === 'disconnected') return 'failed';
   return 'inactive';
 }
 

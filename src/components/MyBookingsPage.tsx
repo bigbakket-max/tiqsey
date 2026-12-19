@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   Calendar,
   Ticket,
@@ -16,6 +16,8 @@ import {
   ChevronRight,
   Sparkles,
   Lock,
+  Images,
+  X,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useSettings } from "../contexts/SettingsContext";
@@ -23,6 +25,15 @@ import { getCurrencyFractionDigits } from "../utils/currencyFlags";
 import { Booking } from "../types";
 import { motion, AnimatePresence, LayoutGroup } from "motion/react";
 import { downloadTicketVoucher } from "../utils/ticketDownloader";
+import { processReviewPhotoFiles } from "../utils/reviewPhotos";
+import { resolveApiUrl } from "../utils/appConfig";
+import {
+  REVIEW_MAX_COMMENT_LENGTH,
+  REVIEW_MAX_PHOTOS,
+  REVIEW_MIN_COMMENT_LENGTH,
+  isBookingRefunded,
+  type ReviewPhotoItem,
+} from "../shared/reviewPolicy";
 
 interface MyBookingsPageProps {
   onBackToHome: () => void;
@@ -58,9 +69,52 @@ export default function MyBookingsPage({
   const [ratingHover, setRatingHover] = useState<number>(0);
   const [ratingValue, setRatingValue] = useState<number>(0);
   const [reviewComment, setReviewComment] = useState<string>("");
+  const [reviewPhotos, setReviewPhotos] = useState<ReviewPhotoItem[]>([]);
+  const [reviewPhotoErrors, setReviewPhotoErrors] = useState<string[]>([]);
   const [isSubmittingReview, setIsSubmittingReview] = useState<boolean>(false);
   const [reviewError, setReviewError] = useState<string>("");
+  const [reviewStatusByBooking, setReviewStatusByBooking] = useState<Record<string, string>>({});
+  const [reviewSuccessNotice, setReviewSuccessNotice] = useState<string>("");
   const [cancellingBookingId, setCancellingBookingId] = useState<string | null>(null);
+
+  // Hydrate live moderation status (pending / approved / rejected) for completed bookings with a review
+  useEffect(() => {
+    if (!user) return;
+    const reviewedCompleted = bookings.filter(
+      (b) => b.status === "completed" && Boolean(b.rating) && !reviewStatusByBooking[b.id]
+    );
+    if (reviewedCompleted.length === 0) return;
+
+    let cancelled = false;
+    (async () => {
+      const updates: Record<string, string> = {};
+      await Promise.all(
+        reviewedCompleted.map(async (booking) => {
+          try {
+            const res = await fetch(
+              resolveApiUrl(`/api/reviews/booking/${encodeURIComponent(booking.id)}`),
+              { credentials: "include" }
+            );
+            if (!res.ok) return;
+            const data = await res.json().catch(() => null);
+            const status = data?.review?.status;
+            if (status === "approved" || status === "rejected" || status === "pending") {
+              updates[booking.id] = status;
+            }
+          } catch {
+            // Silently ignore status lookup errors
+          }
+        })
+      );
+      if (!cancelled && Object.keys(updates).length > 0) {
+        setReviewStatusByBooking((prev) => ({ ...prev, ...updates }));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, bookings]);
 
   const parseBookingTimestamp = (dateStr?: string) => {
     if (!dateStr) return 0;
@@ -473,62 +527,45 @@ export default function MyBookingsPage({
                             </button>
                           )}
 
-                           {isCompleted && (
+                           {booking.status === "completed" && (
                             <div className="flex items-center gap-2">
-                              {booking.rating ? (
-                                <>
+                              {booking.rating || reviewStatusByBooking[booking.id] ? (
+                                <div className="flex items-center gap-2">
                                   <div className="flex items-center gap-1 text-xs font-bold text-[#0a3560] dark:text-amber-400">
                                     <Star className="w-3.5 h-3.5 fill-amber-400 stroke-none" />
-                                    <span>Rated {booking.rating}/5</span>
+                                    <span>Rated {booking.rating || 5}/5</span>
                                   </div>
-                                  <button
-                                    onClick={async () => {
-                                      setRatingBookingId(booking.id);
-                                      setReviewComment("");
-                                      setReviewError("");
-                                      try {
-                                        const { fetchJsonSafely } = await import("../utils/safeFetch");
-                                        const res = await fetchJsonSafely<{ success?: boolean; review?: { rating: number; comment: string } }>(
-                                          `/api/reviews/booking/${encodeURIComponent(booking.id)}`
-                                        );
-                                        if (res.isJson && res.ok && res.data?.success && res.data.review) {
-                                          setRatingValue(res.data.review.rating);
-                                          setReviewComment(res.data.review.comment);
-                                        } else {
-                                          const { supabase, isSupabaseConfigured } = await import("../lib/supabase");
-                                          if (isSupabaseConfigured && supabase) {
-                                            const { data: rev } = await supabase
-                                              .from("reviews")
-                                              .select("rating, comment")
-                                              .eq("booking_id", booking.id)
-                                              .maybeSingle();
-                                            if (rev) {
-                                              setRatingValue(Number(rev.rating) || booking.rating || 5);
-                                              setReviewComment(rev.comment || "");
-                                            } else {
-                                              setRatingValue(booking.rating || 5);
-                                            }
-                                          } else {
-                                            setRatingValue(booking.rating || 5);
-                                          }
-                                        }
-                                      } catch {
-                                        setRatingValue(booking.rating || 5);
-                                      }
-                                      setRatingHover(0);
-                                    }}
-                                    className="text-xs font-bold text-[#0070bc] hover:text-[#005c9e] hover:underline cursor-pointer ml-1"
+                                  <span
+                                    className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                                      reviewStatusByBooking[booking.id] === "approved"
+                                        ? "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30"
+                                        : reviewStatusByBooking[booking.id] === "rejected"
+                                        ? "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300/80 dark:border-slate-600/70"
+                                        : "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-500/30"
+                                    }`}
                                   >
-                                    Edit Review
-                                  </button>
-                                </>
+                                    {reviewStatusByBooking[booking.id] === "approved"
+                                      ? "Published"
+                                      : reviewStatusByBooking[booking.id] === "rejected"
+                                      ? "Rejected"
+                                      : "Pending Review"}
+                                  </span>
+                                </div>
+                              ) : isBookingRefunded(booking.paymentStatus, booking.refundedAt) ? (
+                                <span className="text-[10px] font-semibold text-slate-400 italic">
+                                  Refunded — not eligible for review
+                                </span>
                               ) : (
                                 <button
+                                  type="button"
                                   onClick={() => {
                                     setRatingBookingId(booking.id);
                                     setRatingValue(5);
                                     setReviewComment("");
+                                    setReviewPhotos([]);
+                                    setReviewPhotoErrors([]);
                                     setReviewError("");
+                                    setReviewSuccessNotice("");
                                     setRatingHover(0);
                                   }}
                                   className="text-xs font-bold text-[#0070bc] hover:text-[#005c9e] hover:underline flex items-center gap-1 cursor-pointer"
@@ -786,22 +823,20 @@ export default function MyBookingsPage({
               className="relative bg-white dark:bg-slate-900 w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-3xl p-5 sm:p-8 shadow-2xl border border-slate-100 dark:border-slate-800 font-sans z-10"
             >
               <h3 className="text-xl font-black text-slate-900 dark:text-slate-50 tracking-tight flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-amber-500 animate-pulse" />
-                <span>
-                  {bookings.find(b => b.id === ratingBookingId)?.rating ? "Edit Your Review" : "Rate & Review Experience"}
-                </span>
+                <Sparkles className="w-5 h-5 text-amber-500" />
+                <span>Rate & Review Experience</span>
               </h3>
               <p className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase mt-1 tracking-wider">
                 {bookings.find(b => b.id === ratingBookingId)?.attractionName}
               </p>
-              <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mt-3 leading-relaxed">
-                We'd love to hear about your adventure! Give a star rating and describe your experience to help other travelers.
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-3 leading-relaxed">
+                Share your verified feedback. Only one review is allowed per completed booking, and all reviews are marked <strong>Pending</strong> until approved by an admin.
               </p>
 
               {/* Star interactive array */}
               <div className="flex flex-col items-center gap-2 py-4 my-4 bg-slate-50/50 dark:bg-slate-950/40 rounded-2xl border border-slate-100 dark:border-slate-850">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                  Tap to Rate
+                  Tap to Rate (1–5 Stars)
                 </span>
                 <div className="flex items-center gap-2.5">
                   {[1, 2, 3, 4, 5].map((star) => {
@@ -813,7 +848,7 @@ export default function MyBookingsPage({
                         onMouseEnter={() => setRatingHover(star)}
                         onMouseLeave={() => setRatingHover(0)}
                         onClick={() => setRatingValue(star)}
-                        className="text-slate-300 dark:text-slate-700 hover:scale-125 hover:rotate-6 transition-all cursor-pointer focus:outline-none"
+                        className="text-slate-300 dark:text-slate-700 hover:scale-125 transition-all cursor-pointer focus:outline-none"
                       >
                         <Star
                           className={`w-8 h-8 transition-all ${
@@ -831,18 +866,93 @@ export default function MyBookingsPage({
 
               {/* Review Comment Text Area */}
               <div className="mt-4">
-                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 block mb-2">
-                  Write Your Review
-                </label>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
+                    Write Your Review
+                  </label>
+                  <span className="text-[11px] text-slate-400 tabular-nums">
+                    {reviewComment.trim().length} / {REVIEW_MAX_COMMENT_LENGTH}
+                  </span>
+                </div>
                 <textarea
                   rows={4}
                   required
+                  minLength={REVIEW_MIN_COMMENT_LENGTH}
+                  maxLength={REVIEW_MAX_COMMENT_LENGTH}
                   placeholder="Describe your experience: what did you love, what could be improved? Help other travelers make informed choices!"
                   value={reviewComment}
                   onChange={(e) => setReviewComment(e.target.value)}
                   className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3 text-xs sm:text-sm font-semibold outline-hidden focus:border-brand focus:ring-1 focus:ring-brand text-slate-800 dark:text-neutral-100 placeholder-slate-450"
                 />
               </div>
+
+              {/* Optional Experience Photos */}
+              <div className="mt-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
+                    Experience Photos (Optional · max {REVIEW_MAX_PHOTOS})
+                  </label>
+                  {reviewPhotos.length < REVIEW_MAX_PHOTOS && (
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-300 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                      <Images className="w-3.5 h-3.5" />
+                      <span>Add Photos</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        multiple
+                        className="sr-only"
+                        onChange={async (e) => {
+                          const files = e.target.files;
+                          if (!files || files.length === 0) return;
+                          const { photos, errors } = await processReviewPhotoFiles(files, reviewPhotos.length);
+                          if (photos.length > 0) {
+                            setReviewPhotos((prev) => [...prev, ...photos].slice(0, REVIEW_MAX_PHOTOS));
+                          }
+                          setReviewPhotoErrors(errors);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+                {reviewPhotos.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {reviewPhotos.map((photo) => (
+                      <div
+                        key={photo.id}
+                        className="relative w-16 h-16 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700"
+                      >
+                        <img
+                          src={photo.url}
+                          alt={photo.caption || "Review upload preview"}
+                          className="w-full h-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReviewPhotos((prev) => prev.filter((p) => p.id !== photo.id))
+                          }
+                          aria-label="Remove photo"
+                          className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {reviewPhotoErrors.length > 0 && (
+                  <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                    {reviewPhotoErrors.join(" ")}
+                  </p>
+                )}
+              </div>
+
+              {reviewSuccessNotice && (
+                <div className="mt-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 p-3 rounded-xl">
+                  {reviewSuccessNotice}
+                </div>
+              )}
 
               {reviewError && (
                 <div className="mt-3 text-xs font-bold text-red-500 bg-red-500/5 border border-red-500/10 p-3 rounded-xl">
@@ -863,11 +973,11 @@ export default function MyBookingsPage({
                   type="button"
                   onClick={async () => {
                     if (ratingValue === 0) {
-                      setReviewError("Please choose a rating (1-5 stars)");
+                      setReviewError("Please choose a rating (1–5 stars).");
                       return;
                     }
-                    if (!reviewComment.trim()) {
-                      setReviewError("Please write a review comment");
+                    if (reviewComment.trim().length < REVIEW_MIN_COMMENT_LENGTH) {
+                      setReviewError(`Please write at least ${REVIEW_MIN_COMMENT_LENGTH} characters describing your experience.`);
                       return;
                     }
 
@@ -876,24 +986,38 @@ export default function MyBookingsPage({
                     try {
                       const booking = bookings.find(b => b.id === ratingBookingId);
                       if (!booking) {
-                        throw new Error("Booking not found");
+                        throw new Error("Booking not found.");
                       }
-                      await submitReview(ratingBookingId, booking.attractionId, ratingValue, reviewComment.trim());
-                      setRatingBookingId(null);
+                      const result = await submitReview(
+                        ratingBookingId,
+                        booking.attractionId,
+                        ratingValue,
+                        reviewComment.trim(),
+                        reviewPhotos
+                      );
+                      setReviewStatusByBooking((prev) => ({
+                        ...prev,
+                        [ratingBookingId]: result.status || "pending",
+                      }));
+                      setReviewSuccessNotice(result.message);
+                      setTimeout(() => {
+                        setRatingBookingId(null);
+                        setReviewSuccessNotice("");
+                      }, 1400);
                     } catch (err: any) {
                       setReviewError(err.message || "Failed to submit review. Please try again.");
                     } finally {
                       setIsSubmittingReview(false);
                     }
                   }}
-                  disabled={ratingValue === 0 || !reviewComment.trim() || isSubmittingReview}
+                  disabled={ratingValue === 0 || reviewComment.trim().length < REVIEW_MIN_COMMENT_LENGTH || isSubmittingReview}
                   className={`px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider text-white shadow-sm transition-all ${
-                    ratingValue > 0 && reviewComment.trim() && !isSubmittingReview
+                    ratingValue > 0 && reviewComment.trim().length >= REVIEW_MIN_COMMENT_LENGTH && !isSubmittingReview
                       ? "bg-brand hover:bg-brand-dark cursor-pointer active:scale-95"
                       : "bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed"
                   }`}
                 >
-                  {isSubmittingReview ? "Submitting..." : "Submit Review"}
+                  {isSubmittingReview ? "Submitting..." : "Submit for Approval"}
                 </button>
               </div>
             </motion.div>

@@ -5,6 +5,7 @@ import {
   Ticket,
   Users,
   UsersRound,
+  Star,
   Megaphone,
   Sparkles,
   BellRing,
@@ -125,6 +126,15 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     prefixPaths: ['/customers'],
     allowedRoles: ['super_admin', 'admin', 'operations', 'support'],
     moduleId: 'customers',
+  },
+  {
+    id: 'reviews',
+    label: 'Reviews',
+    path: '/reviews',
+    icon: Star,
+    prefixPaths: ['/reviews'],
+    allowedRoles: ['super_admin', 'admin', 'operations', 'support'],
+    moduleId: 'bookings',
   },
   {
     id: 'agents',

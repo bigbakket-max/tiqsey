@@ -12,6 +12,17 @@ import { useSettings, CURRENCIES } from '../contexts/SettingsContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useWishlist } from '../contexts/WishlistContext';
 import { downloadTicketVoucher } from '../utils/ticketDownloader';
+import { processReviewPhotoFiles } from '../utils/reviewPhotos';
+import {
+  REVIEW_MIN_COMMENT_LENGTH,
+  REVIEW_MAX_COMMENT_LENGTH,
+  REVIEW_MAX_PHOTOS,
+  computeActivityRatingStats,
+  formatReviewDateLabel,
+  parseReviewPhotosJson,
+  type ReviewPhotoItem,
+  type ReviewModerationStatus,
+} from '../shared/reviewPolicy';
 import { POPULAR_ATTRACTIONS } from '../data/mockData';
 import { getDisplayProductId } from '../utils/productIdGenerator';
 import { Attraction, Variant, BookingMode, AffiliateConfig } from '../types';
@@ -288,7 +299,7 @@ export default function AttractionDetailModal({
     t,
     currency,
   } = useSettings();
-  const { user, addBooking } = useAuth();
+  const { user, addBooking, setAuthModalOpen, submitReview } = useAuth();
   const { toggleWishlist, isWishlisted } = useWishlist();
 
   const formatPriceScreenshotWay = (val: number) => {
@@ -1447,31 +1458,76 @@ export default function AttractionDetailModal({
     });
   };
 
-  const [reviewsList, setReviewsList] = useState<Array<{ name: string; rating: number; date: string; comment: string }>>([]);
+  interface ApprovedReviewView {
+    id: string;
+    name: string;
+    rating: number;
+    date: string;
+    comment: string;
+    photos: ReviewPhotoItem[];
+    verifiedBooking: boolean;
+  }
+
+  interface EligibleBookingOption {
+    id: string;
+    orderNumber: string;
+    attractionId: string;
+    attractionName: string;
+    bookingDate: string;
+    status: string;
+  }
+
+  interface UserOwnReviewSummary {
+    id: string;
+    bookingId: string;
+    rating: number;
+    status: ReviewModerationStatus;
+    createdAt: string;
+  }
+
+  const [reviewsList, setReviewsList] = useState<ApprovedReviewView[]>([]);
+  const [reviewsLoading, setReviewsLoading] = useState<boolean>(true);
   const [reviewFilter, setReviewFilter] = useState<number | 'all'>('all');
   const [showAllReviews, setShowAllReviews] = useState(false);
   const [isWritingReview, setIsWritingReview] = useState(false);
-  const [newReviewName, setNewReviewName] = useState('');
+  const [eligibilityLoading, setEligibilityLoading] = useState(false);
+  const [eligibleBookings, setEligibleBookings] = useState<EligibleBookingOption[]>([]);
+  const [existingOwnReviews, setExistingOwnReviews] = useState<UserOwnReviewSummary[]>([]);
+  const [ineligibleStatuses, setIneligibleStatuses] = useState<string[]>([]);
+  const [selectedReviewBookingId, setSelectedReviewBookingId] = useState<string>('');
   const [newReviewComment, setNewReviewComment] = useState('');
   const [newReviewRating, setNewReviewRating] = useState(5);
-  const [newReviewSuccess, setNewReviewSuccess] = useState(false);
+  const [newReviewPhotos, setNewReviewPhotos] = useState<ReviewPhotoItem[]>([]);
+  const [newReviewPhotoErrors, setNewReviewPhotoErrors] = useState<string[]>([]);
+  const [newReviewError, setNewReviewError] = useState<string>('');
+  const [isSubmittingReviewForm, setIsSubmittingReviewForm] = useState(false);
+  const [newReviewSuccessMessage, setNewReviewSuccessMessage] = useState<string>('');
+  const [reviewPhotoLightbox, setReviewPhotoLightbox] = useState<string | null>(null);
 
   useEffect(() => {
-    const fetchDBReviews = async () => {
+    let active = true;
+    const fetchApprovedReviews = async () => {
       const id = attractionId || attraction?.id;
-      if (!id) return;
-      const mergeReviews = (rows: any[]) => {
-        const dbReviews = rows.map((r: any) => ({
-          name: r.user_name || 'Verified Customer',
-          rating: Number(r.rating) || 5,
-          date: r.created_at || 'Recently',
-          comment: r.comment || ''
-        }));
-        setReviewsList(prev => {
-          const filteredPrev = prev.filter(p => !dbReviews.some((dbR: any) => dbR.comment === p.comment));
-          return [...dbReviews, ...filteredPrev];
-        });
-      };
+      if (!id) {
+        if (active) setReviewsLoading(false);
+        return;
+      }
+      setReviewsLoading(true);
+
+      const normalizeRows = (rows: any[]): ApprovedReviewView[] =>
+        rows
+          .filter((r) => !r.status || String(r.status).toLowerCase() === 'approved')
+          .map((r: any, idx: number) => ({
+            id: String(r.id || `approved-${idx}`),
+            name: String(r.userName || r.user_name || 'Verified Traveler'),
+            rating: Math.min(5, Math.max(1, Math.round(Number(r.rating) || 5))),
+            date: formatReviewDateLabel(r.createdAt || r.created_at),
+            comment: String(r.comment || ''),
+            photos: Array.isArray(r.photos)
+              ? parseReviewPhotosJson(r.photos)
+              : parseReviewPhotosJson(r.photos_json),
+            verifiedBooking: r.verifiedBooking !== false && r.verified_booking !== 0,
+          }));
 
       try {
         const { fetchJsonSafely } = await import('../utils/safeFetch');
@@ -1479,102 +1535,171 @@ export default function AttractionDetailModal({
           `/api/reviews/attraction/${encodeURIComponent(id)}`
         );
         if (res.isJson && res.ok && res.data?.success && Array.isArray(res.data.reviews)) {
-          mergeReviews(res.data.reviews);
+          if (active) setReviewsList(normalizeRows(res.data.reviews));
           return;
         }
         const { supabase, isSupabaseConfigured } = await import('../lib/supabase');
         if (isSupabaseConfigured && supabase) {
           const { data, error } = await supabase
             .from('reviews')
-            .select('*')
-            .eq('attraction_id', id);
-          if (!error && Array.isArray(data) && data.length > 0) {
-            mergeReviews(data);
+            .select('id, user_name, rating, comment, photos_json, status, verified_booking, created_at')
+            .eq('attraction_id', id)
+            .eq('status', 'approved')
+            .order('created_at', { ascending: false });
+          if (!error && Array.isArray(data) && active) {
+            setReviewsList(normalizeRows(data));
+          } else if (active) {
+            setReviewsList([]);
           }
+        } else if (active) {
+          setReviewsList([]);
         }
       } catch {
-        // Offline fallback
+        if (active) setReviewsList([]);
+      } finally {
+        if (active) setReviewsLoading(false);
       }
     };
 
     if (attraction) {
-      if (attraction.id === 'ams-canal') {
-        setReviewsList([
-          { name: 'Sarah M.', rating: 5, date: 'May 2024', comment: 'A wonderful experience. The canal cruise was the highlight of our trip!' },
-          { name: 'James T.', rating: 5, date: 'March 2024', comment: 'Beautiful views and great value for money.' },
-          { name: 'Emily R.', rating: 5, date: 'July 2025', comment: 'Loved the tour. Highly recommended!' },
-          { name: 'David K.', rating: 5, date: 'August 2025', comment: 'Perfect way to see Amsterdam!' },
-        ]);
-      } else {
-        setReviewsList([
-          { name: 'Travel37810392548', rating: 5, date: 'May 2026', comment: `An old center of ${attraction.city} is quite large, so if you are there for the first time, it is really useful to have some guidance. You can also learn quite a lot about art, history, and local traditions.` },
-          { name: 'Wander22969920823', rating: 4, date: 'March 2026', comment: `Because our feet were hurting, we took the smart audio tour and stopped at some lovely cafes in ${attraction.city}. Beautiful experiences!` },
-          { name: '347odilev', rating: 3, date: 'August 2025', comment: 'Self-guided smart exploration which requires standard mobile access. Beautiful content but make sure your phone battery is charged!' },
-          { name: 'Ewan_T', rating: 5, date: 'July 2025', comment: `It was like walking around ${attraction.city} with a funny and smart friend who knows all the interesting details — art, landmarks, and funny historical stories! Highly recommended experience and so smooth to book.` },
-          { name: 'Sarah_K', rating: 5, date: 'April 2026', comment: `This booking saved us so much hassle. Slipped past the queue effortlessly. The ${attraction.name} collection is mindblowing!` },
-          { name: 'Jordi_V', rating: 4, date: 'February 2026', comment: 'Loved it. Very structured pathways and beautiful presentation. Recommended for families!' }
-        ]);
-      }
+      setReviewsList([]);
       setReviewFilter('all');
       setShowAllReviews(false);
       setIsWritingReview(false);
-      setNewReviewName('');
       setNewReviewComment('');
       setNewReviewRating(5);
-      setNewReviewSuccess(false);
-
-      fetchDBReviews();
+      setNewReviewPhotos([]);
+      setNewReviewPhotoErrors([]);
+      setNewReviewError('');
+      setNewReviewSuccessMessage('');
+      setEligibleBookings([]);
+      setExistingOwnReviews([]);
+      setIneligibleStatuses([]);
+      setSelectedReviewBookingId('');
+      fetchApprovedReviews();
     }
+    return () => {
+      active = false;
+    };
   }, [attractionId, attraction]);
 
-  // Dynamic calculations of reviews statistics
-  const averageRating = useMemo(() => {
-    if (!reviewsList || reviewsList.length === 0) return 0;
-    const sum = reviewsList.reduce((acc, r) => acc + r.rating, 0);
-    return parseFloat((sum / reviewsList.length).toFixed(1));
-  }, [reviewsList]);
-
-  const ratingCounts = useMemo(() => {
-    const counts: { [rating: number]: number } = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
-    reviewsList.forEach(r => {
-      if (counts[r.rating] !== undefined) {
-        counts[r.rating]++;
+  const checkReviewEligibility = async () => {
+    const id = attractionId || attraction?.id;
+    if (!id || !user) return;
+    setEligibilityLoading(true);
+    setNewReviewError('');
+    try {
+      const { fetchJsonSafely } = await import('../utils/safeFetch');
+      const res = await fetchJsonSafely<{
+        success?: boolean;
+        authenticated?: boolean;
+        eligibleBookings?: EligibleBookingOption[];
+        existingReviews?: UserOwnReviewSummary[];
+        ineligibleBookingStatuses?: string[];
+      }>(`/api/reviews/eligibility/${encodeURIComponent(id)}`);
+      if (res.isJson && res.ok && res.data?.success) {
+        const eligible = Array.isArray(res.data.eligibleBookings) ? res.data.eligibleBookings : [];
+        setEligibleBookings(eligible);
+        setExistingOwnReviews(Array.isArray(res.data.existingReviews) ? res.data.existingReviews : []);
+        setIneligibleStatuses(
+          Array.isArray(res.data.ineligibleBookingStatuses) ? res.data.ineligibleBookingStatuses : []
+        );
+        setSelectedReviewBookingId(eligible[0]?.id || '');
+      } else {
+        setEligibleBookings([]);
       }
-    });
-    return counts;
-  }, [reviewsList]);
+    } catch {
+      setEligibleBookings([]);
+    } finally {
+      setEligibilityLoading(false);
+    }
+  };
+
+  const handleToggleWriteReview = () => {
+    if (isWritingReview) {
+      setIsWritingReview(false);
+      return;
+    }
+    setIsWritingReview(true);
+    setNewReviewError('');
+    setNewReviewSuccessMessage('');
+    if (user) {
+      void checkReviewEligibility();
+    }
+  };
+
+  // Re-run eligibility check automatically after signing in with the review panel open
+  useEffect(() => {
+    if (isWritingReview && user) {
+      void checkReviewEligibility();
+    }
+  }, [isWritingReview, user?.id]);
+
+  const handleReviewPhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    const { photos, errors } = await processReviewPhotoFiles(files, newReviewPhotos.length);
+    if (photos.length > 0) {
+      setNewReviewPhotos((prev) => [...prev, ...photos].slice(0, REVIEW_MAX_PHOTOS));
+    }
+    setNewReviewPhotoErrors(errors);
+    e.target.value = '';
+  };
+
+  // Dynamic rating statistics calculated strictly from APPROVED reviews only
+  const approvedStats = useMemo(() => computeActivityRatingStats(reviewsList), [reviewsList]);
+  const averageRating = approvedStats.averageRating;
+  const approvedReviewsCount = approvedStats.totalReviews;
+  const ratingCounts = approvedStats.distribution;
 
   const filteredReviews = useMemo(() => {
-    return reviewsList.filter(r => reviewFilter === 'all' || r.rating === reviewFilter);
+    return reviewsList.filter((r) => reviewFilter === 'all' || r.rating === reviewFilter);
   }, [reviewsList, reviewFilter]);
 
-  // Determine the display set based on "Read More" collapse toggle
   const visibleReviews = useMemo(() => {
     if (showAllReviews) return filteredReviews;
     return filteredReviews.slice(0, 4);
   }, [filteredReviews, showAllReviews]);
 
-  const handleAddReview = (e: React.FormEvent) => {
+  const handleAddReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newReviewName.trim() || !newReviewComment.trim()) return;
+    if (!user) {
+      setNewReviewError('Please sign in or create an account before writing a review.');
+      return;
+    }
+    const targetAttractionId = attractionId || attraction?.id;
+    if (!targetAttractionId || !selectedReviewBookingId) {
+      setNewReviewError('A verified completed booking is required to submit a review.');
+      return;
+    }
+    if (newReviewComment.trim().length < REVIEW_MIN_COMMENT_LENGTH) {
+      setNewReviewError(`Please write at least ${REVIEW_MIN_COMMENT_LENGTH} characters describing your experience.`);
+      return;
+    }
 
-    const newReview = {
-      name: newReviewName.trim(),
-      rating: newReviewRating,
-      date: 'Today',
-      comment: newReviewComment.trim()
-    };
-
-    setReviewsList(prev => [newReview, ...prev]);
-    setNewReviewSuccess(true);
-    setNewReviewName('');
-    setNewReviewComment('');
-    setNewReviewRating(5);
-
-    setTimeout(() => {
-      setNewReviewSuccess(false);
-      setIsWritingReview(false);
-    }, 2000);
+    setIsSubmittingReviewForm(true);
+    setNewReviewError('');
+    try {
+      const result = await submitReview(
+        selectedReviewBookingId,
+        targetAttractionId,
+        newReviewRating,
+        newReviewComment.trim(),
+        newReviewPhotos
+      );
+      setNewReviewSuccessMessage(
+        result.message || 'Thank you! Your review has been submitted and is pending admin approval.'
+      );
+      setNewReviewComment('');
+      setNewReviewRating(5);
+      setNewReviewPhotos([]);
+      setNewReviewPhotoErrors([]);
+      await checkReviewEligibility();
+    } catch (err: any) {
+      setNewReviewError(err?.message || 'Unable to submit review. Please try again.');
+    } finally {
+      setIsSubmittingReviewForm(false);
+    }
   };
 
   if (!attraction) {
@@ -2728,12 +2853,20 @@ export default function AttractionDetailModal({
                     <span className="text-slate-300 dark:text-slate-700 font-normal">|</span>
                     <div className="flex items-center gap-1.5">
                       <Star className="w-4 h-4 fill-amber-400 text-amber-400 shrink-0" />
-                      <span className="font-extrabold text-slate-900 dark:text-white text-sm">
-                        {attraction.id === 'ams-canal' ? '4.3' : averageRating}
-                      </span>
-                      <span className="text-slate-500 dark:text-slate-400 font-medium">
-                        ({(attraction.reviewsCount || 1245).toLocaleString()} Reviews)
-                      </span>
+                      {approvedReviewsCount > 0 ? (
+                        <>
+                          <span className="font-extrabold text-slate-900 dark:text-white text-sm">
+                            {averageRating.toFixed(1)}
+                          </span>
+                          <span className="text-slate-500 dark:text-slate-400 font-medium">
+                            ({approvedReviewsCount.toLocaleString()} Verified {approvedReviewsCount === 1 ? 'Review' : 'Reviews'})
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-slate-500 dark:text-slate-400 font-medium">
+                          No verified reviews yet
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -3122,21 +3255,21 @@ export default function AttractionDetailModal({
                   <div className="flex items-center gap-2">
                     <div className="w-1.5 h-5 bg-[#e3000f] rounded-xs shrink-0" />
                     <h3 className="text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                      Guest Reviews ({(attraction.id === 'ams-canal' ? 25000 : (attraction.reviewsCount || 25000)).toLocaleString()})
+                      Guest Reviews ({approvedReviewsCount.toLocaleString()})
                     </h3>
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 pl-3.5">
-                    Genuine feedback from verified travelers who booked this experience.
+                    Only verified, admin-approved reviews from customers with completed bookings are displayed.
                   </p>
                 </div>
-                
+
                 {/* Write a Review triggering button */}
                 <button
                   type="button"
-                  onClick={() => setIsWritingReview(!isWritingReview)}
+                  onClick={handleToggleWriteReview}
                   className={`self-start sm:self-center px-4 py-1.5 rounded-full border text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
-                    isWritingReview 
-                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-transparent' 
+                    isWritingReview
+                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-transparent'
                       : 'border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-slate-900 dark:hover:border-slate-400'
                   }`}
                 >
@@ -3145,7 +3278,7 @@ export default function AttractionDetailModal({
                 </button>
               </div>
 
-              {/* Collapsible Write Review Form */}
+              {/* Collapsible Verified Review Gate / Form */}
               <AnimatePresence>
                 {isWritingReview && (
                   <motion.div
@@ -3155,176 +3288,404 @@ export default function AttractionDetailModal({
                     transition={{ duration: 0.2 }}
                     className="overflow-hidden mb-6"
                   >
-                    <form 
-                      onSubmit={handleAddReview}
-                      className="bg-white dark:bg-slate-900 border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs"
-                    >
-                      <h4 className="text-xs font-black uppercase tracking-wider text-[#e3000f] flex items-center gap-2">
-                        <span>Share Your Experience</span>
-                      </h4>
-
-                      {newReviewSuccess ? (
-                        <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-650 dark:text-emerald-400 p-3 rounded-xl flex items-center gap-2 font-bold text-xs">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                          <span>Review posted successfully! Your rating has been logged.</span>
+                    {!user ? (
+                      /* 1. Guest User Authentication Gate */
+                      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+                        <div className="space-y-1">
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            <ShieldCheck className="w-4 h-4 text-[#e3000f] shrink-0" />
+                            <span>Sign in required to write a review</span>
+                          </h4>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-xl">
+                            To keep reviews authentic, only registered customers with a completed and verified booking for this activity can submit feedback.
+                          </p>
                         </div>
-                      ) : (
-                        <>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            {/* Guest Name */}
-                            <div>
-                              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
-                                Your Name
-                              </label>
-                              <input 
-                                type="text"
-                                required
-                                placeholder="e.g. Sarah M."
-                                value={newReviewName}
-                                onChange={(e) => setNewReviewName(e.target.value)}
-                                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2 text-xs font-semibold outline-hidden focus:border-red-500 text-slate-800 dark:text-white placeholder-slate-400"
-                              />
-                            </div>
-
-                            {/* Dynamic Rating selector */}
-                            <div>
-                              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
-                                Rating (Select Stars)
-                              </label>
-                              <div className="flex items-center gap-1.5 h-9 select-none">
-                                {[1, 2, 3, 4, 5].map((starIdx) => (
-                                  <button
-                                    key={starIdx}
-                                    type="button"
-                                    onClick={() => setNewReviewRating(starIdx)}
-                                    className="p-1 rounded transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                                  >
-                                    <Star 
-                                      className={`w-5 h-5 transition-all ${
-                                        starIdx <= newReviewRating 
-                                          ? 'text-amber-400 fill-amber-300' 
-                                          : 'text-slate-300 dark:text-slate-700'
-                                      }`}
-                                    />
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
+                        <button
+                          type="button"
+                          onClick={() => setAuthModalOpen(true)}
+                          className="self-start sm:self-center px-5 py-2.5 bg-[#e3000f] hover:bg-[#c7000d] text-white text-xs font-bold uppercase tracking-wider rounded-full transition-colors cursor-pointer shrink-0"
+                        >
+                          Sign In / Create Account
+                        </button>
+                      </div>
+                    ) : eligibilityLoading ? (
+                      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 text-center text-xs font-medium text-slate-500 dark:text-slate-400">
+                        Verifying your completed booking eligibility...
+                      </div>
+                    ) : newReviewSuccessMessage ? (
+                      <div className="bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300 rounded-2xl p-5 flex items-start gap-3">
+                        <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                        <div className="space-y-1">
+                          <p className="text-sm font-bold">Review submitted for moderation</p>
+                          <p className="text-xs leading-relaxed">{newReviewSuccessMessage}</p>
+                        </div>
+                      </div>
+                    ) : eligibleBookings.length === 0 ? (
+                      /* 2. Booking Verification / Single-Review Gate */
+                      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-3 shadow-xs">
+                        <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                          <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
+                          <span>
+                            {existingOwnReviews.length > 0
+                              ? 'You have already reviewed your completed booking'
+                              : 'Completed booking required'}
+                          </span>
+                        </h4>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-2xl">
+                          {existingOwnReviews.length > 0
+                            ? 'Tiqsey allows one review per completed booking. Reviews remain pending until approved by our moderation team.'
+                            : ineligibleStatuses.length > 0
+                            ? `Your existing booking for this activity is currently marked as ${ineligibleStatuses
+                                .map((s) => s.replace(/_/g, ' '))
+                                .join(', ')}. Reviews are only enabled once a booking is completed.`
+                            : 'Only customers who booked and completed this experience under their signed-in account can submit a verified review.'}
+                        </p>
+                        {existingOwnReviews.length > 0 && (
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {existingOwnReviews.map((own) => (
+                              <span
+                                key={own.id}
+                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
+                                  own.status === 'approved'
+                                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30'
+                                    : own.status === 'rejected'
+                                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300/80 dark:border-slate-600/70'
+                                    : 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-500/30'
+                                }`}
+                              >
+                                <Star className="w-3.5 h-3.5 fill-current" />
+                                <span>
+                                  {own.rating}/5 ·{' '}
+                                  {own.status === 'approved'
+                                    ? 'Approved & Published'
+                                    : own.status === 'rejected'
+                                    ? 'Not Approved'
+                                    : 'Pending Admin Approval'}
+                                </span>
+                              </span>
+                            ))}
                           </div>
+                        )}
+                      </div>
+                    ) : (
+                      /* 3. Verified Completed-Booking Review Form */
+                      <form
+                        onSubmit={handleAddReview}
+                        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <h4 className="text-xs font-black uppercase tracking-wider text-[#e3000f] flex items-center gap-1.5">
+                            <ShieldCheck className="w-4 h-4" />
+                            <span>Submit Verified Review</span>
+                          </h4>
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            Posting as <strong className="text-slate-800 dark:text-slate-200">{user.name}</strong>
+                          </span>
+                        </div>
 
-                          {/* Review Comment */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          {/* Linked Verified Booking */}
                           <div>
                             <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
-                              Your Comment
+                              Verified Completed Booking
                             </label>
-                            <textarea 
-                              required
-                              rows={3}
-                              placeholder="Describe your tour details, highlights, or tips for others..."
-                              value={newReviewComment}
-                              onChange={(e) => setNewReviewComment(e.target.value)}
-                              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-xs font-medium outline-hidden focus:border-red-500 text-slate-800 dark:text-white placeholder-slate-400 resize-none"
-                            />
+                            <select
+                              value={selectedReviewBookingId}
+                              onChange={(e) => setSelectedReviewBookingId(e.target.value)}
+                              className="w-full h-10 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:border-[#e3000f]"
+                            >
+                              {eligibleBookings.map((eb) => (
+                                <option key={eb.id} value={eb.id}>
+                                  {eb.orderNumber || eb.id} — {eb.bookingDate || 'Completed'}
+                                </option>
+                              ))}
+                            </select>
                           </div>
 
-                          <div className="text-right">
-                            <button
-                              type="submit"
-                              className="px-5 py-2 bg-[#e3000f] hover:bg-[#c7000d] text-white text-xs font-bold uppercase tracking-wider rounded-full transition-transform active:scale-98 shadow-sm cursor-pointer"
-                            >
-                              Post Verified Review
-                            </button>
+                          {/* Dynamic Rating selector */}
+                          <div>
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
+                              Star Rating (1–5)
+                            </label>
+                            <div className="flex items-center gap-1.5 h-10 select-none">
+                              {[1, 2, 3, 4, 5].map((starIdx) => (
+                                <button
+                                  key={starIdx}
+                                  type="button"
+                                  onClick={() => setNewReviewRating(starIdx)}
+                                  aria-label={`Rate ${starIdx} star${starIdx > 1 ? 's' : ''}`}
+                                  className="p-1 rounded transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                >
+                                  <Star
+                                    className={`w-6 h-6 transition-all ${
+                                      starIdx <= newReviewRating
+                                        ? 'text-amber-400 fill-amber-400'
+                                        : 'text-slate-300 dark:text-slate-700'
+                                    }`}
+                                  />
+                                </button>
+                              ))}
+                              <span className="ml-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+                                {newReviewRating} / 5
+                              </span>
+                            </div>
                           </div>
-                        </>
-                      )}
-                    </form>
+                        </div>
+
+                        {/* Review Comment */}
+                        <div>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                              Your Review
+                            </label>
+                            <span className="text-[11px] text-slate-400 tabular-nums">
+                              {newReviewComment.trim().length} / {REVIEW_MAX_COMMENT_LENGTH}
+                            </span>
+                          </div>
+                          <textarea
+                            required
+                            rows={3}
+                            minLength={REVIEW_MIN_COMMENT_LENGTH}
+                            maxLength={REVIEW_MAX_COMMENT_LENGTH}
+                            placeholder="Share highlights from your experience, meeting point tips, or guide feedback..."
+                            value={newReviewComment}
+                            onChange={(e) => setNewReviewComment(e.target.value)}
+                            className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-xs sm:text-sm font-medium outline-hidden focus:border-[#e3000f] text-slate-800 dark:text-white placeholder-slate-400 resize-none"
+                          />
+                        </div>
+
+                        {/* Optional Experience Photos */}
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                              Experience Photos (Optional · up to {REVIEW_MAX_PHOTOS})
+                            </label>
+                            {newReviewPhotos.length < REVIEW_MAX_PHOTOS && (
+                              <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-300 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-slate-500 cursor-pointer">
+                                <Images className="w-3.5 h-3.5" />
+                                <span>Add Photos</span>
+                                <input
+                                  type="file"
+                                  accept="image/jpeg,image/png,image/webp"
+                                  multiple
+                                  onChange={handleReviewPhotoSelect}
+                                  className="sr-only"
+                                />
+                              </label>
+                            )}
+                          </div>
+                          {newReviewPhotos.length > 0 && (
+                            <div className="flex flex-wrap gap-2.5">
+                              {newReviewPhotos.map((photo) => (
+                                <div
+                                  key={photo.id}
+                                  className="relative w-18 h-18 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700"
+                                >
+                                  <img
+                                    src={photo.url}
+                                    alt={photo.caption || 'Selected review photo'}
+                                    className="w-full h-full object-cover"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setNewReviewPhotos((prev) => prev.filter((p) => p.id !== photo.id))
+                                    }
+                                    aria-label="Remove photo"
+                                    className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {newReviewPhotoErrors.length > 0 && (
+                            <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                              {newReviewPhotoErrors.join(' ')}
+                            </p>
+                          )}
+                        </div>
+
+                        {newReviewError && (
+                          <div className="rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 px-3.5 py-2.5 text-xs font-semibold text-red-700 dark:text-red-300">
+                            {newReviewError}
+                          </div>
+                        )}
+
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Submitted reviews stay <strong>Pending</strong> until approved by our team. One review per booking.
+                          </p>
+                          <button
+                            type="submit"
+                            disabled={isSubmittingReviewForm}
+                            className="self-start sm:self-center px-5 py-2.5 bg-[#e3000f] hover:bg-[#c7000d] text-white text-xs font-bold uppercase tracking-wider rounded-full transition-colors cursor-pointer disabled:opacity-60"
+                          >
+                            {isSubmittingReviewForm ? 'Submitting...' : 'Submit for Approval'}
+                          </button>
+                        </div>
+                      </form>
+                    )}
                   </motion.div>
                 )}
               </AnimatePresence>
 
-              {/* 5-Column Reviews Showcase matching screenshot */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 select-none">
-                
-                {/* 1. Score Summary Box */}
-                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4.5 flex flex-col justify-between shadow-2xs">
-                  <div className="text-center pt-1">
-                    <div className="text-4xl sm:text-[42px] font-black text-slate-900 dark:text-white leading-none">
-                      {attraction.id === 'ams-canal' ? '4.3' : averageRating}
-                    </div>
-                    
-                    <div className="flex items-center justify-center gap-0.5 text-amber-400 mt-2 mb-1">
-                      {[1, 2, 3, 4, 5].map((s) => (
-                        <Star key={s} className="w-4 h-4 fill-amber-400 text-amber-400" />
-                      ))}
-                    </div>
-
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                      Based on {(attraction.id === 'ams-canal' ? 25000 : (attraction.reviewsCount || 25000)).toLocaleString()} reviews
-                    </p>
-                  </div>
-
-                  {/* Red progress breakdown bars */}
-                  <div className="space-y-1.5 pt-4 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                    {[
-                      { stars: 5, pct: 65 },
-                      { stars: 4, pct: 20 },
-                      { stars: 3, pct: 8 },
-                      { stars: 2, pct: 4 },
-                      { stars: 1, pct: 3 },
-                    ].map((row) => (
-                      <div key={row.stars} className="flex items-center gap-1.5">
-                        <span className="w-2.5 shrink-0 text-slate-800 dark:text-slate-200 font-bold text-xs">{row.stars}</span>
-                        <Star className="w-3 h-3 text-amber-400 fill-amber-400 shrink-0" />
-                        <div className="flex-1 bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                          <div 
-                            className="bg-[#e3000f] h-full rounded-full transition-all duration-300" 
-                            style={{ width: `${row.pct}%` }}
-                          />
-                        </div>
-                        <span className="w-7 text-right text-[10px] text-slate-500 font-medium">{row.pct}%</span>
-                      </div>
+              {/* Approved Reviews Showcase */}
+              {reviewsLoading ? (
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                  Loading verified guest reviews...
+                </div>
+              ) : approvedReviewsCount === 0 ? (
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-8 sm:p-10 text-center space-y-2">
+                  <div className="flex items-center justify-center gap-1 text-slate-300 dark:text-slate-700 mb-1">
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Star key={s} className="w-5 h-5" />
                     ))}
                   </div>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                    No approved reviews yet
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                    Overall ratings appear here once customers with verified completed bookings submit feedback and it is approved by our team.
+                  </p>
                 </div>
-
-                {/* 2-5: Verified Guest Reviews */}
-                {visibleReviews.map((rev, idx) => (
-                  <div 
-                    key={idx}
-                    className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4.5 flex flex-col justify-between shadow-2xs"
-                  >
-                    <div>
-                      {/* Top row: 5 gold stars + Verified Guest badge */}
-                      <div className="flex items-center justify-between gap-1 mb-2.5">
-                        <div className="flex items-center gap-0.5 text-amber-400">
-                          {Array.from({ length: 5 }).map((_, rIdx) => (
-                            <Star 
-                              key={rIdx} 
-                              className={`w-3.5 h-3.5 ${rIdx < rev.rating ? 'text-amber-400 fill-amber-400' : 'text-slate-200 dark:text-slate-700'}`} 
-                            />
-                          ))}
-                        </div>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#00875a]">
-                          <Check className="w-3 h-3 stroke-[3]" />
-                          Verified Guest
-                        </span>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 select-none">
+                  {/* 1. Score Summary Box — computed strictly from APPROVED reviews */}
+                  <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4.5 flex flex-col justify-between shadow-2xs">
+                    <div className="text-center pt-1">
+                      <div className="text-4xl sm:text-[42px] font-black text-slate-900 dark:text-white leading-none tabular-nums">
+                        {averageRating.toFixed(1)}
                       </div>
 
-                      {/* Review quote */}
-                      <p className="text-xs text-slate-700 dark:text-slate-300 italic leading-relaxed pt-1">
-                        &ldquo;{rev.comment}&rdquo;
+                      <div className="flex items-center justify-center gap-0.5 text-amber-400 mt-2 mb-1">
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <Star
+                            key={s}
+                            className={`w-4 h-4 ${
+                              s <= Math.round(averageRating)
+                                ? 'fill-amber-400 text-amber-400'
+                                : 'text-slate-200 dark:text-slate-700'
+                            }`}
+                          />
+                        ))}
+                      </div>
+
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                        Based on {approvedReviewsCount.toLocaleString()} approved {approvedReviewsCount === 1 ? 'review' : 'reviews'}
                       </p>
                     </div>
 
-                    {/* Author & Date footer */}
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-4 mt-2">
-                      <span className="font-semibold text-slate-700 dark:text-slate-300">— {rev.name}</span>
-                      <span className="text-[10px]">{rev.date}</span>
+                    {/* Interactive star filter breakdown bars */}
+                    <div className="space-y-1.5 pt-4 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                      {([5, 4, 3, 2, 1] as const).map((starLevel) => {
+                        const cnt = ratingCounts[starLevel] || 0;
+                        const pct = approvedReviewsCount > 0 ? Math.round((cnt / approvedReviewsCount) * 100) : 0;
+                        const isActive = reviewFilter === starLevel;
+                        return (
+                          <button
+                            key={starLevel}
+                            type="button"
+                            onClick={() => setReviewFilter(isActive ? 'all' : starLevel)}
+                            className={`w-full flex items-center gap-1.5 rounded px-1 py-0.5 transition-colors cursor-pointer ${
+                              isActive ? 'bg-red-50 dark:bg-red-500/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                            }`}
+                          >
+                            <span className="w-2.5 shrink-0 text-slate-800 dark:text-slate-200 font-bold text-xs">
+                              {starLevel}
+                            </span>
+                            <Star className="w-3 h-3 text-amber-400 fill-amber-400 shrink-0" />
+                            <div className="flex-1 bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                              <div
+                                className="bg-[#e3000f] h-full rounded-full transition-all duration-300"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span className="w-7 text-right text-[10px] text-slate-500 font-medium tabular-nums">
+                              {pct}%
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
-                ))}
 
-              </div>
+                  {/* 2-5: Approved Verified Guest Reviews */}
+                  {visibleReviews.map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4.5 flex flex-col justify-between shadow-2xs"
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="flex items-center gap-0.5 text-amber-400">
+                            {Array.from({ length: 5 }).map((_, rIdx) => (
+                              <Star
+                                key={rIdx}
+                                className={`w-3.5 h-3.5 ${
+                                  rIdx < rev.rating
+                                    ? 'text-amber-400 fill-amber-400'
+                                    : 'text-slate-200 dark:text-slate-700'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          {rev.verifiedBooking && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#00875a]">
+                              <Check className="w-3 h-3 stroke-[3]" />
+                              Verified Guest
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed break-words">
+                          &ldquo;{rev.comment}&rdquo;
+                        </p>
+
+                        {rev.photos && rev.photos.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {rev.photos.map((photo) => (
+                              <button
+                                key={photo.id}
+                                type="button"
+                                onClick={() => setReviewPhotoLightbox(photo.url)}
+                                className="w-12 h-12 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 cursor-pointer shrink-0"
+                                aria-label="Open review photo"
+                              >
+                                <img
+                                  src={photo.url}
+                                  alt={photo.caption || 'Guest experience photo'}
+                                  className="w-full h-full object-cover"
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-4 mt-2 border-t border-slate-100 dark:border-slate-800/80">
+                        <span className="font-semibold text-slate-700 dark:text-slate-300 truncate">
+                          {rev.name}
+                        </span>
+                        <span className="text-[10px] shrink-0">{rev.date}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {reviewFilter !== 'all' && (
+                <div className="mt-4 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setReviewFilter('all')}
+                    className="text-xs font-semibold text-[#e3000f] hover:underline cursor-pointer"
+                  >
+                    Clear {reviewFilter}-star filter
+                  </button>
+                </div>
+              )}
 
               {/* Extra reviews toggle if more than 4 */}
               {filteredReviews.length > 4 && (
@@ -3336,6 +3697,29 @@ export default function AttractionDetailModal({
                   >
                     {showAllReviews ? 'Show Fewer Reviews' : `Show All ${filteredReviews.length} Reviews`}
                   </button>
+                </div>
+              )}
+
+              {/* Review Photo Lightbox */}
+              {reviewPhotoLightbox && (
+                <div
+                  className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+                  onClick={() => setReviewPhotoLightbox(null)}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setReviewPhotoLightbox(null)}
+                    aria-label="Close photo"
+                    className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                  <img
+                    src={reviewPhotoLightbox}
+                    alt="Verified guest review photo"
+                    className="max-w-full max-h-[85dvh] rounded-xl object-contain"
+                    onClick={(e) => e.stopPropagation()}
+                  />
                 </div>
               )}
             </div>
@@ -3574,7 +3958,7 @@ export default function AttractionDetailModal({
                   <div className="flex items-center gap-1 mt-1">
                     <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
                     <span className="text-[10px] font-black text-amber-700 dark:text-amber-400">
-                      {averageRating} / 5
+                      {approvedReviewsCount > 0 ? `${averageRating.toFixed(1)} / 5` : 'No reviews yet'}
                     </span>
                   </div>
                 </div>
