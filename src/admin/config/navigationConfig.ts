@@ -513,10 +513,16 @@ export function resolveAdminBreadcrumbs(
       crumbs.push({ name: item.label, path: item.path || '/' });
 
       if (item.id === 'bookings') {
-        const params = new URLSearchParams(search);
-        const orderId = params.get('orderId');
-        if (orderId) {
-          crumbs.push({ name: orderId, path: `/bookings?orderId=${encodeURIComponent(orderId)}` });
+        if (normalized.endsWith('/new-offline')) {
+          crumbs.push({ name: 'New Offline Booking', path: normalized });
+        } else if (normalized.endsWith('/new-custom')) {
+          crumbs.push({ name: 'New Custom Booking', path: normalized });
+        } else {
+          const params = new URLSearchParams(search);
+          const orderId = params.get('orderId');
+          if (orderId) {
+            crumbs.push({ name: orderId, path: `/bookings?orderId=${encodeURIComponent(orderId)}` });
+          }
         }
       } else if (item.id === 'agents') {
         const params = new URLSearchParams(search);

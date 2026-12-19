@@ -1976,22 +1976,20 @@ export default function Bookings() {
 
         {canCreateBooking && (
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setCreateModalMode('offline')}
+            <Link
+              to="/bookings/new-offline"
               className="h-9 px-4 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] active:bg-[#0849b3] text-white text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shadow-xs"
             >
               <Plus className="w-4 h-4" strokeWidth={2.4} />
               <span>New Offline Booking</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setCreateModalMode('custom')}
+            </Link>
+            <Link
+              to="/bookings/new-custom"
               className="h-9 px-4 rounded-lg bg-white dark:bg-slate-900 hover:bg-[#edf4ff] dark:hover:bg-blue-500/15 border border-[#0b66f5]/40 dark:border-blue-500/40 text-[#0b66f5] dark:text-blue-400 text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <Plus className="w-4 h-4" strokeWidth={2.4} />
               <span>New Custom Booking</span>
-            </button>
+            </Link>
           </div>
         )}
       </div>

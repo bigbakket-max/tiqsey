@@ -22,6 +22,8 @@ const Inventory = lazyWithRetry(() => {
   return import('./pages/Inventory');
 });
 const Bookings = lazyWithRetry(() => import('./pages/Bookings'));
+const NewOfflineBooking = lazyWithRetry(() => import('./pages/NewOfflineBooking'));
+const NewCustomBooking = lazyWithRetry(() => import('./pages/NewCustomBooking'));
 const Analytics = lazyWithRetry(() => import('./pages/Analytics'));
 const Blog = lazyWithRetry(() => import('./pages/Blog'));
 const BlogPostForm = lazyWithRetry(() => {
@@ -194,6 +196,8 @@ export default function AdminApp({ basename }: AdminAppProps = {}) {
                 >
                   <Route index element={<RequirePermission moduleId="dashboard"><LazyPage><Dashboard /></LazyPage></RequirePermission>} />
                   <Route path="bookings" element={<RequirePermission moduleId="bookings"><LazyPage><Bookings /></LazyPage></RequirePermission>} />
+                  <Route path="bookings/new-offline" element={<RequirePermission moduleId="bookings"><LazyPage><NewOfflineBooking /></LazyPage></RequirePermission>} />
+                  <Route path="bookings/new-custom" element={<RequirePermission moduleId="bookings"><LazyPage><NewCustomBooking /></LazyPage></RequirePermission>} />
                   <Route path="inventory" element={<RequirePermission moduleId="activities"><LazyPage><Inventory /></LazyPage></RequirePermission>} />
                   <Route path="inventory/edit/:id" element={<RequirePermission moduleId="activities"><LazyPage><Inventory /></LazyPage></RequirePermission>} />
                   <Route path="inventory/new" element={<RequirePermission moduleId="activities"><LazyPage><Inventory /></LazyPage></RequirePermission>} />
