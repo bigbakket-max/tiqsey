@@ -17,6 +17,7 @@ import ConfirmBookingModal from './ConfirmBookingModal';
 import CancelBookingModal, { CancelBookingPayload } from './CancelBookingModal';
 import { downloadTicketVoucher } from '../../utils/ticketDownloader';
 import { useAdminPermission } from '../hooks/useAdminPermission';
+import { useAuth } from '../../contexts/AuthContext';
 import type { AssignableAgentSummary } from '../utils/agentsClient';
 import {
   getBookingPermissions,
@@ -164,6 +165,7 @@ export default function BookingDetailsView({
   canAssignAgent: canAssignAgentProp,
   onAssignAgent,
 }: BookingDetailsViewProps) {
+  const { user: currentUser } = useAuth();
   const {
     isSuperAdmin,
     canEdit: canEditBookings,
@@ -173,6 +175,11 @@ export default function BookingDetailsView({
   const allowApprove = isSuperAdmin || canApproveBookings;
   const allowEdit = isSuperAdmin || canEditBookings;
   const allowAssign = canAssignAgentProp ?? (isSuperAdmin || canManageBookings);
+  const currentActorMeta = {
+    actorName: currentUser?.name?.trim() || currentUser?.email?.split('@')[0] || 'Admin',
+    actorEmail: currentUser?.email || undefined,
+    actorRole: currentUser?.agentRoleName || (isSuperAdmin ? 'Super Admin' : currentUser?.role || 'Agent'),
+  };
 
   // Collapsible sections state
   const [sectionsCollapsed, setSectionsCollapsed] = useState({
@@ -220,6 +227,9 @@ export default function BookingDetailsView({
       time: booking.createdAt || 'Recorded',
       color: 'bg-emerald-500',
       newStatus: normalizeBookingStatus(booking.status),
+      actorName: booking.customerName || 'System',
+      actorEmail: booking.customerEmail || undefined,
+      actorRole: booking.customerName ? 'Customer' : undefined,
     },
   ]);
   const [showAllHistory, setShowAllHistory] = useState(false);
@@ -469,6 +479,9 @@ export default function BookingDetailsView({
       time: booking.createdAt || 'Recorded',
       color: 'bg-emerald-500',
       newStatus: normalizeBookingStatus(booking.status),
+      actorName: booking.customerName || 'System',
+      actorEmail: booking.customerEmail || undefined,
+      actorRole: booking.customerName ? 'Customer' : undefined,
     };
     setAuditLogs([baseCreated]);
 
@@ -541,8 +554,7 @@ export default function BookingDetailsView({
               previousStatus: normalizeBookingStatus(booking.status),
               newStatus: normalizeBookingStatus(nextStatus),
               reason: request.reason,
-              actorName: 'Admin',
-              actorRole: 'admin',
+              ...currentActorMeta,
               refundSummary:
                 request.refundAmount && request.refundAmount > 0
                   ? `${request.refundCurrency || booking.paymentCurrency || 'USD'} ${request.refundAmount}${
@@ -704,6 +716,171 @@ export default function BookingDetailsView({
         }
         collectedAmount={booking.collectedAmount}
         vendorName={booking.vendorName}
+        actions={
+          <div className="flex items-center justify-end gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setEscalationPriority('High');
+                setEscalationReason('');
+                setShowEscalationModal(true);
+              }}
+              className="h-9 px-3.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40"
+            >
+              Raise escalation
+            </button>
+
+            <div className="relative" ref={actionMenuRef}>
+              <button
+                type="button"
+                aria-label="More booking actions"
+                aria-expanded={showActionMenu}
+                aria-haspopup="menu"
+                onClick={() => setShowActionMenu(prev => !prev)}
+                className={`w-9 h-9 rounded-lg bg-white dark:bg-slate-900 border transition-colors inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40 ${
+                  showActionMenu
+                    ? 'border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white'
+                    : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <MoreVertical className="w-4 h-4" />
+              </button>
+
+              <AnimatePresence>
+                {showActionMenu && (
+                  <motion.div
+                    role="menu"
+                    initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                    transition={{ duration: 0.14, ease: 'easeOut' }}
+                    className="absolute right-0 top-full mt-2 w-[256px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-[0_14px_40px_-6px_rgba(15,23,42,0.16)] p-1.5 z-40"
+                  >
+                    <div className="flex flex-col gap-0.5">
+                      {/* Rule 1: Reject Booking is ONLY shown for Confirmation Pending */}
+                      {allowApprove && permissions.showRejectAction && permissions.canReject && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowActionMenu(false);
+                            setShowRejectPage(true);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          Reject Booking
+                        </button>
+                      )}
+
+                      {/* Modify booking in dropdown for Pending / Confirmed (Completed displays it in card header) */}
+                      {allowEdit && (permissions.normalizedStatus === 'pending' || permissions.normalizedStatus === 'confirmed') && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowActionMenu(false);
+                            setModifyDate(booking.bookingDate || '');
+                            setModifyTimeSlot(booking.timeslot || timeSlot || '');
+                            setModifyTravelers(booking.travelers || 1);
+                            setModifyVariant(booking.variant || '');
+                            setShowModifyModal(true);
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          Modify booking
+                        </button>
+                      )}
+
+                      {/* Rule 1: Disabled hint only for Confirmation Pending (never displays Cancel on terminal statuses) */}
+                      {permissions.showCancelDisabledHint && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled
+                          className="w-full text-left px-3 py-2 rounded-lg cursor-not-allowed"
+                        >
+                          <span className="block text-[13px] font-semibold text-slate-400 dark:text-slate-500">
+                            Cancel booking
+                          </span>
+                          <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                            {permissions.cancelBlockedReason || 'not for confirmation pending bookings'}
+                          </span>
+                        </button>
+                      )}
+
+                      {/* Rule 2 & 3: Cancel booking menu option for Confirmed / Policy-Permitted Completed */}
+                      {(allowApprove || allowEdit) && permissions.showCancelAction && permissions.canCancel && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowActionMenu(false);
+                            setShowCancelConfirm(true);
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-red-700 dark:text-red-400 hover:bg-red-50/80 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
+                        >
+                          Cancel booking
+                        </button>
+                      )}
+
+                      {/* Rule 3: Completed booking explicitly locked by non-refundable / business policy */}
+                      {permissions.normalizedStatus === 'completed' && !permissions.canCancel && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled
+                          className="w-full text-left px-3 py-2 rounded-lg cursor-not-allowed"
+                        >
+                          <span className="block text-[13px] font-semibold text-slate-400 dark:text-slate-500">
+                            Cancel booking
+                          </span>
+                          <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                            {permissions.cancelBlockedReason || 'not permitted by policy'}
+                          </span>
+                        </button>
+                      )}
+
+                      {/* Move to Payment Due (disabled) — shown for Completed & Confirmation Pending menus */}
+                      {(permissions.normalizedStatus === 'completed' || permissions.normalizedStatus === 'pending') && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled
+                          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-400 dark:text-slate-500 cursor-not-allowed"
+                        >
+                          Move to Payment Due
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setShowActionMenu(false);
+                          setAuditLogs(prev => [
+                            {
+                              id: Date.now().toString(),
+                              title: `TMS sync retriggered for ${booking.bookingRef}`,
+                              time: formatAuditTimestamp(new Date().toISOString()),
+                              color: 'bg-sky-500',
+                              ...currentActorMeta,
+                            },
+                            ...prev,
+                          ]);
+                          triggerToast(`TMS retriggered for ${booking.bookingRef}.`, 'info');
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      >
+                        Retrigger TMS
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+        }
       />
 
       {/* 1. ORDER SUMMARY CARD & PAYMENTS LEDGER */}
@@ -1215,19 +1392,7 @@ export default function BookingDetailsView({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setEscalationPriority('High');
-                setEscalationReason('');
-                setShowEscalationModal(true);
-              }}
-              className="h-9 px-3.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40"
-            >
-              Raise escalation
-            </button>
-
-            {/* Completed Bookings: Direct Modify booking button alongside Raise escalation */}
+            {/* Completed Bookings: Direct Modify booking button */}
             {allowEdit && permissions.normalizedStatus === 'completed' && (
               <button
                 type="button"
@@ -1243,155 +1408,6 @@ export default function BookingDetailsView({
                 Modify booking
               </button>
             )}
-
-            <div className="relative" ref={actionMenuRef}>
-              <button
-                type="button"
-                aria-label="More booking actions"
-                aria-expanded={showActionMenu}
-                aria-haspopup="menu"
-                onClick={() => setShowActionMenu(prev => !prev)}
-                className={`w-9 h-9 rounded-lg bg-white dark:bg-slate-900 border transition-colors inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40 ${
-                  showActionMenu
-                    ? 'border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white'
-                    : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                <MoreVertical className="w-4 h-4" />
-              </button>
-
-              <AnimatePresence>
-                {showActionMenu && (
-                  <motion.div
-                    role="menu"
-                    initial={{ opacity: 0, y: 6, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 4, scale: 0.97 }}
-                    transition={{ duration: 0.14, ease: 'easeOut' }}
-                    className="absolute right-0 top-full mt-2 w-[256px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-[0_14px_40px_-6px_rgba(15,23,42,0.16)] p-1.5 z-40"
-                  >
-                    <div className="flex flex-col gap-0.5">
-                      {/* Rule 1: Reject Booking is ONLY shown for Confirmation Pending */}
-                      {allowApprove && permissions.showRejectAction && permissions.canReject && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setShowActionMenu(false);
-                            setShowRejectPage(true);
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}
-                          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                        >
-                          Reject Booking
-                        </button>
-                      )}
-
-                      {/* Modify booking in dropdown for Pending / Confirmed (Completed displays it in top bar) */}
-                      {allowEdit && (permissions.normalizedStatus === 'pending' || permissions.normalizedStatus === 'confirmed') && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setShowActionMenu(false);
-                            setModifyDate(booking.bookingDate || '');
-                            setModifyTimeSlot(booking.timeslot || timeSlot || '');
-                            setModifyTravelers(booking.travelers || 1);
-                            setModifyVariant(booking.variant || '');
-                            setShowModifyModal(true);
-                          }}
-                          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                        >
-                          Modify booking
-                        </button>
-                      )}
-
-                      {/* Rule 1: Disabled hint only for Confirmation Pending (never displays Cancel on terminal statuses) */}
-                      {permissions.showCancelDisabledHint && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled
-                          className="w-full text-left px-3 py-2 rounded-lg cursor-not-allowed"
-                        >
-                          <span className="block text-[13px] font-semibold text-slate-400 dark:text-slate-500">
-                            Cancel booking
-                          </span>
-                          <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
-                            {permissions.cancelBlockedReason || 'not for confirmation pending bookings'}
-                          </span>
-                        </button>
-                      )}
-
-                      {/* Rule 2 & 3: Cancel booking menu option for Confirmed / Policy-Permitted Completed */}
-                      {(allowApprove || allowEdit) && permissions.showCancelAction && permissions.canCancel && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setShowActionMenu(false);
-                            setShowCancelConfirm(true);
-                          }}
-                          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-red-700 dark:text-red-400 hover:bg-red-50/80 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
-                        >
-                          Cancel booking
-                        </button>
-                      )}
-
-                      {/* Rule 3: Completed booking explicitly locked by non-refundable / business policy */}
-                      {permissions.normalizedStatus === 'completed' && !permissions.canCancel && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled
-                          className="w-full text-left px-3 py-2 rounded-lg cursor-not-allowed"
-                        >
-                          <span className="block text-[13px] font-semibold text-slate-400 dark:text-slate-500">
-                            Cancel booking
-                          </span>
-                          <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
-                            {permissions.cancelBlockedReason || 'not permitted by policy'}
-                          </span>
-                        </button>
-                      )}
-
-                      {/* Move to Payment Due (disabled) — shown for Completed & Confirmation Pending menus */}
-                      {(permissions.normalizedStatus === 'completed' || permissions.normalizedStatus === 'pending') && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled
-                          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-400 dark:text-slate-500 cursor-not-allowed"
-                        >
-                          Move to Payment Due
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setShowActionMenu(false);
-                          setAuditLogs(prev => [
-                            {
-                              id: Date.now().toString(),
-                              title: `TMS sync retriggered for ${booking.bookingRef}`,
-                              time: formatAuditTimestamp(new Date().toISOString()),
-                              color: 'bg-sky-500',
-                            },
-                            ...prev,
-                          ]);
-                          triggerToast(`TMS retriggered for ${booking.bookingRef}.`, 'info');
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                      >
-                        Retrigger TMS
-                      </button>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
           </div>
         </div>
 
@@ -1551,6 +1567,7 @@ export default function BookingDetailsView({
                           reason: res.assignedAgentName
                             ? `Assigned to ${res.assignedAgentName}`
                             : 'Assignment cleared',
+                          ...currentActorMeta,
                         },
                         ...prev,
                       ]);
@@ -3463,7 +3480,13 @@ export default function BookingDetailsView({
                     onUpdateBooking({ ...booking, notes: adminNotes });
                     const summaryText = adminNotes.length > 40 ? adminNotes.substring(0, 40) + '...' : adminNotes;
                     setAuditLogs(prev => [
-                      { id: Date.now().toString(), title: `Note added: "${summaryText}"`, time: 'Just now', color: 'bg-amber-500' },
+                      {
+                        id: Date.now().toString(),
+                        title: `Note added: "${summaryText}"`,
+                        time: 'Just now',
+                        color: 'bg-amber-500',
+                        ...currentActorMeta,
+                      },
                       ...prev
                     ]);
                     setIsSavingNotes(false);
@@ -3563,38 +3586,71 @@ export default function BookingDetailsView({
                       No history events recorded yet.
                     </div>
                   ) : (
-                    auditLogs.map((log) => (
-                      <div key={log.id} className="py-3.5 flex flex-col gap-1.5 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2 min-w-0">
-                            <span className={`w-2 h-2 rounded-full shrink-0 ${log.color}`} aria-hidden="true" />
-                            <span className="font-semibold text-slate-900 dark:text-slate-100">
-                              {log.title}
-                            </span>
-                            {log.previousStatus && log.newStatus && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[10.5px] font-medium text-slate-600 dark:text-slate-300">
-                                <span>{formatBookingStatusLabel(log.previousStatus)}</span>
-                                <span className="text-slate-400">→</span>
-                                <span className="text-slate-900 dark:text-white font-semibold">{formatBookingStatusLabel(log.newStatus)}</span>
-                              </span>
-                            )}
-                            {log.emailSent && (
-                              <span
-                                title={log.emailRecipient ? `Email notification logged for ${log.emailRecipient}` : 'Customer email triggered'}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#edf4ff] dark:bg-blue-500/15 text-[10.5px] font-medium text-[#0b66f5] dark:text-blue-400"
-                              >
-                                <Mail className="w-3 h-3" />
-                                Customer emailed
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums shrink-0">
-                            {log.time}
-                          </span>
-                        </div>
+                    auditLogs.map((log) => {
+                      const isCreatedEntry = log.id === 'initial-created';
+                      const displayActorName = log.actorName || (isCreatedEntry ? booking.customerName || 'System' : currentActorMeta.actorName);
+                      const displayActorRole = log.actorRole || (isCreatedEntry && booking.customerName ? 'Customer' : undefined);
+                      const displayActorEmail = log.actorEmail || (isCreatedEntry ? booking.customerEmail || undefined : undefined);
 
-                        {(log.reason || log.policyApplied || log.refundSummary || log.actorName) && (
-                          <div className="pl-4 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      return (
+                        <div key={log.id} className="py-3.5 flex flex-col gap-1.5 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${log.color}`} aria-hidden="true" />
+                              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                                {log.title}
+                              </span>
+                              {log.previousStatus && log.newStatus && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[10.5px] font-medium text-slate-600 dark:text-slate-300">
+                                  <span>{formatBookingStatusLabel(log.previousStatus)}</span>
+                                  <span className="text-slate-400">→</span>
+                                  <span className="text-slate-900 dark:text-white font-semibold">{formatBookingStatusLabel(log.newStatus)}</span>
+                                </span>
+                              )}
+                              {log.emailSent && (
+                                <span
+                                  title={log.emailRecipient ? `Email notification logged for ${log.emailRecipient}` : 'Customer email triggered'}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#edf4ff] dark:bg-blue-500/15 text-[10.5px] font-medium text-[#0b66f5] dark:text-blue-400"
+                                >
+                                  <Mail className="w-3 h-3" />
+                                  Customer emailed
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums shrink-0">
+                              {log.time}
+                            </span>
+                          </div>
+
+                          <div className="pl-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span
+                              className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300"
+                              title={displayActorEmail || undefined}
+                            >
+                              <User className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
+                              <strong className="font-medium text-slate-500 dark:text-slate-400">By:</strong>
+                              <span className="font-semibold text-slate-800 dark:text-slate-100">{displayActorName}</span>
+                              {displayActorRole && (
+                                <span className="text-slate-400 dark:text-slate-500">({displayActorRole})</span>
+                              )}
+                            </span>
+
+                            {isCreatedEntry && (
+                              <span className="inline-flex items-center gap-1.5">
+                                <strong className="font-medium text-slate-500 dark:text-slate-400">Agent:</strong>
+                                {booking.assignedAgentName ? (
+                                  <span className="font-semibold text-slate-800 dark:text-slate-100">
+                                    {booking.assignedAgentName}
+                                    {booking.assignedAgentEmail ? (
+                                      <span className="font-normal text-slate-400 dark:text-slate-500"> · {booking.assignedAgentEmail}</span>
+                                    ) : null}
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400 dark:text-slate-500">Unassigned</span>
+                                )}
+                              </span>
+                            )}
+
                             {log.reason && (
                               <span>
                                 <strong className="font-medium text-slate-700 dark:text-slate-300">Reason:</strong> {log.reason}
@@ -3610,17 +3666,10 @@ export default function BookingDetailsView({
                                 <strong className="font-medium text-slate-700 dark:text-slate-300">Policy:</strong> {log.policyApplied}
                               </span>
                             )}
-                            {log.actorName && (
-                              <span>
-                                <strong className="font-medium text-slate-700 dark:text-slate-300">By:</strong> {log.actorName}
-                                {log.actorRole ? ` (${log.actorRole})` : ''}
-                                {log.actorEmail ? ` · ${log.actorEmail}` : ''}
-                              </span>
-                            )}
                           </div>
-                        )}
-                      </div>
-                    ))
+                        </div>
+                      );
+                    })
                   )}
                 </div>
 
@@ -3862,6 +3911,7 @@ export default function BookingDetailsView({
                         title: `Escalation raised (${escalationPriority}): ${reasonText}`,
                         time: 'Just now',
                         color: 'bg-amber-500',
+                        ...currentActorMeta,
                       },
                       ...prev,
                     ]);
@@ -3990,6 +4040,7 @@ export default function BookingDetailsView({
                         title: `Booking modified (${updatedDate}, ${updatedSlot}, ${modifyTravelers} travelers)`,
                         time: 'Just now',
                         color: 'bg-blue-500',
+                        ...currentActorMeta,
                       },
                       ...prev,
                     ]);
@@ -4047,6 +4098,7 @@ export default function BookingDetailsView({
               title: `Vendor allocated: ${allocation.vendorName} (${formattedPayable})`,
               time: 'Just now',
               color: 'bg-purple-500',
+              ...currentActorMeta,
             },
             ...prev,
           ]);

@@ -11,6 +11,7 @@ interface OrderProgressBarProps {
   collectedAmount?: number;
   vendorName?: string;
   hasVouchers?: boolean;
+  actions?: React.ReactNode;
 }
 
 type StepState = 'done' | 'done_completed' | 'progress' | 'pending' | 'rejected' | 'cancelled' | 'inactive';
@@ -171,6 +172,7 @@ export const OrderProgressBar: React.FC<OrderProgressBarProps> = ({
   collectedAmount,
   vendorName,
   hasVouchers = false,
+  actions,
 }) => {
   const normStatus = normalizeBookingStatus(status);
   const rawLower = String(status || '').toLowerCase().trim();
@@ -303,103 +305,113 @@ export const OrderProgressBar: React.FC<OrderProgressBarProps> = ({
       aria-label="Order progress"
       className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl px-5 sm:px-7 py-5"
     >
-      {/* Desktop Horizontal Stepper (>= md) */}
-      <ol className="hidden md:flex items-start w-full">
-        {steps.map((step, index) => {
-          const isLast = index === steps.length - 1;
-          const connectorGreen = isConnectorDone(step);
+      <div className={actions ? 'flex flex-col lg:flex-row lg:items-center gap-4 lg:gap-6' : ''}>
+        <div className="flex-1 min-w-0">
+          {/* Desktop Horizontal Stepper (>= md) */}
+          <ol className="hidden md:flex items-start w-full">
+            {steps.map((step, index) => {
+              const isLast = index === steps.length - 1;
+              const connectorGreen = isConnectorDone(step);
 
-          return (
-            <li
-              key={step.key}
-              className={`flex flex-col min-w-0 ${isLast ? 'shrink-0' : 'flex-1'}`}
-            >
-              <div className="flex items-center">
-                <StepNode step={step} />
-                {!isLast && (
-                  <div
-                    aria-hidden="true"
-                    className={`flex-1 h-[2px] mx-3 rounded-full transition-colors duration-200 ${
-                      connectorGreen
-                        ? 'bg-emerald-600 dark:bg-emerald-500'
-                        : 'bg-slate-200 dark:bg-slate-700/80'
-                    }`}
-                  />
-                )}
-              </div>
-              <div className={`mt-2.5 min-w-0 ${isLast ? 'text-right md:text-left' : 'pr-4'}`}>
-                <p
-                  className={`text-[13px] font-bold leading-snug ${
-                    step.state === 'inactive'
-                      ? 'text-slate-400 dark:text-slate-500'
-                      : 'text-slate-900 dark:text-white'
-                  }`}
+              return (
+                <li
+                  key={step.key}
+                  className={`flex flex-col min-w-0 ${isLast ? 'shrink-0' : 'flex-1'}`}
                 >
-                  {step.label}
-                </p>
-                <p
-                  className={`text-xs leading-snug mt-0.5 truncate tabular-nums ${
-                    step.sublabelClass ||
-                    (step.state === 'inactive'
-                      ? 'text-slate-400 dark:text-slate-500'
-                      : 'text-slate-500 dark:text-slate-400')
-                  }`}
-                  title={step.sublabel}
-                >
-                  {step.sublabel}
-                </p>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+                  <div className="flex items-center">
+                    <StepNode step={step} />
+                    {!isLast && (
+                      <div
+                        aria-hidden="true"
+                        className={`flex-1 h-[2px] mx-3 rounded-full transition-colors duration-200 ${
+                          connectorGreen
+                            ? 'bg-emerald-600 dark:bg-emerald-500'
+                            : 'bg-slate-200 dark:bg-slate-700/80'
+                        }`}
+                      />
+                    )}
+                  </div>
+                  <div className={`mt-2.5 min-w-0 ${isLast ? 'text-right md:text-left' : 'pr-4'}`}>
+                    <p
+                      className={`text-[13px] font-bold leading-snug ${
+                        step.state === 'inactive'
+                          ? 'text-slate-400 dark:text-slate-500'
+                          : 'text-slate-900 dark:text-white'
+                      }`}
+                    >
+                      {step.label}
+                    </p>
+                    <p
+                      className={`text-xs leading-snug mt-0.5 truncate tabular-nums ${
+                        step.sublabelClass ||
+                        (step.state === 'inactive'
+                          ? 'text-slate-400 dark:text-slate-500'
+                          : 'text-slate-500 dark:text-slate-400')
+                      }`}
+                      title={step.sublabel}
+                    >
+                      {step.sublabel}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
 
-      {/* Mobile Vertical Stepper (< md) */}
-      <ol className="md:hidden space-y-0">
-        {steps.map((step, index) => {
-          const isLast = index === steps.length - 1;
-          const connectorGreen = isConnectorDone(step);
+          {/* Mobile Vertical Stepper (< md) */}
+          <ol className="md:hidden space-y-0">
+            {steps.map((step, index) => {
+              const isLast = index === steps.length - 1;
+              const connectorGreen = isConnectorDone(step);
 
-          return (
-            <li key={step.key} className="flex items-stretch gap-3.5">
-              <div className="flex flex-col items-center shrink-0">
-                <StepNode step={step} />
-                {!isLast && (
-                  <div
-                    aria-hidden="true"
-                    className={`w-[2px] flex-1 min-h-[18px] my-1 rounded-full ${
-                      connectorGreen
-                        ? 'bg-emerald-600 dark:bg-emerald-500'
-                        : 'bg-slate-200 dark:bg-slate-700/80'
-                    }`}
-                  />
-                )}
-              </div>
-              <div className={`min-w-0 pt-1 ${isLast ? 'pb-0' : 'pb-4'}`}>
-                <p
-                  className={`text-[13px] font-bold leading-snug ${
-                    step.state === 'inactive'
-                      ? 'text-slate-400 dark:text-slate-500'
-                      : 'text-slate-900 dark:text-white'
-                  }`}
-                >
-                  {step.label}
-                </p>
-                <p
-                  className={`text-xs leading-snug mt-0.5 tabular-nums ${
-                    step.sublabelClass ||
-                    (step.state === 'inactive'
-                      ? 'text-slate-400 dark:text-slate-500'
-                      : 'text-slate-500 dark:text-slate-400')
-                  }`}
-                >
-                  {step.sublabel}
-                </p>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+              return (
+                <li key={step.key} className="flex items-stretch gap-3.5">
+                  <div className="flex flex-col items-center shrink-0">
+                    <StepNode step={step} />
+                    {!isLast && (
+                      <div
+                        aria-hidden="true"
+                        className={`w-[2px] flex-1 min-h-[18px] my-1 rounded-full ${
+                          connectorGreen
+                            ? 'bg-emerald-600 dark:bg-emerald-500'
+                            : 'bg-slate-200 dark:bg-slate-700/80'
+                        }`}
+                      />
+                    )}
+                  </div>
+                  <div className={`min-w-0 pt-1 ${isLast ? 'pb-0' : 'pb-4'}`}>
+                    <p
+                      className={`text-[13px] font-bold leading-snug ${
+                        step.state === 'inactive'
+                          ? 'text-slate-400 dark:text-slate-500'
+                          : 'text-slate-900 dark:text-white'
+                      }`}
+                    >
+                      {step.label}
+                    </p>
+                    <p
+                      className={`text-xs leading-snug mt-0.5 tabular-nums ${
+                        step.sublabelClass ||
+                        (step.state === 'inactive'
+                          ? 'text-slate-400 dark:text-slate-500'
+                          : 'text-slate-500 dark:text-slate-400')
+                      }`}
+                    >
+                      {step.sublabel}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+
+        {actions && (
+          <div className="pt-4 border-t lg:pt-0 lg:border-t-0 lg:pl-6 lg:border-l border-slate-100 dark:border-slate-800 shrink-0">
+            {actions}
+          </div>
+        )}
+      </div>
     </section>
   );
 };
