@@ -3342,81 +3342,104 @@ export default function BookingDetailsView({
       })()}
 
       {/* ACTIVITY SCHEDULE & MEETING POINT DETAILS CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-lg p-5 shadow-sm space-y-4">
-        <div className="flex items-center gap-2">
-          <span className="p-2 rounded-lg bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400">
-            <Compass className="w-4 h-4" />
+      <section
+        aria-label="Activity schedule and meeting point"
+        className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
+      >
+        <div className="px-5 sm:px-6 py-4 flex items-center gap-3">
+          <span className="w-9 h-9 rounded-xl bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+            <Compass className="w-[18px] h-[18px]" />
           </span>
-          <div>
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Activity Schedule & Meeting Point</h3>
-            <p className="text-[11px] text-slate-400">Time slots, location details, and venue instructions</p>
-          </div>
-        </div>
-
-        <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-          <div className="bg-slate-50 dark:bg-slate-950 p-3.5 rounded-lg border border-slate-100 dark:border-slate-800 space-y-1">
-            <p className="text-[10px] font-bold uppercase text-slate-400">Scheduled Date</p>
-            <p className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-brand" />
-              {booking.bookingDate || '30 Jun 2026'}
-            </p>
-          </div>
-
-          <div className="bg-slate-50 dark:bg-slate-950 p-3.5 rounded-lg border border-slate-100 dark:border-slate-800 space-y-1">
-            <p className="text-[10px] font-bold uppercase text-slate-400">Time Slot</p>
-            <p className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-brand" />
-              {timeSlot}
-            </p>
-          </div>
-
-          <div className="bg-slate-50 dark:bg-slate-950 p-3.5 rounded-lg border border-slate-100 dark:border-slate-800 space-y-1">
-            <p className="text-[10px] font-bold uppercase text-slate-400">Destination / City</p>
-            <p className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-brand" />
-              {booking.city || 'Paris, France'}
+          <div className="min-w-0">
+            <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+              Activity Schedule &amp; Meeting Point
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Time slots, location details, and venue instructions
             </p>
           </div>
         </div>
 
-        <div className="bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 rounded-lg p-3.5 text-xs text-sky-900 dark:text-sky-200 flex items-start gap-2.5">
+        <dl className="grid grid-cols-1 sm:grid-cols-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30">
+          <div className="px-5 sm:px-6 py-4 min-w-0">
+            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Scheduled Date
+            </dt>
+            <dd className="mt-1 text-sm font-semibold font-mono tabular-nums text-slate-900 dark:text-white flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+              <span>{booking.bookingDate || 'Not set'}</span>
+            </dd>
+          </div>
+
+          <div className="px-5 sm:px-6 py-4 border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 min-w-0">
+            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Time Slot
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+              <span>{timeSlot}</span>
+            </dd>
+          </div>
+
+          <div className="px-5 sm:px-6 py-4 border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 min-w-0">
+            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Destination / City
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+              <span className="truncate">{booking.city || 'Not specified'}</span>
+            </dd>
+          </div>
+        </dl>
+
+        <div className="px-5 sm:px-6 py-3.5 border-t border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-start gap-2.5 text-xs">
           <Info className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
-          <div>
-            <span className="font-bold block mb-0.5">Meeting Point & Instructions:</span>
-            <span>Please arrive at the main entrance 15 minutes prior to your scheduled slot. Present the digital QR voucher at the priority admission gate.</span>
-          </div>
+          <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+            <span className="font-semibold text-slate-900 dark:text-white">Meeting Point &amp; Instructions: </span>
+            Please arrive at the main entrance 15 minutes prior to your scheduled slot. Present the digital QR voucher at the priority admission gate.
+          </p>
         </div>
-      </div>
+      </section>
 
       {/* INTERNAL ADMIN NOTES & AUDIT TRAIL CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-lg p-5 shadow-sm space-y-4">
-        <div className="flex items-center gap-2">
-          <span className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
-            <FileText className="w-4 h-4" />
+      <section
+        aria-label="Internal admin notes and audit trail"
+        className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
+      >
+        <div className="px-5 sm:px-6 py-4 flex items-center gap-3">
+          <span className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+            <FileText className="w-[18px] h-[18px]" />
           </span>
-          <div>
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Internal Admin Notes & Audit Trail</h3>
-            <p className="text-[11px] text-slate-400">Staff notes and system action history log</p>
+          <div className="min-w-0">
+            <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+              Internal Admin Notes &amp; Audit Trail
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Private staff notes and system action history
+            </p>
           </div>
         </div>
 
-        <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
-
-        <div className="space-y-3">
-          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-            Internal Staff Notes (Private)
+        <div className="px-5 sm:px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30 space-y-3">
+          <label
+            htmlFor="admin-internal-notes"
+            className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+          >
+            Internal Staff Notes
           </label>
           <textarea
+            id="admin-internal-notes"
             rows={3}
             value={adminNotes}
             onChange={(e) => setAdminNotes(e.target.value)}
             placeholder="Add internal staff notes regarding this booking (e.g. VIP guest, requested special seating, refunded via voucher)..."
-            className="w-full text-xs p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-brand"
+            className="w-full text-xs leading-relaxed p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0b66f5]/20 focus:border-[#0b66f5] transition-colors resize-y"
           />
-          {allowEdit && (
-            <div className="flex justify-end">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Private — visible only to staff members.
+            </span>
+            {allowEdit && (
               <button
                 type="button"
                 onClick={() => {
@@ -3437,202 +3460,220 @@ export default function BookingDetailsView({
                   }, 300);
                 }}
                 disabled={isSavingNotes}
-                className="px-4 py-2 bg-brand text-white rounded-lg text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer shadow-xs flex items-center gap-1.5"
+                className="h-9 px-3.5 bg-[#0b66f5] hover:bg-[#0955cf] text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 disabled:opacity-50 shrink-0"
               >
                 <Check className="w-3.5 h-3.5" />
                 {isSavingNotes ? 'Saving...' : 'Save Notes'}
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
-        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <p className="text-[11px] font-bold uppercase text-slate-400 tracking-wider">Action History & Audit Log</p>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
-                {auditLogs.length} Events recorded
+        <div className="border-t border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <div className="px-5 sm:px-6 py-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Action History
+              </h4>
+              <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                · {auditLogs.length} {auditLogs.length === 1 ? 'event' : 'events'}
               </span>
-              <button
-                type="button"
-                onClick={() => setShowAllHistory(!showAllHistory)}
-                className="text-xs font-bold text-brand hover:underline cursor-pointer bg-brand/10 hover:bg-brand/20 px-3 py-1 rounded-lg transition-all"
-              >
-                {showAllHistory ? 'Hide History' : 'View All History'}
-              </button>
             </div>
+            <button
+              type="button"
+              onClick={() => setShowAllHistory(!showAllHistory)}
+              className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer shrink-0"
+            >
+              {showAllHistory ? 'Hide History' : 'Show History'}
+            </button>
           </div>
 
-          <AnimatePresence>
+          <AnimatePresence initial={false}>
             {showAllHistory && (
               <motion.div
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.25, ease: 'easeInOut' }}
-                className="overflow-hidden"
+                transition={{ duration: 0.22, ease: 'easeInOut' }}
+                className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
               >
-                <div className="max-h-[280px] overflow-y-auto pr-2 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-slate-700 [&::-webkit-scrollbar-thumb]:rounded-full pt-1">
-                  <div className="space-y-2.5 text-xs relative before:absolute before:left-3 before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800 pl-1">
-                    <AnimatePresence initial={false}>
-                      {auditLogs.map((log, idx) => (
-                        <motion.div
-                          key={log.id}
-                          initial={{ opacity: 0, y: -10, scale: 0.98 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.95 }}
-                          transition={{ duration: 0.25, delay: idx * 0.03 }}
-                          className="relative pl-7 flex flex-col gap-1.5 p-3 rounded-xl bg-slate-50/90 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800/80 hover:border-brand/40 transition-all group shadow-xs"
-                        >
-                          {/* Timeline dot / icon */}
-                          <span className={`absolute left-2.5 top-4 w-2.5 h-2.5 rounded-full ${log.color} ring-4 ring-white dark:ring-slate-900 shadow-xs z-10`}></span>
-
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2 min-w-0">
-                              <span className="font-bold text-slate-800 dark:text-slate-200 group-hover:text-brand transition-colors">
-                                {log.title}
-                              </span>
-                              {log.previousStatus && log.newStatus && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase">
-                                  <span>{formatBookingStatusLabel(log.previousStatus)}</span>
-                                  <span className="text-slate-400">→</span>
-                                  <span className="text-slate-900 dark:text-white">{formatBookingStatusLabel(log.newStatus)}</span>
-                                </span>
-                              )}
-                              {log.emailSent && (
-                                <span
-                                  title={log.emailRecipient ? `Email notification logged for ${log.emailRecipient}` : 'Customer email triggered'}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-500/30 text-[10px] font-bold text-blue-700 dark:text-blue-300"
-                                >
-                                  <Mail className="w-3 h-3" />
-                                  Customer Emailed
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-[11px] text-slate-400 font-mono shrink-0 bg-white dark:bg-slate-900 px-2 py-0.5 rounded border border-slate-100 dark:border-slate-800">
-                              {log.time}
+                <div className="max-h-[280px] overflow-y-auto px-5 sm:px-6 divide-y divide-slate-100 dark:divide-slate-800/80 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-slate-700 [&::-webkit-scrollbar-thumb]:rounded-full">
+                  <AnimatePresence initial={false}>
+                    {auditLogs.map((log, idx) => (
+                      <motion.div
+                        key={log.id}
+                        initial={{ opacity: 0, y: -6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.2, delay: idx * 0.025 }}
+                        className="py-3 flex flex-col gap-1 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${log.color}`} aria-hidden="true" />
+                            <span className="font-semibold text-slate-900 dark:text-slate-100">
+                              {log.title}
                             </span>
+                            {log.previousStatus && log.newStatus && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[10.5px] font-medium text-slate-600 dark:text-slate-300">
+                                <span>{formatBookingStatusLabel(log.previousStatus)}</span>
+                                <span className="text-slate-400">→</span>
+                                <span className="text-slate-900 dark:text-white font-semibold">{formatBookingStatusLabel(log.newStatus)}</span>
+                              </span>
+                            )}
+                            {log.emailSent && (
+                              <span
+                                title={log.emailRecipient ? `Email notification logged for ${log.emailRecipient}` : 'Customer email triggered'}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#edf4ff] dark:bg-blue-500/15 text-[10.5px] font-medium text-[#0b66f5] dark:text-blue-400"
+                              >
+                                <Mail className="w-3 h-3" />
+                                Customer emailed
+                              </span>
+                            )}
                           </div>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums shrink-0">
+                            {log.time}
+                          </span>
+                        </div>
 
-                          {(log.reason || log.policyApplied || log.refundSummary || log.actorName) && (
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
-                              {log.reason && (
-                                <span>
-                                  <strong className="font-semibold text-slate-700 dark:text-slate-300">Reason:</strong> {log.reason}
-                                </span>
-                              )}
-                              {log.refundSummary && (
-                                <span>
-                                  <strong className="font-semibold text-slate-700 dark:text-slate-300">Refund:</strong> {log.refundSummary}
-                                </span>
-                              )}
-                              {log.policyApplied && (
-                                <span>
-                                  <strong className="font-semibold text-slate-700 dark:text-slate-300">Policy:</strong> {log.policyApplied}
-                                </span>
-                              )}
-                              {log.actorName && (
-                                <span>
-                                  <strong className="font-semibold text-slate-700 dark:text-slate-300">By:</strong> {log.actorName}
-                                  {log.actorRole ? ` (${log.actorRole})` : ''}
-                                  {log.actorEmail ? ` · ${log.actorEmail}` : ''}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </motion.div>
-                      ))}
-                    </AnimatePresence>
-                  </div>
+                        {(log.reason || log.policyApplied || log.refundSummary || log.actorName) && (
+                          <div className="pl-4 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                            {log.reason && (
+                              <span>
+                                <strong className="font-medium text-slate-700 dark:text-slate-300">Reason:</strong> {log.reason}
+                              </span>
+                            )}
+                            {log.refundSummary && (
+                              <span>
+                                <strong className="font-medium text-slate-700 dark:text-slate-300">Refund:</strong> {log.refundSummary}
+                              </span>
+                            )}
+                            {log.policyApplied && (
+                              <span>
+                                <strong className="font-medium text-slate-700 dark:text-slate-300">Policy:</strong> {log.policyApplied}
+                              </span>
+                            )}
+                            {log.actorName && (
+                              <span>
+                                <strong className="font-medium text-slate-700 dark:text-slate-300">By:</strong> {log.actorName}
+                                {log.actorRole ? ` (${log.actorRole})` : ''}
+                                {log.actorEmail ? ` · ${log.actorEmail}` : ''}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </motion.div>
+                    ))}
+                  </AnimatePresence>
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
         </div>
-      </div>
+      </section>
 
       {/* 14. RESELLER INFORMATION COLLAPSIBLE CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-sm transition-all hover:shadow-md">
-        <button
-          type="button"
-          onClick={() => toggleCollapse('resellerInfo')}
-          className="w-full flex items-center justify-between p-5 font-extrabold text-sm text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-850 transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-              <Globe className="w-4 h-4" />
-            </span>
-            <span>Reseller Information</span>
-          </div>
-          {sectionsCollapsed.resellerInfo ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
-        </button>
+      {(() => {
+        const resellerFields = [
+          { label: 'Reseller Name', value: 'Tiqsey' },
+          { label: 'Email', value: 'info@tiqsey.com' },
+          { label: 'Phone', value: '+91 8058532840', mono: true },
+          { label: 'Invoice Ref', value: '', mutedLabel: 'Not issued' },
+        ];
 
-        <AnimatePresence>
-          {!sectionsCollapsed.resellerInfo && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25, ease: 'easeInOut' }}
-              className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
+        return (
+          <section
+            aria-label="Reseller information"
+            className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
+          >
+            <button
+              type="button"
+              onClick={() => toggleCollapse('resellerInfo')}
+              aria-expanded={!sectionsCollapsed.resellerInfo}
+              className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-3 text-left bg-white dark:bg-slate-900 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
             >
-              <div className="p-5 sm:p-6 bg-white dark:bg-slate-900 space-y-5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                  <div 
-                    onClick={() => copyToClipboard('Tiqsey', 'Reseller Name')}
-                    className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between hover:border-brand/40 transition-all cursor-pointer group"
-                    title="Click to copy"
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Reseller Name</span>
-                      <Copy className="w-3 h-3 text-slate-300 dark:text-slate-600 group-hover:text-brand transition-colors" />
-                    </div>
-                    <span className="font-extrabold text-slate-800 dark:text-slate-200 truncate select-all">Tiqsey</span>
-                  </div>
-
-                  <div 
-                    onClick={() => copyToClipboard('info@tiqsey.com', 'Reseller Email')}
-                    className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between hover:border-brand/40 transition-all cursor-pointer group"
-                    title="Click to copy"
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Reseller Email</span>
-                      <Copy className="w-3 h-3 text-slate-300 dark:text-slate-600 group-hover:text-brand transition-colors" />
-                    </div>
-                    <span className="font-extrabold text-slate-800 dark:text-slate-200 truncate select-all">info@tiqsey.com</span>
-                  </div>
-
-                  <div 
-                    onClick={() => copyToClipboard('+91 8058532840', 'Reseller Phone')}
-                    className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between hover:border-brand/40 transition-all cursor-pointer group"
-                    title="Click to copy"
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Reseller Phone</span>
-                      <Copy className="w-3 h-3 text-slate-300 dark:text-slate-600 group-hover:text-brand transition-colors" />
-                    </div>
-                    <span className="font-extrabold text-slate-800 dark:text-slate-200 truncate select-all tabular-nums">+91 8058532840</span>
-                  </div>
-
-                  <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                    <span className="text-[10px] font-bold uppercase text-slate-400 mb-1 tracking-wider">Invoice Ref</span>
-                    <span className="font-extrabold text-slate-400 dark:text-slate-500">--</span>
-                  </div>
-                </div>
-
-                {/* Note box */}
-                <div className="bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 rounded-xl p-4 flex items-start gap-3">
-                  <Info className="w-4 h-4 text-sky-600 dark:text-sky-400 mt-0.5 shrink-0" />
-                  <div className="flex flex-col text-xs">
-                    <span className="font-extrabold text-sky-900 dark:text-sky-200 mb-0.5">Please Note</span>
-                    <span className="text-sky-800 dark:text-sky-300">This booking was sold by the reseller "Tiqsey".</span>
-                  </div>
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                  <Globe className="w-[18px] h-[18px]" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                    Reseller Information
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                    Sold by Tiqsey · info@tiqsey.com
+                  </p>
                 </div>
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+              <span className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 dark:text-slate-500 shrink-0">
+                {sectionsCollapsed.resellerInfo ? (
+                  <ChevronDown className="w-4 h-4" />
+                ) : (
+                  <ChevronUp className="w-4 h-4" />
+                )}
+              </span>
+            </button>
+
+            <AnimatePresence initial={false}>
+              {!sectionsCollapsed.resellerInfo && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.22, ease: 'easeInOut' }}
+                  className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
+                >
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 bg-slate-50/45 dark:bg-slate-950/30">
+                    {resellerFields.map((field, idx) => {
+                      const hasValue = Boolean(field.value);
+                      return (
+                        <div
+                          key={field.label}
+                          className={`px-5 sm:px-6 py-4 min-w-0 group ${
+                            idx === 0
+                              ? ''
+                              : idx === 1
+                              ? 'border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800'
+                              : idx === 2
+                              ? 'border-t lg:border-t-0 lg:border-l border-slate-200/70 dark:border-slate-800'
+                              : 'border-t sm:border-l lg:border-t-0 border-slate-200/70 dark:border-slate-800'
+                          }`}
+                        >
+                          <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            {field.label}
+                          </dt>
+                          <dd className="mt-1 flex items-center justify-between gap-2 min-w-0">
+                            <span
+                              className={`truncate text-sm ${
+                                hasValue
+                                  ? 'font-semibold text-slate-900 dark:text-white'
+                                  : 'text-slate-400 dark:text-slate-500 font-normal text-xs'
+                              } ${field.mono ? 'font-mono tabular-nums text-[13px]' : ''}`}
+                            >
+                              {hasValue ? field.value : field.mutedLabel}
+                            </span>
+                            {hasValue && (
+                              <button
+                                type="button"
+                                onClick={() => copyToClipboard(field.value, field.label)}
+                                title={`Copy ${field.label}`}
+                                aria-label={`Copy ${field.label}`}
+                                className="p-1 rounded text-slate-400 hover:text-[#0b66f5] dark:hover:text-blue-400 hover:bg-slate-200/60 dark:hover:bg-slate-800 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer shrink-0"
+                              >
+                                <Copy className="w-3 h-3" />
+                              </button>
+                            )}
+                          </dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </section>
+        );
+      })()}
 
       {/* Policy-Aware Cancel Booking Modal */}
       <CancelBookingModal
