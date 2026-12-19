@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useHref } from 'react-router-dom';
 import { useAdminLoader } from '../contexts/AdminLoaderContext';
 import { resolveApiUrl } from '../../utils/appConfig';
 import {
@@ -11,6 +11,7 @@ import {
   Download,
   Check,
   ArrowRight,
+  SquareArrowOutUpRight,
   ArrowUpDown,
   X,
   ChevronDown,
@@ -184,6 +185,7 @@ export default function Bookings() {
   const [assignableAgents, setAssignableAgents] = useState<AssignableAgentSummary[]>([]);
   const [attractionsRev, setAttractionsRev] = useState(0);
   const [searchParams, setSearchParams] = useSearchParams();
+  const bookingsPath = useHref('/bookings');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedOrderSystemTab, setSelectedOrderSystemTab] = useState<'orders' | 'old_system'>('orders');
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -2377,7 +2379,7 @@ export default function Bookings() {
 
                       <div className="sm:pr-5 sm:border-r border-slate-200/80 dark:border-slate-700/80 min-w-0">
                         <ReferenceBadge
-                          label="ID"
+                          label="Order ID"
                           value={booking.orderId}
                           tone="order"
                           size="sm"
@@ -2413,14 +2415,26 @@ export default function Bookings() {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleSelectBooking(booking)}
-                      className="self-start sm:self-center h-8 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#0b66f5] hover:text-[#0b66f5] dark:hover:border-blue-400 dark:hover:text-blue-400 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                    >
-                      <span>View Details</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="self-start sm:self-center inline-flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectBooking(booking)}
+                        className="h-8 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#0b66f5] hover:text-[#0b66f5] dark:hover:border-blue-400 dark:hover:text-blue-400 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <span>View Details</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                      <a
+                        href={`${bookingsPath}?orderId=${encodeURIComponent(booking.orderId)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Open ${booking.orderId} in new tab`}
+                        aria-label={`Open order ${booking.orderId} in new tab`}
+                        className="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#0b66f5] hover:text-[#0b66f5] dark:hover:border-blue-400 dark:hover:text-blue-400 text-slate-600 dark:text-slate-300 transition-colors inline-flex items-center justify-center shrink-0"
+                      >
+                        <SquareArrowOutUpRight className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
                   </div>
 
                   {/* Card Body Row */}

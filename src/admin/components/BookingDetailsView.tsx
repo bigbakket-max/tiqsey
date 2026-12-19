@@ -712,7 +712,7 @@ export default function BookingDetailsView({
               <span className="text-[10px] font-bold uppercase tracking-wider">Order ID</span>
             </div>
             <ReferenceBadge
-              label="ID"
+              label="Order ID"
               value={booking.order_number || booking.orderId || 'OD8229'}
               tone="order"
               size="xs"
@@ -2447,7 +2447,7 @@ export default function BookingDetailsView({
               <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between gap-2">
                 <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Order Number</p>
                 <ReferenceBadge
-                  label="ID"
+                  label="Order ID"
                   value={booking.order_number || booking.orderId || 'ORD-9912'}
                   tone="order"
                   size="sm"

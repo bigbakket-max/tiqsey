@@ -73,7 +73,7 @@ export const ReferenceBadge: React.FC<ReferenceBadgeProps> = ({
 
   const isOrder = tone === 'order';
   const heightCls = size === 'xs' ? 'h-[22px]' : 'h-[26px]';
-  const tagTextCls = size === 'xs' ? 'text-[9.5px] px-1.5' : 'text-[10px] px-1.5';
+  const tagTextCls = size === 'xs' ? 'text-[9.5px] px-1.5' : 'text-[10px] px-2';
   const valueTextCls = size === 'xs' ? 'text-[11px] px-1.5' : 'text-[11.5px] px-2';
   const copyBtnCls = size === 'xs' ? 'px-1.5' : 'px-1.5';
   const iconCls = size === 'xs' ? 'w-3 h-3' : 'w-3.5 h-3.5';

@@ -502,7 +502,7 @@ export default function Dashboard() {
                   <td className="py-3 px-3">
                     <div className="flex flex-col items-start gap-1">
                       <ReferenceBadge label="PNR" value={order.pnr} tone="pnr" size="xs" />
-                      <ReferenceBadge label="ID" value={order.orderId} tone="order" size="xs" />
+                      <ReferenceBadge label="Order ID" value={order.orderId} tone="order" size="xs" />
                     </div>
                   </td>
                   <td className="py-3 px-3">
@@ -539,7 +539,7 @@ export default function Dashboard() {
               <div className="flex items-start justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                   <ReferenceBadge label="PNR" value={order.pnr} tone="pnr" size="xs" />
-                  <ReferenceBadge label="ID" value={order.orderId} tone="order" size="xs" />
+                  <ReferenceBadge label="Order ID" value={order.orderId} tone="order" size="xs" />
                 </div>
                 <AdminStatusBadge status={normalizeStatusVariant(order.status)} label={order.status} />
               </div>

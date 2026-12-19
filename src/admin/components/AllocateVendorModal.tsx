@@ -186,7 +186,7 @@ export function AllocateVendorModal({ isOpen, onClose, booking, onSave }: Alloca
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <ReferenceBadge label="PNR" value={booking.bookingRef} tone="pnr" size="sm" />
                 {booking.orderId && (
-                  <ReferenceBadge label="ID" value={booking.orderId} tone="order" size="sm" />
+                  <ReferenceBadge label="Order ID" value={booking.orderId} tone="order" size="sm" />
                 )}
               </div>
               <span className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${badgeStyle} tracking-wide shrink-0`}>
