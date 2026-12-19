@@ -2770,108 +2770,156 @@ export default function BookingDetailsView({
       })()}
 
       {/* 10. VENDOR INFORMATION CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400">
-              <ShieldCheck className="w-5 h-5" />
+      {(() => {
+        const fallbackCurr = booking.vendorCurrency || booking.paymentCurrency || 'USD';
+        const rawPayable = booking.vendorPayable && booking.vendorPayable !== '--' ? String(booking.vendorPayable).trim() : '';
+        let formattedVendorPayable = `${fallbackCurr} 0.00`;
+        if (rawPayable) {
+          const match = rawPayable.match(/^([A-Za-z]{3})?\s*(-?[\d,]+(?:\.\d+)?)$/);
+          if (match) {
+            const curr = (match[1] || fallbackCurr).toUpperCase();
+            const num = parseFloat(match[2].replace(/,/g, ''));
+            formattedVendorPayable = Number.isFinite(num)
+              ? `${curr} ${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+              : rawPayable;
+          } else {
+            formattedVendorPayable = rawPayable;
+          }
+        }
+        const hasVendor = Boolean(booking.vendorName);
+
+        return (
+          <section
+            aria-label="Vendor information"
+            className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
+          >
+            <div className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-[18px] h-[18px]" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                    Vendor Information
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                    <span>Total payable:</span>
+                    <span className="font-mono tabular-nums font-medium text-slate-700 dark:text-slate-300">
+                      {formattedVendorPayable}
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              {allowEdit && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllocateVendorModal(true)}
+                  className={
+                    hasVendor
+                      ? 'h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0'
+                      : 'h-9 px-3.5 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0'
+                  }
+                >
+                  {!hasVendor && <Plus className="w-3.5 h-3.5" />}
+                  {hasVendor ? 'Update Vendor' : 'Allocate Vendor'}
+                </button>
+              )}
+            </div>
+
+            {hasVendor ? (
+              <dl className="grid grid-cols-1 sm:grid-cols-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30">
+                <div className="px-5 sm:px-6 py-4 min-w-0">
+                  <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    Allocated Vendor
+                  </dt>
+                  <dd className="mt-1 text-sm font-semibold text-slate-900 dark:text-white truncate">
+                    {booking.vendorName}
+                  </dd>
+                </div>
+                <div className="px-5 sm:px-6 py-4 border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 min-w-0">
+                  <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    Payable Amount
+                  </dt>
+                  <dd className="mt-1 text-sm font-semibold font-mono tabular-nums text-slate-900 dark:text-white">
+                    {formattedVendorPayable}
+                  </dd>
+                </div>
+                <div className="px-5 sm:px-6 py-4 border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 min-w-0">
+                  <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    Allocation Status
+                  </dt>
+                  <dd className="mt-1">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Assigned
+                    </span>
+                  </dd>
+                </div>
+              </dl>
+            ) : (
+              <div className="px-5 sm:px-6 py-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                    No vendor allocated yet
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Assign a vendor to track fulfillment and payable amounts for this booking.
+                  </p>
+                </div>
+                <span className="text-xs font-medium text-slate-400 dark:text-slate-500 shrink-0">
+                  Unassigned
+                </span>
+              </div>
+            )}
+          </section>
+        );
+      })()}
+
+      {/* 11. ALLOT VOUCHERS CARD */}
+      <section
+        aria-label="Allot vouchers"
+        className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
+      >
+        <div className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-400 flex items-center justify-center shrink-0">
+              <Ticket className="w-[18px] h-[18px]" />
             </span>
-            <div>
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Vendor Information</h3>
-              <p className="text-xs text-slate-400">
-                Total Vendor Payable: {booking.vendorPayable && booking.vendorPayable !== '--' ? booking.vendorPayable : `${booking.paymentCurrency || 'USD'} 0`}
+            <div className="min-w-0">
+              <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                Allot Vouchers
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Manage voucher and ticket distribution for travelers
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {allowEdit && (
-              <button 
-                type="button"
-                onClick={() => setShowAllocateVendorModal(true)}
-                className="min-h-[38px] border border-brand hover:bg-brand/10 px-4 py-2 rounded-xl text-xs font-bold text-brand transition-all cursor-pointer shadow-xs"
-              >
-                {booking.vendorName ? 'Update Vendor Allocation' : '+ Allocate New Vendor'}
-              </button>
-            )}
-            <button 
-              type="button"
-              disabled 
-              className="min-h-[38px] border border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-600 px-4 py-2 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-950/20 cursor-not-allowed"
-            >
-              Freeze Vendors
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => triggerToast("Registering new digital voucher distribution entry...", "info")}
+            className="h-9 px-3.5 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Allot Voucher
+          </button>
         </div>
 
-        {booking.vendorName ? (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Allocated Vendor</span>
-              <span className="font-extrabold text-slate-900 dark:text-white">{booking.vendorName}</span>
-            </div>
-            <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Payable Amount</span>
-              <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
-                {booking.vendorPayable && booking.vendorPayable !== '--' ? booking.vendorPayable : `${booking.vendorCurrency || booking.paymentCurrency || 'USD'} 0.00`}
-              </span>
-            </div>
-            <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Allocation Status</span>
-              <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-600 dark:text-emerald-400">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Assigned
-              </span>
-            </div>
+        <div className="px-5 sm:px-6 py-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+              No vouchers allotted yet
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Use Allot Voucher to assign ticket or voucher codes to this booking.
+            </p>
           </div>
-        ) : (
-          <div className="p-6 sm:p-8 text-center text-xs font-semibold text-slate-400 bg-slate-50/80 dark:bg-slate-950/60 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
-            No vendor information Found.<br />
-            <span className="font-normal text-[11px] text-slate-400 mt-1 block">All services for this vendor have been removed or not allocated yet.</span>
-          </div>
-        )}
-      </div>
-
-      {/* 11. ALLOT VOUCHERS CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400">
-              <Ticket className="w-5 h-5" />
-            </span>
-            <div>
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Allot Vouchers</h3>
-              <p className="text-xs text-slate-400">Manage and view voucher distribution details for travelers.</p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button 
-              type="button"
-              onClick={() => triggerToast("Registering new digital voucher distribution entry...", "info")}
-              className="min-h-[38px] border border-brand hover:bg-brand/10 px-4 py-2 rounded-xl text-xs font-bold text-brand transition-all cursor-pointer shadow-xs"
-            >
-              + Allocate New Event
-            </button>
-            <button 
-              type="button"
-              disabled 
-              className="min-h-[38px] border border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-600 px-4 py-2 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-950/20 cursor-not-allowed"
-            >
-              Freeze Event
-            </button>
-          </div>
-        </div>
-
-        <div className="p-8 text-center bg-slate-50/80 dark:bg-slate-950/60 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl flex flex-col items-center justify-center space-y-2">
-          <span className="p-3 bg-white dark:bg-slate-900 text-slate-400 rounded-2xl shadow-xs">
-            <Ticket className="w-6 h-6 text-slate-400" />
-          </span>
-          <p className="text-xs font-extrabold text-slate-700 dark:text-slate-300">No Vouchers Allotted</p>
-          <span className="font-medium text-[11px] text-slate-400 max-w-sm block">
-            Click Manage Allotment to assign voucher or ticket codes to this booking.
+          <span className="text-xs font-medium text-slate-400 dark:text-slate-500 shrink-0">
+            0 allotted
           </span>
         </div>
-      </div>
+      </section>
 
       {/* 12. METADATA COLLAPSIBLE CARD */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-sm transition-all">
