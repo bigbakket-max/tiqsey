@@ -717,7 +717,31 @@ export default function BookingDetailsView({
         collectedAmount={booking.collectedAmount}
         vendorName={booking.vendorName}
         actions={
-          <div className="flex items-center justify-end gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+            {/* Rule 1 (Confirmation Pending): Primary Confirm Booking CTA */}
+            {allowApprove && permissions.showConfirmButton && permissions.canConfirm && (
+              <button
+                type="button"
+                disabled={isSubmittingTransition}
+                onClick={() => setShowConfirmModal(true)}
+                className="h-9 px-4 rounded-lg bg-[#ff5a00] hover:bg-[#e85200] active:scale-[0.98] disabled:opacity-60 text-white text-xs font-semibold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
+              >
+                Confirm Booking
+              </button>
+            )}
+
+            {/* Rule 2 (Confirmed): Primary Cancel Booking CTA */}
+            {(allowApprove || allowEdit) && permissions.normalizedStatus === 'confirmed' && permissions.showCancelAction && permissions.canCancel && (
+              <button
+                type="button"
+                disabled={isSubmittingTransition}
+                onClick={() => setShowCancelConfirm(true)}
+                className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-700 active:scale-[0.98] disabled:opacity-60 text-white text-xs font-semibold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
+              >
+                Cancel Booking
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
@@ -729,6 +753,23 @@ export default function BookingDetailsView({
             >
               Raise escalation
             </button>
+
+            {/* Completed Bookings: Direct Modify booking button alongside Raise escalation */}
+            {allowEdit && permissions.normalizedStatus === 'completed' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setModifyDate(booking.bookingDate || '');
+                  setModifyTimeSlot(booking.timeslot || timeSlot || '');
+                  setModifyTravelers(booking.travelers || 1);
+                  setModifyVariant(booking.variant || '');
+                  setShowModifyModal(true);
+                }}
+                className="h-9 px-3.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40"
+              >
+                Modify booking
+              </button>
+            )}
 
             <div className="relative" ref={actionMenuRef}>
               <button
@@ -773,7 +814,7 @@ export default function BookingDetailsView({
                         </button>
                       )}
 
-                      {/* Modify booking in dropdown for Pending / Confirmed (Completed displays it in card header) */}
+                      {/* Modify booking in dropdown for Pending / Confirmed (Completed displays it in top bar) */}
                       {allowEdit && (permissions.normalizedStatus === 'pending' || permissions.normalizedStatus === 'confirmed') && (
                         <button
                           type="button"
@@ -1366,49 +1407,6 @@ export default function BookingDetailsView({
             </div>
           </div>
 
-          {/* Actions buttons Row — Strictly Driven by Booking Status, Policy & RBAC Permissions */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {/* Rule 1 (Confirmation Pending): Primary Confirm Booking CTA */}
-            {allowApprove && permissions.showConfirmButton && permissions.canConfirm && (
-              <button
-                type="button"
-                disabled={isSubmittingTransition}
-                onClick={() => setShowConfirmModal(true)}
-                className="h-9 px-4 rounded-lg bg-[#ff5a00] hover:bg-[#e85200] active:scale-[0.98] disabled:opacity-60 text-white text-xs font-semibold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
-              >
-                Confirm Booking
-              </button>
-            )}
-
-            {/* Rule 2 (Confirmed): Primary Cancel Booking CTA */}
-            {(allowApprove || allowEdit) && permissions.normalizedStatus === 'confirmed' && permissions.showCancelAction && permissions.canCancel && (
-              <button
-                type="button"
-                disabled={isSubmittingTransition}
-                onClick={() => setShowCancelConfirm(true)}
-                className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-700 active:scale-[0.98] disabled:opacity-60 text-white text-xs font-semibold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
-              >
-                Cancel Booking
-              </button>
-            )}
-
-            {/* Completed Bookings: Direct Modify booking button */}
-            {allowEdit && permissions.normalizedStatus === 'completed' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setModifyDate(booking.bookingDate || '');
-                  setModifyTimeSlot(booking.timeslot || timeSlot || '');
-                  setModifyTravelers(booking.travelers || 1);
-                  setModifyVariant(booking.variant || '');
-                  setShowModifyModal(true);
-                }}
-                className="h-9 px-3.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40"
-              >
-                Modify booking
-              </button>
-            )}
-          </div>
         </div>
 
         {/* Hairline-divided Booking Specs Strip (no nested cards) */}

@@ -305,7 +305,7 @@ export const OrderProgressBar: React.FC<OrderProgressBarProps> = ({
       aria-label="Order progress"
       className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl px-5 sm:px-7 py-5"
     >
-      <div className={actions ? 'flex flex-col lg:flex-row lg:items-center gap-4 lg:gap-6' : ''}>
+      <div className={actions ? 'flex flex-col xl:flex-row xl:items-center gap-4 xl:gap-6' : ''}>
         <div className="flex-1 min-w-0">
           {/* Desktop Horizontal Stepper (>= md) */}
           <ol className="hidden md:flex items-start w-full">
@@ -407,7 +407,7 @@ export const OrderProgressBar: React.FC<OrderProgressBarProps> = ({
         </div>
 
         {actions && (
-          <div className="pt-4 border-t lg:pt-0 lg:border-t-0 lg:pl-6 lg:border-l border-slate-100 dark:border-slate-800 shrink-0">
+          <div className="pt-4 border-t xl:pt-0 xl:border-t-0 xl:pl-6 xl:border-l border-slate-100 dark:border-slate-800 shrink-0">
             {actions}
           </div>
         )}
