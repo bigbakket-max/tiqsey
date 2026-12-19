@@ -190,12 +190,11 @@ export default function Bookings() {
   const [showFilters, setShowFilters] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
-  // Sorting & Dropdown Menu States
+  // Sorting & Selection Mode States
   const [sortBy, setSortBy] = useState<SortKey>('created_desc');
   const [showSortMenu, setShowSortMenu] = useState(false);
-  const [showSelectMenu, setShowSelectMenu] = useState(false);
+  const [isSelectMode, setIsSelectMode] = useState(false);
   const sortMenuRef = useRef<HTMLDivElement>(null);
-  const selectMenuRef = useRef<HTMLDivElement>(null);
 
   // Bulk Selection State
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -251,9 +250,6 @@ export default function Bookings() {
     const handleOutside = (e: MouseEvent) => {
       if (sortMenuRef.current && !sortMenuRef.current.contains(e.target as Node)) {
         setShowSortMenu(false);
-      }
-      if (selectMenuRef.current && !selectMenuRef.current.contains(e.target as Node)) {
-        setShowSelectMenu(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -1710,20 +1706,24 @@ export default function Bookings() {
     });
   };
 
-  const selectPageItems = () => {
-    setSelectedIds(new Set(paginatedBookings.map((b) => b.id)));
-    setShowSelectMenu(false);
+  const toggleSelectMode = () => {
+    setShowSortMenu(false);
+    setIsSelectMode((prev) => {
+      if (prev) {
+        setSelectedIds(new Set());
+        setBulkAgentId('');
+      }
+      return !prev;
+    });
   };
 
   const selectAllMatching = () => {
     setSelectedIds(new Set(filteredAndSortedBookings.map((b) => b.id)));
-    setShowSelectMenu(false);
   };
 
   const clearSelection = () => {
     setSelectedIds(new Set());
     setBulkAgentId('');
-    setShowSelectMenu(false);
   };
 
   const handleBulkExportCsv = () => {
@@ -1800,6 +1800,7 @@ export default function Bookings() {
           failCount > 0 ? 'info' : 'success'
         );
         clearSelection();
+        setIsSelectMode(false);
       } else {
         triggerToast('Could not assign selected orders. Please check permissions.', 'error');
       }
@@ -1947,8 +1948,9 @@ export default function Bookings() {
   };
 
   const activeSortLabel = SORT_OPTIONS.find((o) => o.key === sortBy)?.label || 'Created at desc';
-  const allOnPageSelected =
-    paginatedBookings.length > 0 && paginatedBookings.every((b) => selectedIds.has(b.id));
+  const allMatchingSelected =
+    filteredAndSortedBookings.length > 0 &&
+    filteredAndSortedBookings.every((b) => selectedIds.has(b.id));
 
   return (
     <div className="w-full max-w-[1440px] mx-auto pb-20 md:pb-10 space-y-5 font-sans">
@@ -2052,77 +2054,32 @@ export default function Bookings() {
 
         {/* Right: Utility Group */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {/* Select Dropdown */}
-          <div className="relative" ref={selectMenuRef}>
-            <button
-              type="button"
-              onClick={() => {
-                setShowSortMenu(false);
-                setShowSelectMenu((prev) => !prev);
-              }}
-              className={`h-9 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap ${
-                selectedIds.size > 0
-                  ? 'border-[#0b66f5] bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+          {/* Select Mode Toggle */}
+          <button
+            type="button"
+            onClick={toggleSelectMode}
+            aria-pressed={isSelectMode}
+            className={`h-9 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap ${
+              isSelectMode || selectedIds.size > 0
+                ? 'border-[#0b66f5] bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+          >
+            <span
+              className={`w-3.5 h-3.5 rounded-[3px] border inline-flex items-center justify-center transition-colors ${
+                isSelectMode || selectedIds.size > 0
+                  ? 'border-[#0b66f5] bg-[#0b66f5] text-white'
+                  : 'border-slate-300 dark:border-slate-600'
               }`}
             >
-              <span
-                className={`w-3.5 h-3.5 rounded-[3px] border inline-flex items-center justify-center ${
-                  selectedIds.size > 0
-                    ? 'border-[#0b66f5] bg-[#0b66f5] text-white'
-                    : 'border-slate-300 dark:border-slate-600'
-                }`}
-              >
-                {selectedIds.size > 0 && <Check className="w-2.5 h-2.5" strokeWidth={3} />}
-              </span>
-              <span className="tabular-nums">
-                {selectedIds.size > 0 ? `Select (${selectedIds.size})` : 'Select'}
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-            </button>
-
-            <AnimatePresence>
-              {showSelectMenu && (
-                <motion.div
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 4 }}
-                  transition={{ duration: 0.14 }}
-                  className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-48 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg py-1 z-30 text-xs"
-                >
-                  <button
-                    type="button"
-                    onClick={selectPageItems}
-                    disabled={paginatedBookings.length === 0}
-                    className="w-full px-3.5 py-2 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer flex items-center justify-between"
-                  >
-                    <span>Select page ({paginatedBookings.length})</span>
-                    {allOnPageSelected && <Check className="w-3.5 h-3.5 text-[#0b66f5]" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={selectAllMatching}
-                    disabled={filteredAndSortedBookings.length === 0}
-                    className="w-full px-3.5 py-2 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
-                  >
-                    Select all matching ({filteredAndSortedBookings.length})
-                  </button>
-                  {selectedIds.size > 0 && (
-                    <>
-                      <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
-                      <button
-                        type="button"
-                        onClick={clearSelection}
-                        className="w-full px-3.5 py-2 text-left text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                      >
-                        Clear selection
-                      </button>
-                    </>
-                  )}
-                </motion.div>
+              {(isSelectMode || selectedIds.size > 0) && (
+                <Check className="w-2.5 h-2.5" strokeWidth={3} />
               )}
-            </AnimatePresence>
-          </div>
+            </span>
+            <span className="tabular-nums">
+              {selectedIds.size > 0 ? `Select (${selectedIds.size})` : 'Select'}
+            </span>
+          </button>
 
           {/* Refresh */}
           <button
@@ -2177,7 +2134,6 @@ export default function Bookings() {
             <button
               type="button"
               onClick={() => {
-                setShowSelectMenu(false);
                 setShowSortMenu((prev) => !prev);
               }}
               className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
@@ -2325,6 +2281,39 @@ export default function Bookings() {
           </div>
         )}
 
+        <AnimatePresence>
+          {isSelectMode && (
+            <motion.div
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.14 }}
+              className="flex flex-wrap items-center gap-2"
+            >
+              <button
+                type="button"
+                onClick={selectAllMatching}
+                disabled={filteredAndSortedBookings.length === 0}
+                className={`h-8 px-3.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
+                  allMatchingSelected
+                    ? 'border-[#0b66f5] bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-300'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#0b66f5] hover:text-[#0b66f5] dark:hover:border-blue-400 dark:hover:text-blue-300 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                Select All
+              </button>
+              <button
+                type="button"
+                onClick={clearSelection}
+                disabled={selectedIds.size === 0}
+                className="h-8 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#0b66f5] hover:text-[#0b66f5] dark:hover:border-blue-400 dark:hover:text-blue-300 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Deselect All
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         <div className="border-b border-slate-200 dark:border-slate-800 overflow-x-auto scrollbar-none">
           <div className="flex items-center gap-6 min-w-max -mb-px">
             {[
@@ -2343,6 +2332,7 @@ export default function Bookings() {
                   onClick={() => {
                     setSelectedOrderSystemTab(tab.id);
                     clearSelection();
+                    setIsSelectMode(false);
                   }}
                   className={`relative pb-3 text-[13.5px] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                     isActive
@@ -2398,15 +2388,17 @@ export default function Bookings() {
                   {/* Card Top Metadata Strip */}
                   <div className="px-4 sm:px-5 py-2.5 bg-slate-50/55 dark:bg-slate-800/35 border-b border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 min-w-0">
-                      <label className="inline-flex items-center cursor-pointer shrink-0">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelectId(booking.id)}
-                          aria-label={`Select order ${booking.orderId}`}
-                          className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 accent-[#0b66f5] cursor-pointer"
-                        />
-                      </label>
+                      {isSelectMode && (
+                        <label className="inline-flex items-center cursor-pointer shrink-0">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelectId(booking.id)}
+                            aria-label={`Select order ${booking.orderId}`}
+                            className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 accent-[#0b66f5] cursor-pointer"
+                          />
+                        </label>
+                      )}
 
                       <div className="sm:pr-5 sm:border-r border-slate-200/80 dark:border-slate-700/80 min-w-0">
                         <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 leading-none">
