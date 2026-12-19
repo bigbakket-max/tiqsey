@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
-  ArrowLeft, Copy, MoreVertical, AlertTriangle, User, Layers, Wallet, Receipt, Mail, Phone, MapPin, 
+  ArrowLeft, Copy, MoreVertical, AlertTriangle, User, Layers, Receipt, Mail, Phone, MapPin, 
   Calendar, Clock, ChevronDown, ChevronUp, Plus, Ticket, Edit, CheckCircle2, 
-  HelpCircle, FileText, Globe, Laptop, Info, ShieldCheck, X, RefreshCw, DollarSign, ExternalLink,
-  CreditCard, Compass, Lightbulb, QrCode, Download, ShieldAlert, Check, Users, Coins
+  FileText, Globe, Laptop, Info, ShieldCheck, X, CreditCard, Compass, QrCode, Download,
+  Users, Share2, Printer, Link2, Check, Image as ImageIcon
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ReferenceBadge } from './ReferenceBadge';
@@ -13,6 +13,10 @@ import { AllocateVendorModal, VendorAllocationPayload } from './AllocateVendorMo
 import RejectBookingPage, { RejectBookingPayload } from './RejectBookingPage';
 import ConfirmBookingModal from './ConfirmBookingModal';
 import CancelBookingModal, { CancelBookingPayload } from './CancelBookingModal';
+import { OrderStatusTimeline } from './order-details/OrderStatusTimeline';
+import { OrderProfitSummary } from './order-details/OrderProfitSummary';
+import { OrderInlineNotes } from './order-details/OrderInlineNotes';
+import { OrderInvoiceModal } from './order-details/OrderInvoiceModal';
 import { downloadTicketVoucher } from '../../utils/ticketDownloader';
 import { useAdminPermission } from '../hooks/useAdminPermission';
 import type { AssignableAgentSummary } from '../utils/agentsClient';
@@ -196,6 +200,10 @@ export default function BookingDetailsView({
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [showActionMenu, setShowActionMenu] = useState(false);
   const actionMenuRef = useRef<HTMLDivElement>(null);
+  const [showShareMenu, setShowShareMenu] = useState(false);
+  const shareMenuRef = useRef<HTMLDivElement>(null);
+  const [showInvoiceModal, setShowInvoiceModal] = useState(false);
+  const [activityImgError, setActivityImgError] = useState(false);
   const [showEscalationModal, setShowEscalationModal] = useState(false);
   const [escalationPriority, setEscalationPriority] = useState<'Normal' | 'High' | 'Urgent'>('High');
   const [escalationReason, setEscalationReason] = useState('');
@@ -223,15 +231,19 @@ export default function BookingDetailsView({
   const [showAllHistory, setShowAllHistory] = useState(true);
 
   useEffect(() => {
-    if (!showActionMenu) return;
+    if (!showActionMenu && !showShareMenu) return;
     const handleClickOutside = (event: MouseEvent) => {
       if (actionMenuRef.current && !actionMenuRef.current.contains(event.target as Node)) {
         setShowActionMenu(false);
+      }
+      if (shareMenuRef.current && !shareMenuRef.current.contains(event.target as Node)) {
+        setShowShareMenu(false);
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setShowActionMenu(false);
+        setShowShareMenu(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -240,7 +252,11 @@ export default function BookingDetailsView({
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [showActionMenu]);
+  }, [showActionMenu, showShareMenu]);
+
+  useEffect(() => {
+    setActivityImgError(false);
+  }, [booking.attractionImageUrl, booking.id]);
 
   const triggerToast = (message: string, type: 'success' | 'info' | 'error' = 'success') => {
     setToastMessage(message);
@@ -267,6 +283,77 @@ export default function BookingDetailsView({
     } catch {
       triggerToast(`Could not copy ${label}.`, 'error');
     }
+  };
+
+  const formattedOrderId = normalizeOrderId(booking.order_number || booking.orderId, booking.id);
+  const formattedPnr = normalizePnr(booking.pnr_number || booking.bookingRef, booking.id);
+  const displayCurrency = (booking.paymentCurrency || 'USD').toUpperCase();
+  const displayGrossAmount =
+    booking.paymentPrice !== undefined ? Number(booking.paymentPrice) : Number(booking.totalPrice || 0);
+
+  const formatMoney = (value: number, code = displayCurrency) => {
+    try {
+      return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: code,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(value);
+    } catch {
+      return `${code} ${value.toFixed(2)}`;
+    }
+  };
+
+  const buildOrderSummaryText = () => {
+    const statusLabel = formatBookingStatusLabel(booking.status);
+    return [
+      `Tiqsey Order Summary`,
+      `Order ID: ${formattedOrderId}`,
+      `PNR: ${formattedPnr}`,
+      `Status: ${statusLabel}`,
+      `Activity: ${booking.attractionName || 'Experience'}`,
+      booking.variant ? `Variant: ${booking.variant}` : null,
+      `Schedule: ${booking.bookingDate || 'Flexible'} · ${timeSlot || booking.timeslot || 'Flexible'}`,
+      `Guest: ${booking.customerName || 'Lead Guest'} (${booking.travelers || 1} travelers)`,
+      booking.customerEmail ? `Email: ${booking.customerEmail}` : null,
+      `Total: ${formatMoney(displayGrossAmount, displayCurrency)}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+  };
+
+  const copyOrderLink = () => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('orderId', formattedOrderId);
+      void copyToClipboard(url.toString(), 'Order link');
+    } catch {
+      void copyToClipboard(window.location.href, 'Order link');
+    }
+  };
+
+  const deriveCountry = (cityName?: string) => {
+    const city = (cityName || '').toLowerCase();
+    if (city.includes('paris')) return 'France';
+    if (city.includes('sydney') || city.includes('melbourne')) return 'Australia';
+    if (city.includes('singapore')) return 'Singapore';
+    if (city.includes('tokyo') || city.includes('osaka') || city.includes('kyoto')) return 'Japan';
+    if (city.includes('barcelona') || city.includes('madrid')) return 'Spain';
+    if (city.includes('amsterdam')) return 'Netherlands';
+    if (city.includes('london') || city.includes('edinburgh')) return 'United Kingdom';
+    if (city.includes('new york') || city.includes('usa') || city.includes('san diego') || city.includes('las vegas') || city.includes('orlando')) return 'United States';
+    if (city.includes('rome') || city.includes('florence') || city.includes('venice') || city.includes('milan')) return 'Italy';
+    if (city.includes('dubai') || city.includes('abu dhabi')) return 'United Arab Emirates';
+    if (city.includes('bangkok') || city.includes('phuket') || city.includes('pattaya')) return 'Thailand';
+    if (city.includes('bali')) return 'Indonesia';
+    if (city.includes('athens')) return 'Greece';
+    if (city.includes('istanbul')) return 'Turkey';
+    if (city.includes('lisbon')) return 'Portugal';
+    if (city.includes('zurich') || city.includes('geneva')) return 'Switzerland';
+    if (city.includes('prague')) return 'Czech Republic';
+    if (city.includes('vienna')) return 'Austria';
+    if (city.includes('berlin') || city.includes('munich')) return 'Germany';
+    return 'International';
   };
 
   const handleDownload = async (b: AdminBooking) => {
@@ -524,7 +611,12 @@ export default function BookingDetailsView({
                   ? 'Booking Rejected'
                   : 'Booking Cancelled',
               time: formatAuditTimestamp(new Date().toISOString()),
-              color: request.action === 'confirm' ? 'bg-emerald-500' : 'bg-rose-500',
+              color:
+                request.action === 'confirm'
+                  ? 'bg-emerald-500'
+                  : request.action === 'reject'
+                  ? 'bg-slate-500'
+                  : 'bg-red-600',
               previousStatus: normalizeBookingStatus(booking.status),
               newStatus: normalizeBookingStatus(nextStatus),
               reason: request.reason,
@@ -565,57 +657,66 @@ export default function BookingDetailsView({
     const norm = normalizeBookingStatus(status);
     switch (norm) {
       case 'confirmed':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30 uppercase tracking-wider">CONFIRMED</span>;
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30">
+            Confirmed
+          </span>
+        );
       case 'pending':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-orange-500/10 text-orange-600 dark:text-orange-300 border border-orange-200/60 dark:border-orange-500/30 uppercase tracking-wider">CONFIRMATION PENDING</span>;
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30">
+            Pending Review
+          </span>
+        );
       case 'completed':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[10px] font-black bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-500/30 uppercase tracking-wider">
-            <span className="w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
-            COMPLETED
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-500/30">
+            Completed
           </span>
         );
       case 'cancelled':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-red-500/10 text-red-700 dark:text-red-300 border border-red-200/70 dark:border-red-500/30 uppercase tracking-wider">CANCELLED</span>;
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-red-500/10 text-red-700 dark:text-red-300 border border-red-200/80 dark:border-red-500/30">
+            Cancelled
+          </span>
+        );
       case 'rejected':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-300/80 dark:border-slate-600/70 uppercase tracking-wider">REJECTED</span>;
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-300/80 dark:border-slate-600/70">
+            Rejected
+          </span>
+        );
       case 'voucher_sent':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-500/30 uppercase tracking-wider">VOUCHER SENT</span>;
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/30">
+            Voucher Sent
+          </span>
+        );
       case 'refund_processing':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-amber-500/10 text-amber-600 dark:text-amber-300 border border-amber-200/60 dark:border-amber-500/30 uppercase tracking-wider">REFUND PROCESSING</span>;
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30">
+            Refund Processing
+          </span>
+        );
       case 'refunded':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-purple-500/10 text-purple-600 dark:text-purple-300 border border-purple-200/60 dark:border-purple-500/30 uppercase tracking-wider">REFUNDED</span>;
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-200/80 dark:border-purple-500/30">
+            Refunded
+          </span>
+        );
       case 'payment_due':
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-amber-500/10 text-amber-600 dark:text-amber-300 border border-amber-200/60 dark:border-amber-500/30 uppercase tracking-wider">PAYMENT DUE</span>;
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30">
+            Payment Due
+          </span>
+        );
       default:
-        return <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-200/50 dark:border-slate-700 uppercase tracking-wider">{formatBookingStatusLabel(status).toUpperCase()}</span>;
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+            {formatBookingStatusLabel(status)}
+          </span>
+        );
     }
-  };
-
-  const normBookingStatus = permissions.normalizedStatus;
-  const statusColors = {
-    borderColor: normBookingStatus === 'confirmed' ? 'border-emerald-500' 
-      : normBookingStatus === 'completed' ? 'border-sky-500'
-      : normBookingStatus === 'cancelled' ? 'border-red-600'
-      : normBookingStatus === 'rejected' ? 'border-slate-500'
-      : normBookingStatus === 'voucher_sent' ? 'border-indigo-500'
-      : normBookingStatus === 'refunded' ? 'border-purple-500'
-      : 'border-[#ff9500]',
-    bgColor: normBookingStatus === 'confirmed' ? 'bg-emerald-500' 
-      : normBookingStatus === 'completed' ? 'bg-sky-500'
-      : normBookingStatus === 'cancelled' ? 'bg-red-600'
-      : normBookingStatus === 'rejected' ? 'bg-slate-500'
-      : normBookingStatus === 'voucher_sent' ? 'bg-indigo-500'
-      : normBookingStatus === 'refunded' ? 'bg-purple-500'
-      : 'bg-[#ff9500]',
-    shadowColor: normBookingStatus === 'confirmed' ? 'shadow-emerald-500/10' 
-      : normBookingStatus === 'completed' ? 'shadow-sky-500/10'
-      : normBookingStatus === 'cancelled' ? 'shadow-red-500/10'
-      : normBookingStatus === 'rejected' ? 'shadow-slate-500/10'
-      : normBookingStatus === 'voucher_sent' ? 'shadow-indigo-500/10'
-      : normBookingStatus === 'refunded' ? 'shadow-purple-500/10'
-      : 'shadow-orange-500/10',
-    icon: <Lightbulb className="w-5 h-5 text-white" />
   };
 
   if (showRejectPage && permissions.canReject) {
@@ -650,2128 +751,1579 @@ export default function BookingDetailsView({
     );
   }
 
+  const handleOpenModifyModal = () => {
+    setModifyDate(booking.bookingDate || '');
+    setModifyTimeSlot(booking.timeslot || timeSlot || '');
+    setModifyTravelers(booking.travelers || 1);
+    setModifyVariant(booking.variant || '');
+    setShowModifyModal(true);
+  };
+
+  const handleSaveInlineNotes = (nextNotes: string) => {
+    setIsSavingNotes(true);
+    setAdminNotes(nextNotes);
+    setTimeout(() => {
+      onUpdateBooking({ ...booking, notes: nextNotes });
+      const summaryText = nextNotes
+        ? nextNotes.length > 48
+          ? `${nextNotes.slice(0, 48)}...`
+          : nextNotes
+        : 'Notes cleared';
+      setAuditLogs((prev) => [
+        {
+          id: Date.now().toString(),
+          title: nextNotes ? `Staff note updated: "${summaryText}"` : 'Staff note cleared',
+          time: formatAuditTimestamp(new Date().toISOString()),
+          color: 'bg-amber-500',
+        },
+        ...prev,
+      ]);
+      setIsSavingNotes(false);
+      triggerToast('Internal staff notes saved.', 'success');
+    }, 180);
+  };
+
+  const computedCountry = deriveCountry(booking.city);
+
   return (
-    <div 
-      style={{ '--color-brand': '#5fa6d9' } as React.CSSProperties}
-      className="space-y-6 w-full pb-24 md:pb-16 px-1 sm:px-4 md:px-6 font-sans text-slate-800 dark:text-slate-100"
+    <div
+      style={{ '--color-brand': '#0b66f5' } as React.CSSProperties}
+      className="space-y-5 w-full pb-20 md:pb-12 px-1 sm:px-3 md:px-4 font-sans text-slate-800 dark:text-slate-100"
     >
-      
       {/* Toast alert */}
       <AnimatePresence>
         {showToast && (
           <motion.div
-            initial={{ opacity: 0, y: -20, scale: 0.95 }}
+            initial={{ opacity: 0, y: -16, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -20, scale: 0.95 }}
-            className="fixed top-16 md:top-4 right-4 left-4 sm:left-auto z-50 flex items-center gap-2.5 px-4 py-3 rounded-lg shadow-xl border bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 font-sans"
+            exit={{ opacity: 0, y: -16, scale: 0.96 }}
+            className="fixed top-16 md:top-5 right-4 left-4 sm:left-auto z-50 flex items-center gap-2.5 px-4 py-3 rounded-lg shadow-lg border bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
           >
-            {toastType === 'success' && <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />}
-            {toastType === 'info' && <Info className="w-5 h-5 text-blue-500 shrink-0" />}
-            {toastType === 'error' && <AlertTriangle className="w-5 h-5 text-brand shrink-0" />}
+            {toastType === 'success' && <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />}
+            {toastType === 'info' && <Info className="w-4 h-4 text-[#0b66f5] shrink-0" />}
+            {toastType === 'error' && <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />}
             <span className="text-xs font-semibold">{toastMessage}</span>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Navigation / Header Area */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex items-center gap-2 text-xs font-bold text-slate-500 hover:text-[#5fa6d9] transition-colors cursor-pointer bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-md px-3 py-2 min-h-[38px] shadow-sm"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Bookings List
-        </button>
-        <span className="text-xs text-slate-400 dark:text-slate-500 font-semibold">
-          Last updated: Just now
-        </span>
-      </div>
-
-      {/* 1. ORDER SUMMARY CARD & PAYMENTS LIST */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-6">
-        {/* Order Summary Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-brand/10 text-brand">
-              <Receipt className="w-5 h-5" />
-            </span>
-            <div>
-              <h3 className="text-base font-extrabold tracking-tight text-slate-900 dark:text-white">Order Summary</h3>
-              <p className="text-xs text-slate-400">Financial overview and payment status</p>
-            </div>
-          </div>
-          <button 
+      {/* UNIFIED ORDER ID & PNR HEADER STRIP */}
+      <header className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-4 sm:px-6 sm:py-5 space-y-4">
+        {/* Top Row: Back + Utility Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
             type="button"
-            onClick={() => setShowPayments(!showPayments)}
-            className="self-start sm:self-auto border border-brand/40 hover:bg-brand/10 text-brand px-4 py-2 min-h-[38px] rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs flex items-center gap-1.5"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-[#0b66f5] dark:hover:text-blue-400 transition-colors cursor-pointer min-h-[36px] pr-2"
           >
-            <span>{showPayments ? 'Hide Payments' : 'View Payments'}</span>
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Bookings</span>
           </button>
-        </div>
 
-        {/* Order Summary Metrics - Clean Responsive Grid Tiles */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[minmax(195px,1.45fr)_repeat(5,minmax(0,1fr))] gap-3">
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between gap-1.5 min-w-0">
-            <div className="flex items-center gap-1.5 text-slate-400">
-              <FileText className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[10px] font-bold uppercase tracking-wider">Order ID</span>
-            </div>
-            <ReferenceBadge
-              label="Order ID"
-              value={normalizeOrderId(booking.order_number || booking.orderId, booking.id)}
-              tone="order"
-              size="xs"
-              hideLabel
-              onCopy={(val) => triggerToast(`Order ID copied: ${val}`, 'info')}
-            />
-          </div>
-          
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <div className="flex items-center gap-1.5 text-slate-400 mb-2">
-              <User className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[10px] font-bold uppercase tracking-wider">Booked By</span>
-            </div>
-            <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">{booking.customerName || 'Arsalan F'}</span>
-          </div>
-
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <div className="flex items-center gap-1.5 text-slate-400 mb-2">
-              <Calendar className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[10px] font-bold uppercase tracking-wider">Created At</span>
-            </div>
-            <span className="text-xs font-bold text-slate-800 dark:text-slate-100">{booking.createdAt || '12 Jul 2026'}</span>
-          </div>
-
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <div className="flex items-center gap-1.5 text-slate-400 mb-2">
-              <Layers className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[10px] font-bold uppercase tracking-wider">Bookings</span>
-            </div>
-            <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">1</span>
-          </div>
-
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <div className="flex items-center gap-1.5 text-slate-400 mb-2">
-              <Wallet className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[10px] font-bold uppercase tracking-wider">Net Amount</span>
-            </div>
-            <span className="text-xs font-black text-slate-900 dark:text-white">
-              <EurToInrTooltip 
-                amount={booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 40)} 
-                bookingDate={booking.bookingDate} 
-                currency={booking.paymentCurrency || "USD"}
-              >
-                {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                  new Intl.NumberFormat('en-US', {
-                    style: 'currency',
-                    currency: booking.paymentCurrency,
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2
-                  }).format(booking.paymentPrice)
-                ) : (
-                  `USD ${booking.totalPrice || 40}`
-                )}
-              </EurToInrTooltip>
-            </span>
-          </div>
-
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <div className="flex items-center gap-1.5 text-slate-400 mb-2">
-              <Wallet className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[10px] font-bold uppercase tracking-wider">Gross Amount</span>
-            </div>
-            <span className="text-xs font-black text-slate-900 dark:text-white">
-              <EurToInrTooltip 
-                amount={booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 40)} 
-                bookingDate={booking.bookingDate} 
-                currency={booking.paymentCurrency || "USD"}
-              >
-                {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                  new Intl.NumberFormat('en-US', {
-                    style: 'currency',
-                    currency: booking.paymentCurrency,
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2
-                  }).format(booking.paymentPrice)
-                ) : (
-                  `USD ${booking.totalPrice || 40}`
-                )}
-              </EurToInrTooltip>
-            </span>
-          </div>
-        </div>
-
-        {/* Payments Section with Smooth AnimatePresence */}
-        <AnimatePresence>
-          {showPayments && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.25, ease: 'easeInOut' }}
-              className="overflow-hidden pt-6 border-t border-slate-100 dark:border-slate-800 mt-6 space-y-4"
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Copy Summary */}
+            <button
+              type="button"
+              onClick={() => void copyToClipboard(buildOrderSummaryText(), 'Order summary')}
+              className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              <h4 className="text-xs font-black uppercase tracking-wider text-slate-400">
-                Payment Transactions
-              </h4>
+              <Copy className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Copy Summary</span>
+            </button>
 
-              <div className="w-full max-w-[340px] border border-slate-200 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5 bg-white dark:bg-slate-900 shadow-md relative overflow-hidden group hover:border-brand/40 transition-all">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-[11px] font-bold text-slate-400">Payment 1</span>
-                  <div className="flex items-center gap-1 text-slate-400 text-xs">
-                    <span>12 Jul 2026</span>
-                    <MoreVertical className="w-3.5 h-3.5" />
-                  </div>
-                </div>
+            {/* Share Dropdown */}
+            <div className="relative" ref={shareMenuRef}>
+              <button
+                type="button"
+                aria-expanded={showShareMenu}
+                aria-haspopup="menu"
+                onClick={() => setShowShareMenu((prev) => !prev)}
+                className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Share</span>
+              </button>
 
-                <div className="mb-4">
-                  <p className="text-xl font-black text-slate-900 dark:text-white mb-2 tracking-tight">
-                    <EurToInrTooltip 
-                      amount={booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 40)} 
-                      bookingDate={booking.bookingDate} 
-                      currency={booking.paymentCurrency || "USD"}
-                    >
-                      {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                        new Intl.NumberFormat('en-US', {
-                          style: 'currency',
-                          currency: booking.paymentCurrency,
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2
-                        }).format(booking.paymentPrice)
-                      ) : (
-                        `USD ${booking.totalPrice || 40}`
-                      )}
-                    </EurToInrTooltip>
-                  </p>
-                  <span className="px-2.5 py-0.5 text-[10px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-full inline-flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                    Successful
-                  </span>
-                </div>
-
-                {/* PAID Stamp */}
-                <div className="absolute right-4 top-14 -rotate-[15deg] z-10 pointer-events-none opacity-90">
-                  <div className="border-[2.5px] border-emerald-500 rounded-xl px-3 py-1.5 text-emerald-500 text-xs font-black tracking-widest flex items-center justify-center shadow-xs">
-                    PAID
-                  </div>
-                </div>
-
-                <div className="space-y-2.5 pt-4 border-t border-dashed border-slate-200 dark:border-slate-800 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-500">Payment Ref:</span>
-                    <span className="font-mono text-slate-700 dark:text-slate-300 select-all">dUqvQdv95nm</span>
-                  </div>
-                  
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-500">Mode:</span>
-                    <span className="font-semibold text-slate-700 dark:text-slate-300">/TazapayV2</span>
-                  </div>
-
-                  <div>
-                    <span className="font-bold text-slate-500 block mb-0.5">Transaction ID:</span>
-                    <span className="font-mono text-[11px] text-slate-600 dark:text-slate-400 break-all select-all">chk_d99p9h7hhjpr05ekuh80</span>
-                  </div>
-
-                  <AnimatePresence>
-                    {showPaymentDetails && (
-                      <motion.div 
-                        initial={{ height: 0, opacity: 0 }} 
-                        animate={{ height: 'auto', opacity: 1 }} 
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.2 }}
-                        className="overflow-hidden space-y-2.5 pt-2 border-t border-dashed border-slate-200 dark:border-slate-800"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-slate-500">Gateway:</span>
-                          <span className="font-semibold text-slate-700 dark:text-slate-300">Stripe</span>
-                        </div>
-                        <div>
-                          <span className="font-bold text-slate-500 block mb-0.5">Card Details:</span>
-                          <span className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 font-mono">
-                            <CreditCard className="w-3.5 h-3.5 text-brand" />
-                            •••• •••• •••• 4242
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-slate-500">IP Address:</span>
-                          <span className="font-mono text-slate-700 dark:text-slate-300">192.168.1.1</span>
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-
-                  <div className="pt-2 text-center">
-                    <button 
+              <AnimatePresence>
+                {showShareMenu && (
+                  <motion.div
+                    role="menu"
+                    initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                    transition={{ duration: 0.13 }}
+                    className="absolute right-0 top-full mt-1.5 w-52 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-1.5 z-40"
+                  >
+                    <button
                       type="button"
-                      onClick={() => setShowPaymentDetails(!showPaymentDetails)}
-                      className="text-brand text-xs font-bold hover:underline cursor-pointer"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowShareMenu(false);
+                        void copyToClipboard(buildOrderSummaryText(), 'Order summary');
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer text-left"
                     >
-                      {showPaymentDetails ? 'Hide Payment Details' : 'Show Advanced Details'}
+                      <Copy className="w-3.5 h-3.5 text-slate-400" />
+                      <span>Copy summary text</span>
                     </button>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* 3. ACTIVE BOOKING CARD */}
-      <div className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-6">
-        {/* Header warning & Status badges */}
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-start gap-3.5 min-w-0">
-              <div className={`w-10 h-10 rounded-xl ${statusColors.bgColor} flex items-center justify-center shadow-sm ${statusColors.shadowColor} shrink-0 mt-0.5`}>
-                {statusColors.icon}
-              </div>
-              <div className="space-y-1 min-w-0">
-                <h2 className="text-base font-extrabold text-slate-900 dark:text-white leading-snug">
-                  {booking.attractionName || 'Acropolis of Athens Entry Tickets | Skip-The-Line Admission Tickets'}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
-                  Variant: {booking.variant || 'Acropolis of Athens General Admission Tickets'}
-                </p>
-              </div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowShareMenu(false);
+                        copyOrderLink();
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer text-left"
+                    >
+                      <Link2 className="w-3.5 h-3.5 text-slate-400" />
+                      <span>Copy direct order link</span>
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
-            {/* Actions buttons Row — Strictly Driven by Booking Status, Policy & RBAC Permissions */}
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              {/* Rule 1 (Confirmation Pending): Primary Confirm Booking CTA */}
-              {allowApprove && permissions.showConfirmButton && permissions.canConfirm && (
-                <button
-                  type="button"
-                  disabled={isSubmittingTransition}
-                  onClick={() => setShowConfirmModal(true)}
-                  className="h-[40px] px-4 rounded-[11px] bg-[#ff5a00] hover:bg-[#e85200] active:scale-[0.98] disabled:opacity-60 text-white text-[13px] font-bold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap shadow-xs transition-all cursor-pointer"
-                >
-                  Confirm Booking
-                </button>
-              )}
+            {/* Print Invoice */}
+            <button
+              type="button"
+              onClick={() => setShowInvoiceModal(true)}
+              className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Print Invoice</span>
+            </button>
 
-              {/* Rule 2 (Confirmed): Primary Cancel Booking CTA */}
-              {(allowApprove || allowEdit) && permissions.normalizedStatus === 'confirmed' && permissions.showCancelAction && permissions.canCancel && (
+            {/* Primary Contextual CTA */}
+            {allowApprove && permissions.showConfirmButton && permissions.canConfirm && (
+              <button
+                type="button"
+                disabled={isSubmittingTransition}
+                onClick={() => setShowConfirmModal(true)}
+                className="h-9 px-4 rounded-lg bg-[#0b66f5] hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
+              >
+                Confirm Booking
+              </button>
+            )}
+
+            {(allowApprove || allowEdit) &&
+              permissions.normalizedStatus === 'confirmed' &&
+              permissions.showCancelAction &&
+              permissions.canCancel && (
                 <button
                   type="button"
                   disabled={isSubmittingTransition}
                   onClick={() => setShowCancelConfirm(true)}
-                  className="h-[40px] px-4 rounded-[11px] bg-rose-600 hover:bg-rose-700 active:scale-[0.98] disabled:opacity-60 text-white text-[13px] font-bold tracking-[-0.01em] inline-flex items-center justify-center whitespace-nowrap shadow-xs transition-all cursor-pointer"
+                  className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
                 >
                   Cancel Booking
                 </button>
               )}
 
+            {/* Overflow Menu (All preserved workflow actions) */}
+            <div className="relative" ref={actionMenuRef}>
               <button
                 type="button"
-                onClick={() => {
-                  setEscalationPriority('High');
-                  setEscalationReason('');
-                  setShowEscalationModal(true);
-                }}
-                className="h-[40px] px-4 rounded-[11px] bg-white dark:bg-slate-900 border border-slate-300/90 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-900 dark:text-slate-100 text-[13px] font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
+                aria-label="More booking actions"
+                aria-expanded={showActionMenu}
+                aria-haspopup="menu"
+                onClick={() => setShowActionMenu((prev) => !prev)}
+                className={`w-9 h-9 rounded-lg border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                  showActionMenu
+                    ? 'border-slate-400 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
+                }`}
               >
-                Raise escalation
+                <MoreVertical className="w-4 h-4" />
               </button>
 
-              {/* Completed Bookings: Direct Modify booking button alongside Raise escalation */}
-              {allowEdit && permissions.normalizedStatus === 'completed' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setModifyDate(booking.bookingDate || '');
-                    setModifyTimeSlot(booking.timeslot || timeSlot || '');
-                    setModifyTravelers(booking.travelers || 1);
-                    setModifyVariant(booking.variant || '');
-                    setShowModifyModal(true);
-                  }}
-                  className="h-[40px] px-4 rounded-[11px] bg-white dark:bg-slate-900 border border-slate-300/90 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-900 dark:text-slate-100 text-[13px] font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
-                >
-                  Modify booking
-                </button>
-              )}
-
-              <div className="relative" ref={actionMenuRef}>
-                <button
-                  type="button"
-                  aria-label="More booking actions"
-                  aria-expanded={showActionMenu}
-                  aria-haspopup="menu"
-                  onClick={() => setShowActionMenu(prev => !prev)}
-                  className={`w-[40px] h-[40px] rounded-[11px] bg-white dark:bg-slate-900 border transition-colors inline-flex items-center justify-center cursor-pointer ${
-                    showActionMenu
-                      ? 'border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white'
-                      : 'border-slate-300/90 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <MoreVertical className="w-4 h-4" />
-                </button>
-
-                <AnimatePresence>
-                  {showActionMenu && (
-                    <motion.div
-                      role="menu"
-                      initial={{ opacity: 0, y: 6, scale: 0.97 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 4, scale: 0.97 }}
-                      transition={{ duration: 0.14, ease: 'easeOut' }}
-                      className="absolute right-0 top-full mt-2 w-[256px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 shadow-[0_14px_40px_-6px_rgba(15,23,42,0.16)] p-2 z-40"
-                    >
-                      <div className="flex flex-col gap-0.5">
-                        {/* Rule 1: Reject Booking is ONLY shown for Confirmation Pending */}
-                        {allowApprove && permissions.showRejectAction && permissions.canReject && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setShowActionMenu(false);
-                              setShowRejectPage(true);
-                              window.scrollTo({ top: 0, behavior: 'smooth' });
-                            }}
-                            className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                          >
-                            Reject Booking
-                          </button>
-                        )}
-
-                        {/* Modify booking in dropdown for Pending / Confirmed (Completed displays it in top bar) */}
-                        {allowEdit && (permissions.normalizedStatus === 'pending' || permissions.normalizedStatus === 'confirmed') && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setShowActionMenu(false);
-                              setModifyDate(booking.bookingDate || '');
-                              setModifyTimeSlot(booking.timeslot || timeSlot || '');
-                              setModifyTravelers(booking.travelers || 1);
-                              setModifyVariant(booking.variant || '');
-                              setShowModifyModal(true);
-                            }}
-                            className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                          >
-                            Modify booking
-                          </button>
-                        )}
-
-                        {/* Rule 1: Disabled hint only for Confirmation Pending (never displays Cancel on terminal statuses) */}
-                        {permissions.showCancelDisabledHint && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            disabled
-                            className="w-full text-left px-3.5 py-2.5 rounded-xl cursor-not-allowed"
-                          >
-                            <span className="block text-[14px] font-bold text-slate-400 dark:text-slate-500">
-                              Cancel booking
-                            </span>
-                            <span className="block text-[12px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
-                              {permissions.cancelBlockedReason || 'not for confirmation pending bookings'}
-                            </span>
-                          </button>
-                        )}
-
-                        {/* Rule 2 & 3: Cancel booking menu option for Confirmed / Policy-Permitted Completed */}
-                        {(allowApprove || allowEdit) && permissions.showCancelAction && permissions.canCancel && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setShowActionMenu(false);
-                              setShowCancelConfirm(true);
-                            }}
-                            className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-[#b83b2e] dark:text-rose-400 hover:bg-rose-50/80 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
-                          >
-                            Cancel booking
-                          </button>
-                        )}
-
-                        {/* Rule 3: Completed booking explicitly locked by non-refundable / business policy */}
-                        {permissions.normalizedStatus === 'completed' && !permissions.canCancel && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            disabled
-                            className="w-full text-left px-3.5 py-2.5 rounded-xl cursor-not-allowed"
-                          >
-                            <span className="block text-[14px] font-bold text-slate-400 dark:text-slate-500">
-                              Cancel booking
-                            </span>
-                            <span className="block text-[12px] font-medium text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
-                              {permissions.cancelBlockedReason || 'not permitted by policy'}
-                            </span>
-                          </button>
-                        )}
-
-                        {/* Move to Payment Due (disabled) — shown for Completed & Confirmation Pending menus */}
-                        {(permissions.normalizedStatus === 'completed' || permissions.normalizedStatus === 'pending') && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            disabled
-                            className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-slate-400 dark:text-slate-500 cursor-not-allowed"
-                          >
-                            Move to Payment Due
-                          </button>
-                        )}
-
+              <AnimatePresence>
+                {showActionMenu && (
+                  <motion.div
+                    role="menu"
+                    initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                    transition={{ duration: 0.14 }}
+                    className="absolute right-0 top-full mt-1.5 w-60 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-1.5 z-40"
+                  >
+                    <div className="flex flex-col gap-0.5">
+                      {allowApprove && permissions.showRejectAction && permissions.canReject && (
                         <button
                           type="button"
                           role="menuitem"
                           onClick={() => {
                             setShowActionMenu(false);
-                            setAuditLogs(prev => [
-                              {
-                                id: Date.now().toString(),
-                                title: `TMS sync retriggered for ${booking.bookingRef}`,
-                                time: formatAuditTimestamp(new Date().toISOString()),
-                                color: 'bg-sky-500',
-                              },
-                              ...prev,
-                            ]);
-                            triggerToast(`TMS retriggered for ${booking.bookingRef}.`, 'info');
+                            setShowRejectPage(true);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
                           }}
-                          className="w-full text-left px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                         >
-                          Retrigger TMS
+                          Reject Booking
+                        </button>
+                      )}
+
+                      {allowEdit && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowActionMenu(false);
+                            handleOpenModifyModal();
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          Modify booking
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setShowActionMenu(false);
+                          setEscalationPriority('High');
+                          setEscalationReason('');
+                          setShowEscalationModal(true);
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      >
+                        Raise escalation
+                      </button>
+
+                      {permissions.showCancelDisabledHint && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled
+                          className="w-full text-left px-3 py-2 rounded-lg cursor-not-allowed"
+                        >
+                          <span className="block text-xs font-semibold text-slate-400 dark:text-slate-500">
+                            Cancel booking
+                          </span>
+                          <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                            {permissions.cancelBlockedReason || 'not for confirmation pending bookings'}
+                          </span>
+                        </button>
+                      )}
+
+                      {(allowApprove || allowEdit) && permissions.showCancelAction && permissions.canCancel && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowActionMenu(false);
+                            setShowCancelConfirm(true);
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
+                        >
+                          Cancel booking
+                        </button>
+                      )}
+
+                      {permissions.normalizedStatus === 'completed' && !permissions.canCancel && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled
+                          className="w-full text-left px-3 py-2 rounded-lg cursor-not-allowed"
+                        >
+                          <span className="block text-xs font-semibold text-slate-400 dark:text-slate-500">
+                            Cancel booking
+                          </span>
+                          <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                            {permissions.cancelBlockedReason || 'not permitted by policy'}
+                          </span>
+                        </button>
+                      )}
+
+                      {(permissions.normalizedStatus === 'completed' ||
+                        permissions.normalizedStatus === 'pending') && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled
+                          className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-slate-400 dark:text-slate-500 cursor-not-allowed"
+                        >
+                          Move to Payment Due
+                        </button>
+                      )}
+
+                      <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setShowActionMenu(false);
+                          setAuditLogs((prev) => [
+                            {
+                              id: Date.now().toString(),
+                              title: `TMS sync retriggered for ${booking.bookingRef}`,
+                              time: formatAuditTimestamp(new Date().toISOString()),
+                              color: 'bg-sky-500',
+                            },
+                            ...prev,
+                          ]);
+                          triggerToast(`TMS retriggered for ${booking.bookingRef}.`, 'info');
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      >
+                        Retrigger TMS
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Identity Row: Order ID, PNR, Status, Inline Metadata */}
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="space-y-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <ReferenceBadge
+                label="Order ID"
+                value={formattedOrderId}
+                tone="order"
+                size="sm"
+                onCopy={(val) => triggerToast(`Order ID copied: ${val}`, 'info')}
+              />
+              <ReferenceBadge
+                label="PNR"
+                value={formattedPnr}
+                tone="pnr"
+                size="sm"
+                onCopy={(val) => triggerToast(`PNR copied: ${val}`, 'info')}
+              />
+              <StatusBadge status={booking.status} />
+            </div>
+
+            <p className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+              <span>Created {booking.createdAt || 'Recorded'}</span>
+              <span aria-hidden="true">·</span>
+              <span>{booking.travelers || 1} {booking.travelers === 1 ? 'traveler' : 'travelers'}</span>
+              <span aria-hidden="true">·</span>
+              <span>Booked by <strong className="font-medium text-slate-700 dark:text-slate-200">{booking.customerName || 'Lead Guest'}</strong></span>
+              <span aria-hidden="true">·</span>
+              <span>Direct Booking</span>
+            </p>
+          </div>
+
+          <div className="md:text-right shrink-0">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">Order Total</p>
+            <p className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-white tracking-tight">
+              <EurToInrTooltip
+                amount={displayGrossAmount}
+                bookingDate={booking.bookingDate}
+                currency={displayCurrency}
+              >
+                {formatMoney(displayGrossAmount, displayCurrency)}
+              </EurToInrTooltip>
+            </p>
+          </div>
+        </div>
+      </header>
+
+      {/* INTERACTIVE ORDER STATUS TIMELINE */}
+      <OrderStatusTimeline
+        status={booking.status}
+        createdAt={booking.createdAt}
+        bookingDate={booking.bookingDate}
+        auditLogs={auditLogs}
+      />
+
+      {/* TWO-COLUMN DASHBOARD LAYOUT */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* LEFT PRIMARY WORKSPACE (~68%) */}
+        <div className="lg:col-span-8 space-y-6 min-w-0">
+          {/* 1. Experience & Schedule Card */}
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Compass className="w-4 h-4 text-[#0b66f5]" />
+                <h2 className="text-[14px] font-semibold text-slate-900 dark:text-white">
+                  Experience &amp; Schedule
+                </h2>
+              </div>
+              {allowEdit && (
+                <button
+                  type="button"
+                  onClick={handleOpenModifyModal}
+                  className="text-xs font-semibold text-[#0b66f5] dark:text-blue-400 hover:underline cursor-pointer"
+                >
+                  Modify schedule
+                </button>
+              )}
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-5">
+              {/* Thumbnail + Activity Details */}
+              <div className="flex flex-col sm:flex-row gap-4">
+                <div className="w-full sm:w-28 h-28 sm:h-24 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 shrink-0 flex items-center justify-center border border-slate-200/70 dark:border-slate-700/70">
+                  {booking.attractionImageUrl && !activityImgError ? (
+                    <img
+                      src={booking.attractionImageUrl}
+                      alt={booking.attractionName || 'Booked experience'}
+                      onError={() => setActivityImgError(true)}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <ImageIcon className="w-6 h-6 text-slate-400" />
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-2">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white leading-snug">
+                    {booking.attractionName || 'Booked Experience'}
+                  </h3>
+                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                    {booking.variant || 'Standard Admission'}
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600 dark:text-slate-300 pt-1">
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
+                      <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                      {booking.bookingDate || 'Flexible date'}
+                    </span>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-slate-400" />
+                      {isEditingTimeSlot ? (
+                        <input
+                          type="text"
+                          value={timeSlot}
+                          onChange={(e) => setTimeSlot(e.target.value)}
+                          onBlur={() => {
+                            setIsEditingTimeSlot(false);
+                            const cleaned = timeSlot.trim() || 'Flexible';
+                            setTimeSlot(cleaned);
+                            if (cleaned !== (booking.timeslot || 'Flexible')) {
+                              onUpdateBooking({ ...booking, timeslot: cleaned });
+                              triggerToast('Time slot updated.', 'success');
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              (e.currentTarget as HTMLInputElement).blur();
+                            }
+                          }}
+                          className="w-28 border border-[#0b66f5] rounded bg-white dark:bg-slate-800 text-xs px-1.5 py-0.5 font-semibold"
+                          autoFocus
+                        />
+                      ) : (
+                        <>
+                          <span>{timeSlot}</span>
+                          {allowEdit && (
+                            <button
+                              type="button"
+                              onClick={() => setIsEditingTimeSlot(true)}
+                              className="text-[#0b66f5] dark:text-blue-400 hover:underline text-[11px] font-semibold cursor-pointer"
+                            >
+                              Edit
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </span>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                      {booking.city ? `${booking.city}, ${computedCountry}` : computedCountry}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Hairline Pricing Table */}
+              {(() => {
+                const units = booking.travelers || 1;
+                const pricePerUnit = displayGrossAmount / units;
+                const discountPercent = 6;
+                const struckThroughPrice = displayGrossAmount * 1.06;
+
+                return (
+                  <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center justify-between mb-3">
+                      <h4 className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                        Line Items &amp; Pricing
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          triggerToast(
+                            'Directing to package configurations and inventory allocations edit panel...',
+                            'info'
+                          )
+                        }
+                        className="text-xs font-semibold text-[#0b66f5] dark:text-blue-400 hover:underline cursor-pointer"
+                      >
+                        Edit contents
+                      </button>
+                    </div>
+
+                    {/* Mobile row */}
+                    <div className="sm:hidden py-3 border-y border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 text-xs">
+                      <div>
+                        <p className="font-semibold text-slate-800 dark:text-slate-100">
+                          Adult × {units}
+                        </p>
+                        <p className="text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
+                          {formatMoney(pricePerUnit)} / unit · {discountPercent}% off
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="line-through text-slate-400 font-mono tabular-nums text-[11px]">
+                          {formatMoney(struckThroughPrice)}
+                        </p>
+                        <p className="font-bold font-mono tabular-nums text-slate-900 dark:text-white">
+                          {formatMoney(displayGrossAmount)}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Desktop table */}
+                    <div className="hidden sm:block overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                            <th className="pb-2.5 font-medium">Inventory Type</th>
+                            <th className="pb-2.5 px-3 font-medium text-right">Units</th>
+                            <th className="pb-2.5 px-3 font-medium text-right">Unit Price</th>
+                            <th className="pb-2.5 pl-3 font-medium text-right">Total</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          <tr>
+                            <td className="py-3 font-medium text-slate-800 dark:text-slate-100">
+                              Adult
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                              {units}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                              {formatMoney(pricePerUnit)}
+                            </td>
+                            <td className="py-3 pl-3 text-right">
+                              <span className="line-through text-slate-400 font-mono tabular-nums mr-2 text-[11px]">
+                                {formatMoney(struckThroughPrice)}
+                              </span>
+                              <span className="font-bold font-mono tabular-nums text-slate-900 dark:text-white">
+                                {formatMoney(displayGrossAmount)}
+                              </span>
+                              <span className="ml-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                -{discountPercent}%
+                              </span>
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Meeting Point & Instructions */}
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-start justify-between gap-3 text-xs">
+                <div className="flex items-start gap-2.5 text-slate-600 dark:text-slate-300">
+                  <Info className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">
+                    <strong className="text-slate-900 dark:text-white">Meeting Point:</strong>{' '}
+                    Arrive at the main entrance 15 minutes before the scheduled slot and present the digital QR voucher at the priority admission gate.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => triggerToast('Add custom GPS coordinates for meeting point...', 'info')}
+                  className="text-[#0b66f5] dark:text-blue-400 font-semibold hover:underline cursor-pointer shrink-0 self-start"
+                >
+                  Set GPS pin
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* 2. Passengers & Ticket Vouchers Card */}
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-[#0b66f5]" />
+                <div>
+                  <h2 className="text-[14px] font-semibold text-slate-900 dark:text-white">
+                    Passengers &amp; Ticket Vouchers
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {passengersList.length} registered {passengersList.length === 1 ? 'traveler' : 'travelers'} · Gate pass &amp; voucher dispatch
+                  </p>
+                </div>
+              </div>
+
+              {allowEdit && (
+                <button
+                  type="button"
+                  onClick={() => setIsAddingPassenger(true)}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#0b66f5] hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Passenger</span>
+                </button>
+              )}
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-5">
+              {/* Inline Add Passenger Form */}
+              <AnimatePresence>
+                {isAddingPassenger && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden pb-5 border-b border-slate-100 dark:border-slate-800"
+                  >
+                    <div className="bg-slate-50/70 dark:bg-slate-950/50 p-4 rounded-lg border border-slate-200 dark:border-slate-700 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-xs font-semibold text-slate-900 dark:text-white">
+                          Add New Passenger Profile
+                        </h4>
+                        <button
+                          type="button"
+                          onClick={() => setIsAddingPassenger(false)}
+                          className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                          aria-label="Cancel adding passenger"
+                        >
+                          <X className="w-4 h-4" />
                         </button>
                       </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                            Full Name
+                          </label>
+                          <input
+                            type="text"
+                            value={newPassengerName}
+                            onChange={(e) => setNewPassengerName(e.target.value)}
+                            className="w-full h-9 text-xs px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                            placeholder="e.g. John Doe"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                            Email Address
+                          </label>
+                          <input
+                            type="email"
+                            value={newPassengerEmail}
+                            onChange={(e) => setNewPassengerEmail(e.target.value)}
+                            className="w-full h-9 text-xs px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                            placeholder="e.g. john@example.com"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                            Passenger Type
+                          </label>
+                          <select
+                            value={newPassengerType}
+                            onChange={(e) => setNewPassengerType(e.target.value as 'Adult' | 'Child')}
+                            className="w-full h-9 text-xs px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                          >
+                            <option value="Adult">Adult</option>
+                            <option value="Child">Child</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div className="flex justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setIsAddingPassenger(false)}
+                          className="h-8 px-3 text-xs font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const trimmedName = newPassengerName.trim();
+                            if (!trimmedName) {
+                              triggerToast('Please enter the traveler full name.', 'error');
+                              return;
+                            }
+                            const parts = trimmedName.split(/\s+/);
+                            const updatedPassengers: Passenger[] = [
+                              ...passengersList,
+                              {
+                                id: `pax-${Date.now()}`,
+                                name: trimmedName,
+                                email: newPassengerEmail.trim() || booking.customerEmail || '',
+                                firstName: parts[0] || trimmedName,
+                                lastName: parts.slice(1).join(' ') || '',
+                                type: newPassengerType,
+                                status: 'Saved',
+                              },
+                            ];
+                            setPassengersList(updatedPassengers);
+                            onUpdateBooking({
+                              ...booking,
+                              passengers: updatedPassengers,
+                              travelers: Math.max(booking.travelers || 0, updatedPassengers.length),
+                            });
+                            setNewPassengerName('');
+                            setNewPassengerEmail('');
+                            setIsAddingPassenger(false);
+                            triggerToast('New traveler profile saved successfully!', 'success');
+                          }}
+                          className="h-8 px-3.5 bg-[#0b66f5] hover:bg-blue-700 text-white rounded-lg text-xs font-semibold cursor-pointer"
+                        >
+                          Save Profile
+                        </button>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Mobile Passenger Rows (< md) */}
+              <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                {passengersList.map((pass, index) => {
+                  const dob = pass.dob ? new Date(pass.dob) : null;
+                  let computedAge = '—';
+                  if (dob && !isNaN(dob.getTime())) {
+                    const today = new Date();
+                    let age = today.getFullYear() - dob.getFullYear();
+                    const m = today.getMonth() - dob.getMonth();
+                    if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
+                    computedAge = age >= 0 ? `${age} yrs` : '—';
+                  }
+                  return (
+                    <div key={index} className="py-3.5 first:pt-0 last:pb-0 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-semibold text-slate-900 dark:text-white truncate">
+                            {pass.name}
+                          </span>
+                          {index === 0 && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 shrink-0">
+                              Primary
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            triggerToast(`Passport details noted for passenger ${index + 1}.`, 'info')
+                          }
+                          className="text-[#0b66f5] dark:text-blue-400 font-semibold hover:underline cursor-pointer shrink-0"
+                        >
+                          + Passport
+                        </button>
+                      </div>
+                      <p className="text-slate-500 dark:text-slate-400 break-all">
+                        {pass.email || (index === 0 ? booking.customerEmail : '') || 'No email'} ·{' '}
+                        {pass.type || 'Adult'}
+                        {computedAge !== '—' ? ` · ${computedAge}` : ''}
+                      </p>
+                      {(pass.phone || (index === 0 && booking.customerPhone)) && (
+                        <p className="text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                          {[pass.phoneCode, pass.phone || booking.customerPhone].filter(Boolean).join(' ')}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Passenger Table (>= md) */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                      <th className="pb-2.5 pr-3 font-medium">Traveler</th>
+                      <th className="pb-2.5 px-3 font-medium">Type</th>
+                      <th className="pb-2.5 px-3 font-medium">Contact</th>
+                      <th className="pb-2.5 px-3 font-medium">DOB / Age</th>
+                      <th className="pb-2.5 pl-3 font-medium text-right">Passport</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {passengersList.map((pass, index) => {
+                      const dob = pass.dob ? new Date(pass.dob) : null;
+                      let ageStr = '—';
+                      if (dob && !isNaN(dob.getTime())) {
+                        const today = new Date();
+                        let age = today.getFullYear() - dob.getFullYear();
+                        const m = today.getMonth() - dob.getMonth();
+                        if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
+                        ageStr = age >= 0 ? `${age} yrs` : '—';
+                      }
+                      const email = pass.email || (index === 0 ? booking.customerEmail : '') || '';
+                      const phone = [pass.phoneCode, pass.phone || (index === 0 ? booking.customerPhone : '')]
+                        .filter(Boolean)
+                        .join(' ');
+
+                      return (
+                        <tr key={index} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors">
+                          <td className="py-3 pr-3 font-semibold text-slate-900 dark:text-white">
+                            <div className="flex items-center gap-2">
+                              <span>{pass.name}</span>
+                              {index === 0 && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300">
+                                  Primary
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-slate-600 dark:text-slate-300">
+                            {pass.gender ? `${pass.gender} · ${pass.type || 'Adult'}` : pass.type || 'Adult'}
+                          </td>
+                          <td className="py-3 px-3 text-slate-600 dark:text-slate-300">
+                            <div className="space-y-0.5">
+                              <p className="break-all select-all">{email || '—'}</p>
+                              {phone && (
+                                <p className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                                  {phone}
+                                </p>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                            {pass.dob ? `${pass.dob} (${ageStr})` : '—'}
+                          </td>
+                          <td className="py-3 pl-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                triggerToast(
+                                  `Uploading passport attachments for passenger ${index + 1}...`,
+                                  'info'
+                                )
+                              }
+                              className="text-[#0b66f5] dark:text-blue-400 font-semibold hover:underline cursor-pointer whitespace-nowrap"
+                            >
+                              + Add Passport
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Ticket Voucher & Digital Access Pass Strip */}
+              <div className="pt-5 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="w-16 h-16 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-1.5 flex items-center justify-center shrink-0">
+                    <QrCode className="w-full h-full text-slate-800 dark:text-slate-100" />
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-white">
+                      Digital Access Pass &amp; Voucher
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
+                      PNR: {formattedPnr} · {booking.travelers || 1} {booking.travelers === 1 ? 'pass' : 'passes'}
+                    </p>
+                    <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                      Ready for gate validation and customer email delivery
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void handleSendVoucherEmail()}
+                    disabled={isSendingVoucher}
+                    className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>{isSendingVoucher ? 'Sending...' : 'Email Voucher'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDownload(booking as any)}
+                    className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download PDF</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 3. Vendor Allocation & Voucher Allotment Card */}
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#0b66f5]" />
+                <div>
+                  <h2 className="text-[14px] font-semibold text-slate-900 dark:text-white">
+                    Vendor Allocation
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                    Payable: {booking.vendorPayable && booking.vendorPayable !== '--' ? booking.vendorPayable : `${displayCurrency} 0.00`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {allowEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllocateVendorModal(true)}
+                    className="h-8 px-3 rounded-lg border border-[#0b66f5] text-[#0b66f5] dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    {booking.vendorName ? 'Update Allocation' : '+ Allocate Vendor'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled
+                  className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-xs font-semibold cursor-not-allowed"
+                >
+                  Freeze
+                </button>
+              </div>
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-5">
+              {booking.vendorName ? (
+                <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                  <div>
+                    <dt className="text-[11px] text-slate-500 dark:text-slate-400 mb-0.5">Allocated Vendor</dt>
+                    <dd className="font-semibold text-slate-900 dark:text-white">{booking.vendorName}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-slate-500 dark:text-slate-400 mb-0.5">Payable Amount</dt>
+                    <dd className="font-mono font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                      {booking.vendorPayable && booking.vendorPayable !== '--'
+                        ? booking.vendorPayable
+                        : `${booking.vendorCurrency || displayCurrency} 0.00`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-slate-500 dark:text-slate-400 mb-0.5">Status</dt>
+                    <dd className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Assigned
+                    </dd>
+                  </div>
+                </dl>
+              ) : (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  No vendor has been allocated to this booking yet. Use <strong className="text-slate-700 dark:text-slate-200">+ Allocate Vendor</strong> to record supplier costs and track net margin accurately.
+                </p>
+              )}
+
+              {/* Allot Vouchers hairline subsection */}
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-xs">
+                  <Ticket className="w-4 h-4 text-slate-400 shrink-0" />
+                  <div>
+                    <p className="font-semibold text-slate-800 dark:text-slate-100">
+                      Voucher Allotment
+                    </p>
+                    <p className="text-slate-500 dark:text-slate-400">
+                      No external voucher codes allotted yet.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => triggerToast('Registering new digital voucher distribution entry...', 'info')}
+                    className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    + Allocate Event
+                  </button>
+                  <button
+                    type="button"
+                    disabled
+                    className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-xs font-semibold cursor-not-allowed"
+                  >
+                    Freeze Event
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 4. Internal Notes & Activity History Card */}
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+              <FileText className="w-4 h-4 text-[#0b66f5]" />
+              <h2 className="text-[14px] font-semibold text-slate-900 dark:text-white">
+                Notes &amp; Activity History
+              </h2>
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-6">
+              <OrderInlineNotes
+                notes={adminNotes}
+                canEdit={allowEdit}
+                isSaving={isSavingNotes}
+                onSave={handleSaveInlineNotes}
+              />
+
+              <div className="pt-5 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="font-semibold text-slate-800 dark:text-slate-100">
+                      Action History &amp; Audit Log
+                    </span>
+                    <span className="text-slate-400 tabular-nums">
+                      ({auditLogs.length})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllHistory((prev) => !prev)}
+                    className="text-xs font-semibold text-[#0b66f5] dark:text-blue-400 hover:underline cursor-pointer"
+                  >
+                    {showAllHistory ? 'Hide History' : 'View All History'}
+                  </button>
+                </div>
+
+                <AnimatePresence initial={false}>
+                  {showAllHistory && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.2 }}
+                      className="overflow-hidden"
+                    >
+                      <ul className="divide-y divide-slate-100 dark:divide-slate-800/80 max-h-[340px] overflow-y-auto pr-1">
+                        {auditLogs.map((log) => (
+                          <li key={log.id} className="py-3 first:pt-1 last:pb-0 flex items-start gap-3 text-xs">
+                            <span
+                              className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${log.color}`}
+                              aria-hidden="true"
+                            />
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                <span className="font-semibold text-slate-800 dark:text-slate-100">
+                                  {log.title}
+                                </span>
+                                <span className="text-[11px] font-mono tabular-nums text-slate-400 shrink-0">
+                                  {log.time}
+                                </span>
+                              </div>
+                              {(log.previousStatus && log.newStatus) && (
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  {formatBookingStatusLabel(log.previousStatus)} →{' '}
+                                  <strong className="text-slate-700 dark:text-slate-200">
+                                    {formatBookingStatusLabel(log.newStatus)}
+                                  </strong>
+                                  {log.emailSent && (
+                                    <span className="ml-2 text-[#0b66f5] dark:text-blue-400">
+                                      · Customer emailed
+                                    </span>
+                                  )}
+                                </p>
+                              )}
+                              {(log.reason || log.refundSummary || log.policyApplied || log.actorName) && (
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                                  {[
+                                    log.reason ? `Reason: ${log.reason}` : null,
+                                    log.refundSummary ? `Refund: ${log.refundSummary}` : null,
+                                    log.policyApplied ? `Policy: ${log.policyApplied}` : null,
+                                    log.actorName
+                                      ? `By: ${log.actorName}${log.actorRole ? ` (${log.actorRole})` : ''}`
+                                      : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </p>
+                              )}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
                     </motion.div>
                   )}
                 </AnimatePresence>
               </div>
             </div>
-          </div>
+          </section>
 
-          {permissions.normalizedStatus === 'completed' ? (
-            <div className="flex flex-wrap items-end justify-between gap-4 pt-1">
-              <div className="space-y-1">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Status
-                </p>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#1e7e4f] dark:bg-emerald-400 shrink-0" />
-                  <span className="text-xl font-extrabold text-[#1e7e4f] dark:text-emerald-400 leading-none tracking-tight">
-                    Completed
+          {/* 5. Collapsible Reference Details (Single card with hairline rows) */}
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
+            {/* Related Bookings */}
+            <div>
+              <button
+                type="button"
+                onClick={() => toggleCollapse('relatedBookings')}
+                className="w-full px-5 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-slate-400" />
+                  Related Bookings (0)
+                </span>
+                {sectionsCollapsed.relatedBookings ? (
+                  <ChevronDown className="w-4 h-4 text-slate-400" />
+                ) : (
+                  <ChevronUp className="w-4 h-4 text-slate-400" />
+                )}
+              </button>
+              <AnimatePresence initial={false}>
+                {!sectionsCollapsed.relatedBookings && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <p className="px-5 pb-4 text-xs text-slate-500 dark:text-slate-400">
+                      No related bookings found for this order.
+                    </p>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Reseller Information */}
+            <div>
+              <button
+                type="button"
+                onClick={() => toggleCollapse('resellerInfo')}
+                className="w-full px-5 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-slate-400" />
+                  Reseller Information
+                </span>
+                {sectionsCollapsed.resellerInfo ? (
+                  <ChevronDown className="w-4 h-4 text-slate-400" />
+                ) : (
+                  <ChevronUp className="w-4 h-4 text-slate-400" />
+                )}
+              </button>
+              <AnimatePresence initial={false}>
+                {!sectionsCollapsed.resellerInfo && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <dl className="px-5 pb-4 grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
+                      {[
+                        { label: 'Reseller Name', value: 'Tiqsey' },
+                        { label: 'Email', value: 'info@tiqsey.com' },
+                        { label: 'Phone', value: '+91 8058532840' },
+                        { label: 'Invoice Ref', value: '—' },
+                      ].map((item) => (
+                        <div key={item.label}>
+                          <dt className="text-[11px] text-slate-500 dark:text-slate-400 mb-0.5">
+                            {item.label}
+                          </dt>
+                          <dd
+                            onClick={() =>
+                              item.value !== '—' && copyToClipboard(item.value, item.label)
+                            }
+                            className={`font-semibold text-slate-800 dark:text-slate-200 ${
+                              item.value !== '—' ? 'cursor-pointer hover:text-[#0b66f5]' : ''
+                            }`}
+                          >
+                            {item.value}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Meta Data */}
+            <div>
+              <button
+                type="button"
+                onClick={() => toggleCollapse('metaData')}
+                className="w-full px-5 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Laptop className="w-4 h-4 text-slate-400" />
+                  Client &amp; Device Metadata
+                </span>
+                {sectionsCollapsed.metaData ? (
+                  <ChevronDown className="w-4 h-4 text-slate-400" />
+                ) : (
+                  <ChevronUp className="w-4 h-4 text-slate-400" />
+                )}
+              </button>
+              <AnimatePresence initial={false}>
+                {!sectionsCollapsed.metaData && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <dl className="px-5 pb-4 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3 text-xs">
+                      {[
+                        { label: 'Host', value: 'www.tiqsey.com' },
+                        { label: 'IP Address', value: '130.117.88.75' },
+                        { label: 'Location', value: 'Madrid, Spain' },
+                        { label: 'Time Zone', value: 'Europe/Madrid' },
+                        { label: 'Browser', value: 'Safari 18' },
+                        { label: 'Device / OS', value: 'iPhone · iOS 18.7' },
+                      ].map((item) => (
+                        <div key={item.label}>
+                          <dt className="text-[11px] text-slate-500 dark:text-slate-400 mb-0.5">
+                            {item.label}
+                          </dt>
+                          <dd
+                            onClick={() => copyToClipboard(item.value, item.label)}
+                            className="font-mono text-slate-700 dark:text-slate-200 cursor-pointer hover:text-[#0b66f5] truncate"
+                          >
+                            {item.value}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* UTM Parameters */}
+            <div>
+              <button
+                type="button"
+                onClick={() => toggleCollapse('utmParams')}
+                className="w-full px-5 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Receipt className="w-4 h-4 text-slate-400" />
+                  UTM Attribution
+                </span>
+                {sectionsCollapsed.utmParams ? (
+                  <ChevronDown className="w-4 h-4 text-slate-400" />
+                ) : (
+                  <ChevronUp className="w-4 h-4 text-slate-400" />
+                )}
+              </button>
+              <AnimatePresence initial={false}>
+                {!sectionsCollapsed.utmParams && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <dl className="px-5 pb-4 grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-3 text-xs">
+                      {[
+                        { label: 'UTM Campaign', value: '110622-100-Google-TTD-Referral' },
+                        { label: 'UTM Medium', value: '110622-110-Google-TTD-Referral' },
+                        { label: 'UTM Source', value: '110622-111-Google-TTD-Referral' },
+                      ].map((item) => (
+                        <div key={item.label} className="min-w-0">
+                          <dt className="text-[11px] text-slate-500 dark:text-slate-400 mb-0.5">
+                            {item.label}
+                          </dt>
+                          <dd
+                            onClick={() => copyToClipboard(item.value, item.label)}
+                            className="font-mono text-slate-700 dark:text-slate-200 cursor-pointer hover:text-[#0b66f5] truncate"
+                          >
+                            {item.value}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </section>
+        </div>
+
+        {/* RIGHT STICKY SUMMARY RAIL (~32%) */}
+        <aside className="lg:col-span-4 space-y-5 lg:sticky lg:top-6 min-w-0">
+          {/* 1. Payment & Profit Summary */}
+          <OrderProfitSummary
+            status={booking.status}
+            bookingDate={booking.bookingDate}
+            totalPrice={booking.totalPrice}
+            paymentPrice={booking.paymentPrice}
+            paymentCurrency={displayCurrency}
+            vendorPayable={booking.vendorPayable}
+            vendorCurrency={booking.vendorCurrency}
+            showPayments={showPayments}
+            onTogglePayments={() => setShowPayments((prev) => !prev)}
+            paymentsDrawer={
+              <div className="space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-800 dark:text-slate-100">
+                    Payment 1
+                  </span>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                    Paid
                   </span>
                 </div>
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400 pt-0.5">
-                  Travelled{' '}
-                  {(() => {
-                    const raw = String(booking.bookingDate || '').trim();
-                    if (!raw) return 'Scheduled';
-                    const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-                    if (iso) {
-                      const d = new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]), 12));
-                      return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
-                    }
-                    return raw;
-                  })()}
-                </p>
-              </div>
-
-              <div className="flex items-baseline gap-2.5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Total
-                </span>
-                <span className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums">
-                  {booking.paymentCurrency || 'USD'}{' '}
-                  {Number(
-                    booking.paymentPrice !== undefined ? booking.paymentPrice : booking.totalPrice || 0
-                  ).toFixed(2)}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2">
-              <StatusBadge status={booking.status} />
-              <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80">
-                Direct Booking
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Travel Specs Grid - Clean Responsive Tiles */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between gap-1.5 min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">PNR</p>
-            <ReferenceBadge
-              label="PNR"
-              value={booking.pnr_number || booking.bookingRef || 'BKWDWDOLOCH7'}
-              tone="pnr"
-              size="xs"
-              hideLabel
-              onCopy={(val) => triggerToast(`PNR copied: ${val}`, 'info')}
-            />
-          </div>
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <p className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Travelers</p>
-            <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.travelers || 2}</p>
-          </div>
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <p className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Date of Travel</p>
-            <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.bookingDate || '30 Jun 2026'}</p>
-          </div>
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <p className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">End Date</p>
-            <p className="font-extrabold text-slate-800 dark:text-slate-200">{booking.bookingDate || '30 Jun 2026'}</p>
-          </div>
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <p className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Time Slot</p>
-            <div className="flex items-center justify-between text-slate-800 dark:text-slate-200 font-extrabold">
-              {isEditingTimeSlot ? (
-                <input 
-                  type="text" 
-                  value={timeSlot}
-                  onChange={e => setTimeSlot(e.target.value)}
-                  onBlur={() => {
-                    setIsEditingTimeSlot(false);
-                    const cleaned = timeSlot.trim() || 'Flexible';
-                    setTimeSlot(cleaned);
-                    if (cleaned !== (booking.timeslot || 'Flexible')) {
-                      onUpdateBooking({ ...booking, timeslot: cleaned });
-                      triggerToast('Time slot updated.', 'success');
-                    }
-                  }}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') {
-                      (e.currentTarget as HTMLInputElement).blur();
-                    }
-                  }}
-                  className="w-full border rounded bg-white dark:bg-slate-800 text-xs px-1.5 py-0.5 font-bold"
-                  autoFocus
-                />
-              ) : (
-                <>
-                  <span>{timeSlot}</span>
-                  {allowEdit && (
-                    <button type="button" onClick={() => setIsEditingTimeSlot(true)} className="text-brand hover:underline text-[10px] font-bold cursor-pointer">
-                      Edit
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-          {(() => {
-            const displayCurr = booking.paymentCurrency || 'USD';
-            const displayAmt = booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 66);
-            return (
-              <>
-                <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                  <p className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Net Amount</p>
-                  <p className="font-extrabold text-slate-900 dark:text-white">
-                    <EurToInrTooltip amount={displayAmt} bookingDate={booking.bookingDate} currency={displayCurr}>
-                      {displayCurr} {Number(displayAmt).toFixed(2)}
-                    </EurToInrTooltip>
-                  </p>
+                <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                  <span>Captured</span>
+                  <span className="font-mono font-semibold tabular-nums">
+                    {formatMoney(displayGrossAmount, displayCurrency)}
+                  </span>
                 </div>
-                <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                  <p className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Gross Amount</p>
-                  <p className="font-extrabold text-slate-900 dark:text-white">
-                    <EurToInrTooltip amount={displayAmt} bookingDate={booking.bookingDate} currency={displayCurr}>
-                      {displayCurr} {Number(displayAmt).toFixed(2)}
-                    </EurToInrTooltip>
-                  </p>
+                <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                  <span>Method</span>
+                  <span className="font-medium">TazapayV2</span>
                 </div>
-              </>
-            );
-          })()}
-        </div>
+                <div className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300">
+                  <span>Ref</span>
+                  <span className="font-mono select-all truncate">dUqvQdv95nm</span>
+                </div>
 
-          {/* Assigned Booking Agent */}
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0">
-                <Users className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Assigned Booking Agent
-                </p>
-                <p className="text-xs font-bold text-slate-900 dark:text-white truncate mt-0.5">
-                  {booking.assignedAgentName
-                    ? `${booking.assignedAgentName}${booking.assignedAgentEmail ? ` (${booking.assignedAgentEmail})` : ''}`
-                    : booking.assignedAgentEmail || 'Unassigned — All managers can view'}
-                </p>
-              </div>
-            </div>
-
-            {allowAssign && onAssignAgent && (
-              <div className="flex items-center gap-2 shrink-0">
-                <select
-                  value={selectedAssigneeId}
-                  onChange={(e) => setSelectedAssigneeId(e.target.value)}
-                  disabled={assignBusy}
-                  aria-label="Assign booking to agent"
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 min-w-[200px]"
-                >
-                  <option value="">Unassigned</option>
-                  {assignableAgents.map((agent) => (
-                    <option key={agent.id} value={agent.id}>
-                      {agent.fullName} · {agent.roleName || agent.roleSlug || 'Agent'}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={assignBusy || selectedAssigneeId === (booking.assignedAgentId || '')}
-                  onClick={async () => {
-                    setAssignBusy(true);
-                    try {
-                      const res = await onAssignAgent(booking.id, selectedAssigneeId);
-                      if (res.ok) {
-                        setAuditLogs((prev) => [
-                          {
-                            id: `assign-${Date.now()}`,
-                            title: res.assignedAgentName ? 'Booking Agent Assigned' : 'Booking Assignment Cleared',
-                            time: formatAuditTimestamp(),
-                            color: res.assignedAgentName ? 'bg-sky-500' : 'bg-slate-400',
-                            reason: res.assignedAgentName
-                              ? `Assigned to ${res.assignedAgentName}`
-                              : 'Assignment cleared',
-                          },
-                          ...prev,
-                        ]);
-                      }
-                    } finally {
-                      setAssignBusy(false);
-                    }
-                  }}
-                  className="px-3.5 py-1.5 rounded-lg bg-slate-900 dark:bg-sky-600 hover:opacity-90 disabled:opacity-45 text-white text-xs font-semibold cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
-                >
-                  {assignBusy ? 'Saving...' : 'Assign Agent'}
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Booking Contents Embedded Section */}
-          <div className="w-full h-px bg-slate-100 dark:bg-slate-800 pt-px" />
-
-          <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <h4 className="text-[14px] font-semibold text-slate-800 dark:text-slate-200">Booking Contents</h4>
-              <button 
-                type="button"
-                onClick={() => triggerToast("Directing to package configurations and inventory allocations edit panel...", "info")}
-                className="text-orange-500 text-[11px] font-bold hover:underline cursor-pointer"
-              >
-                Edit
-              </button>
-            </div>
-
-            {(() => {
-              const displayCurr = booking.paymentCurrency || 'USD';
-              const units = booking.travelers || 1;
-              const currentPrice = booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 66);
-              const pricePerUnit = currentPrice / units;
-              const discountPercent = 6;
-              const struckThroughPrice = currentPrice * 1.06;
-
-              return (
-                <>
-                  {/* Mobile Stacked Card View (< lg) */}
-                  <div className="lg:hidden bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 rounded-xl p-4 space-y-3">
-                    <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200/70 dark:border-slate-800">
-                      <div>
-                        <p className="text-[10px] font-bold uppercase text-slate-400">Inventory Type</p>
-                        <p className="text-sm font-bold text-slate-800 dark:text-slate-100 mt-0.5">Adult</p>
-                      </div>
-                      <span className="bg-[#bbf7d0]/70 text-[#166534] dark:bg-emerald-950/40 dark:text-emerald-400 px-2 py-0.5 text-[11px] font-bold rounded-md">
-                        -{discountPercent}% OFF
+                {showPaymentDetails && (
+                  <div className="pt-2 border-t border-dashed border-slate-200 dark:border-slate-700 space-y-1.5 text-slate-600 dark:text-slate-300">
+                    <div className="flex items-center justify-between">
+                      <span>Gateway</span>
+                      <span className="font-medium">Stripe</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span>Card</span>
+                      <span className="inline-flex items-center gap-1 font-mono">
+                        <CreditCard className="w-3.5 h-3.5 text-slate-400" />
+                        •••• 4242
                       </span>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 text-xs">
-                      <div>
-                        <p className="text-[10px] text-slate-400 font-medium">Units</p>
-                        <p className="font-bold text-slate-800 dark:text-slate-100 mt-0.5 tabular-nums">{units}</p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] text-slate-400 font-medium">Price / Unit</p>
-                        <p className="font-semibold text-slate-600 dark:text-slate-300 mt-0.5 tabular-nums">{displayCurr} {pricePerUnit.toFixed(2)}</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-[10px] text-slate-400 font-medium">Total Price</p>
-                        <p className="line-through text-slate-400 text-[10px] tabular-nums">{displayCurr} {struckThroughPrice.toFixed(2)}</p>
-                        <p className="font-extrabold text-slate-900 dark:text-white tabular-nums">{displayCurr} {currentPrice.toFixed(2)}</p>
-                      </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span>Txn ID</span>
+                      <span className="font-mono text-[11px] truncate select-all">
+                        chk_d99p9h7hhjpr05ekuh80
+                      </span>
                     </div>
                   </div>
+                )}
 
-                  {/* Desktop Table View (>= lg) */}
-                  <div className="hidden lg:block overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-[11px]">
-                      <thead>
-                        <tr className="text-slate-400 dark:text-slate-500 font-normal">
-                          <th className="pb-3 pl-4 font-normal text-left">Inventory Type</th>
-                          <th className="pb-3 px-3 font-normal text-center">Units</th>
-                          <th className="pb-3 px-3 font-normal text-center">Price per Unit</th>
-                          <th className="pb-3 pr-4 font-normal text-right">Total Price</th>
-                        </tr>
-                      </thead>
-                      <tbody className="text-slate-700 dark:text-slate-300">
-                        <tr className="bg-slate-50/60 dark:bg-slate-900/20 rounded-lg overflow-hidden">
-                          <td className="py-4 pl-4 rounded-l-lg text-slate-600 dark:text-slate-400 text-xs font-normal text-left">Adult</td>
-                          <td className="py-4 px-3 text-center text-slate-800 dark:text-slate-100 text-xs font-normal tabular-nums">{units}</td>
-                          <td className="py-4 px-3 text-center text-slate-600 dark:text-slate-400 text-xs font-normal tabular-nums">{displayCurr} {pricePerUnit.toFixed(2)}</td>
-                          <td className="py-4 pr-4 rounded-r-lg text-right">
-                            <div className="inline-flex items-center gap-2.5 text-left">
-                              <div className="flex flex-col">
-                                <span className="line-through text-slate-400 dark:text-slate-500 text-[10px] font-normal leading-tight mb-0.5 tabular-nums">
-                                  {displayCurr} {struckThroughPrice.toFixed(2)}
-                                </span>
-                                <span className="text-slate-800 dark:text-slate-200 text-xs font-semibold leading-tight tabular-nums">
-                                  {displayCurr} {currentPrice.toFixed(2)}
-                                </span>
-                              </div>
-                              <span className="bg-[#bbf7d0]/70 text-[#166534] dark:bg-emerald-950/40 dark:text-emerald-400 px-1.5 py-0.5 text-[10px] font-bold rounded-md leading-none">
-                                {discountPercent}%
-                              </span>
-                            </div>
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              );
-            })()}
-          </div>
-        </div>
-
-        {/* BOOKING LEVEL INFORMATION CARD */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400">
-              <MapPin className="w-4 h-4" />
-            </span>
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Booking Level Information</h3>
-              <p className="text-[11px] text-slate-400">Geographic jurisdiction and region data</p>
-            </div>
-          </div>
-          
-          <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
-
-          <div className="grid grid-cols-2 sm:grid-cols-2 gap-3 text-xs">
-            <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <span className="text-slate-400 font-bold uppercase text-[10px]">State</span>
-              <strong className="text-slate-800 dark:text-slate-200 font-extrabold">NA</strong>
-            </div>
-            <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <span className="text-slate-400 font-bold uppercase text-[10px]">Country</span>
-              <strong className="text-slate-800 dark:text-slate-200 font-extrabold">{(() => {
-                const city = booking.city?.toLowerCase() || '';
-                if (city.includes('paris')) return 'France';
-                if (city.includes('sydney') || city.includes('melbourne')) return 'Australia';
-                if (city.includes('singapore')) return 'Singapore';
-                if (city.includes('tokyo') || city.includes('osaka') || city.includes('kyoto')) return 'Japan';
-                if (city.includes('barcelona') || city.includes('madrid')) return 'Spain';
-                if (city.includes('amsterdam')) return 'Netherlands';
-                if (city.includes('london') || city.includes('edinburgh')) return 'United Kingdom';
-                if (city.includes('new york') || city.includes('usa') || city.includes('san diego') || city.includes('las vegas') || city.includes('orlando')) return 'United States';
-                if (city.includes('rome') || city.includes('florence') || city.includes('venice') || city.includes('milan')) return 'Italy';
-                if (city.includes('dubai') || city.includes('abu dhabi')) return 'United Arab Emirates';
-                if (city.includes('bangkok') || city.includes('phuket') || city.includes('pattaya')) return 'Thailand';
-                if (city.includes('bali')) return 'Indonesia';
-                if (city.includes('athens')) return 'Greece';
-                if (city.includes('istanbul')) return 'Turkey';
-                if (city.includes('lisbon')) return 'Portugal';
-                if (city.includes('zurich') || city.includes('geneva')) return 'Switzerland';
-                if (city.includes('prague')) return 'Czech Republic';
-                if (city.includes('vienna')) return 'Austria';
-                if (city.includes('berlin') || city.includes('munich')) return 'Germany';
-                return 'International';
-              })()}</strong>
-            </div>
-          </div>
-        </div>
-
-        {/* 4. CUSTOMER INFORMATION & PASSENGER DETAILS CARD */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-6">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-brand/10 text-brand">
-              <Users className="w-5 h-5" />
-            </span>
-            <div>
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Customer Information & Passenger Details</h3>
-              <p className="text-xs text-slate-400">Primary guest contacts and passenger manifest</p>
-            </div>
-          </div>
-          
-          <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
-
-          {/* Customer Fields Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-            <div className="flex items-center gap-3 bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="p-2 bg-white dark:bg-slate-900 text-brand rounded-lg shadow-xs">
-                <User className="w-4 h-4" />
-              </span>
-              <div>
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Travelers</p>
-                <p className="font-extrabold text-slate-900 dark:text-white mt-0.5">{booking.travelers || 2}</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="p-2 bg-white dark:bg-slate-900 text-brand rounded-lg shadow-xs">
-                <User className="w-4 h-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Name</p>
-                <p className="font-extrabold text-slate-900 dark:text-white truncate mt-0.5">{booking.customerName || 'Jacob davis'}</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 min-w-0">
-              <span className="p-2 bg-white dark:bg-slate-900 text-brand rounded-lg shadow-xs shrink-0">
-                <Mail className="w-4 h-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Email</p>
-                <p className="font-extrabold text-slate-900 dark:text-white truncate mt-0.5">{booking.customerEmail || 'alyshaawaluddin@gmail.com'}</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="p-2 bg-white dark:bg-slate-900 text-brand rounded-lg shadow-xs">
-                <Phone className="w-4 h-4" />
-              </span>
-              <div>
-                <p className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Phone</p>
-                <p className="font-extrabold text-slate-900 dark:text-white mt-0.5">{booking.customerPhone || '+6281381847386'}</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Subsection Divider */}
-          <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
-
-          {/* Subsection Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h4 className="text-xs font-black uppercase text-slate-400 dark:text-slate-500 tracking-wider">Passenger Details Manifest</h4>
-              <p className="text-[11px] text-slate-500 font-bold mt-0.5">Total Registered: {passengersList.length} Passengers</p>
-            </div>
-
-            {allowEdit && (
-              <div className="flex flex-wrap items-center gap-2">
-                <button 
+                <button
                   type="button"
-                  onClick={() => setIsAddingPassenger(true)}
-                  className="flex items-center gap-1.5 bg-brand hover:opacity-90 text-white px-4 py-2 rounded-xl text-xs font-black transition-all shadow-xs cursor-pointer"
+                  onClick={() => setShowPaymentDetails((prev) => !prev)}
+                  className="text-[11px] font-semibold text-[#0b66f5] dark:text-blue-400 hover:underline cursor-pointer pt-1"
                 >
-                  <Plus className="w-4 h-4" />
-                  Add Passenger
+                  {showPaymentDetails ? 'Hide gateway details' : 'Show gateway details'}
                 </button>
               </div>
-            )}
-          </div>
+            }
+          />
 
-          {/* Add passenger inline modal */}
-          <AnimatePresence>
-            {isAddingPassenger && (
-              <motion.div 
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                className="bg-slate-50 dark:bg-slate-800/50 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-4 shadow-sm"
-              >
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-extrabold text-slate-900 dark:text-white">Add New Passenger Profile</h4>
-                  <button type="button" onClick={() => setIsAddingPassenger(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Full Name</label>
-                    <input 
-                      type="text" 
-                      value={newPassengerName}
-                      onChange={e => setNewPassengerName(e.target.value)}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-medium"
-                      placeholder="e.g. John Doe"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Email Address</label>
-                    <input 
-                      type="email" 
-                      value={newPassengerEmail}
-                      onChange={e => setNewPassengerEmail(e.target.value)}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-medium"
-                      placeholder="e.g. john@example.com"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Passenger Type</label>
-                    <select 
-                      value={newPassengerType}
-                      onChange={e => setNewPassengerType(e.target.value as 'Adult' | 'Child')}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-medium"
+          {/* 2. Customer & Assigned Agent Card */}
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+              <User className="w-4 h-4 text-[#0b66f5]" />
+              <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white">
+                Customer &amp; Owner
+              </h3>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs">
+              <div className="space-y-2.5">
+                <p className="text-sm font-bold text-slate-900 dark:text-white">
+                  {booking.customerName || 'Lead Guest'}
+                </p>
+
+                {booking.customerEmail && (
+                  <div className="flex items-center justify-between gap-2">
+                    <a
+                      href={`mailto:${booking.customerEmail}`}
+                      className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:text-[#0b66f5] dark:hover:text-blue-400 min-w-0 truncate"
                     >
-                      <option value="Adult">Adult</option>
-                      <option value="Child">Child</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="flex justify-end gap-2.5 pt-2">
-                  <button type="button" onClick={() => setIsAddingPassenger(false)} className="px-4 py-2 text-xs text-slate-600 font-bold hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl cursor-pointer">
-                    Cancel
-                  </button>
-                  <button 
-                    type="button"
-                    onClick={() => {
-                      const trimmedName = newPassengerName.trim();
-                      if (!trimmedName) {
-                        triggerToast('Please enter the traveler full name.', 'error');
-                        return;
-                      }
-                      const parts = trimmedName.split(/\s+/);
-                      const updatedPassengers: Passenger[] = [...passengersList, {
-                        id: `pax-${Date.now()}`,
-                        name: trimmedName,
-                        email: newPassengerEmail.trim() || booking.customerEmail || '',
-                        firstName: parts[0] || trimmedName,
-                        lastName: parts.slice(1).join(' ') || '',
-                        type: newPassengerType,
-                        status: 'Saved'
-                      }];
-                      setPassengersList(updatedPassengers);
-                      onUpdateBooking({
-                        ...booking,
-                        passengers: updatedPassengers,
-                        travelers: Math.max(booking.travelers || 0, updatedPassengers.length)
-                      });
-                      setNewPassengerName('');
-                      setNewPassengerEmail('');
-                      setIsAddingPassenger(false);
-                      triggerToast("New traveler profile saved successfully!", "success");
-                    }}
-                    className="px-4 py-2 bg-brand text-white rounded-xl font-bold cursor-pointer shadow-xs"
-                  >
-                    Save Profile
-                  </button>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* Passengers Mobile Cards (< lg) */}
-          <div className="lg:hidden space-y-3">
-            {passengersList.map((pass, index) => {
-              const dobString = pass.dob || '';
-              const dob = dobString ? new Date(dobString) : null;
-              let computedAge: string | number = '-';
-              if (dob && !isNaN(dob.getTime())) {
-                const today = new Date();
-                let age = today.getFullYear() - dob.getFullYear();
-                const m = today.getMonth() - dob.getMonth();
-                if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
-                  age--;
-                }
-                computedAge = age >= 0 ? age : '-';
-              }
-              const nameParts = (pass.name || '').trim().split(/\s+/);
-              return (
-                <div key={index} className="bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 rounded-xl p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200/70 dark:border-slate-800">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-sm font-extrabold text-slate-800 dark:text-slate-100 truncate">{pass.name}</span>
-                      {index === 0 && (
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-400 text-amber-950 tracking-wider shrink-0">
-                          PRIMARY
-                        </span>
-                      )}
-                    </div>
-                    <button 
+                      <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className="truncate">{booking.customerEmail}</span>
+                    </a>
+                    <button
                       type="button"
-                      onClick={() => triggerToast(`Passport details noted for passenger ${index+1}.`, "info")}
-                      className="text-brand font-bold text-xs hover:underline cursor-pointer px-2.5 py-1.5 rounded-md bg-brand/5 border border-brand/20 min-h-[36px]"
+                      aria-label="Copy customer email"
+                      onClick={() => void copyToClipboard(booking.customerEmail, 'Email')}
+                      className="p-1 text-slate-400 hover:text-[#0b66f5] cursor-pointer shrink-0"
                     >
-                      + Add Passport
+                      <Copy className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div className="grid grid-cols-2 gap-3 text-xs">
-                    <div className="col-span-2 min-w-0">
-                      <p className="text-[10px] font-bold uppercase text-slate-400">Email</p>
-                      <p className="font-semibold text-slate-700 dark:text-slate-200 break-all select-all mt-0.5">{pass.email || (index === 0 ? booking.customerEmail : '') || '—'}</p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-bold uppercase text-slate-400">Phone</p>
-                      <p className="font-semibold text-slate-700 dark:text-slate-200 tabular-nums mt-0.5">{[pass.phoneCode, pass.phone || (index === 0 ? booking.customerPhone : '')].filter(Boolean).join(' ') || '—'}</p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-bold uppercase text-slate-400">Gender & Age</p>
-                      <p className="font-semibold text-slate-700 dark:text-slate-200 uppercase mt-0.5 tabular-nums">
-                        {pass.gender || pass.type || 'Adult'} • <span className="text-[#5fa6d9]">{computedAge !== '-' ? `${computedAge} yrs` : '—'}</span>
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-bold uppercase text-slate-400">First / Last Name</p>
-                      <p className="font-semibold text-slate-700 dark:text-slate-200 mt-0.5">{pass.firstName || nameParts[0] || '—'} {pass.lastName || nameParts.slice(1).join(' ')}</p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-bold uppercase text-slate-400">Date of Birth</p>
-                      <p className="font-mono font-semibold text-slate-700 dark:text-slate-200 tabular-nums mt-0.5">{pass.dob || '—'}</p>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Passengers Table Grid Layout Desktop (>= lg) */}
-          <div className="hidden lg:block overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 dark:bg-slate-950 text-slate-400 dark:text-slate-500 font-black text-[10px] uppercase border-b border-slate-100 dark:border-slate-800">
-                  <th className="py-2.5 px-3">Add Passport</th>
-                  <th className="py-2.5 px-3">Full Name</th>
-                  <th className="py-2.5 px-3">Email</th>
-                  <th className="py-2.5 px-3">Phone</th>
-                  <th className="py-2.5 px-3 text-center">Country Code</th>
-                  <th className="py-2.5 px-3">First Name</th>
-                  <th className="py-2.5 px-3">Last Name</th>
-                  <th className="py-2.5 px-3">Gender</th>
-                  <th className="py-2.5 px-3">Date of Birth</th>
-                  <th className="py-2.5 px-3 text-center">Age</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-semibold text-slate-700 dark:text-slate-300">
-                {passengersList.map((pass, index) => (
-                  <tr key={index} className="hover:bg-slate-50/50 dark:hover:bg-slate-950/20 transition-colors">
-                    <td className="py-3 px-3">
-                      <button 
-                        type="button"
-                        onClick={() => triggerToast(`Uploading passport attachments for passenger ${index+1}...`, "info")}
-                        className="text-brand font-bold hover:underline cursor-pointer"
-                      >
-                        + Add Passport
-                      </button>
-                    </td>
-                    <td className="py-3 px-3 font-extrabold text-slate-800 dark:text-slate-100">
-                      <div className="flex items-center gap-1.5">
-                        <span>{pass.name}</span>
-                        {index === 0 && (
-                          <span className="px-1.5 py-0.5 rounded text-[8px] font-black bg-amber-400 text-amber-950 tracking-wider">
-                            PRIMARY
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-3 px-3 break-all select-all">{pass.email || (index === 0 ? booking.customerEmail : '') || '—'}</td>
-                    <td className="py-3 px-3 tabular-nums">{pass.phone || (index === 0 ? booking.customerPhone : '') || '—'}</td>
-                    <td className="py-3 px-3 text-center tabular-nums">{pass.phoneCode || '—'}</td>
-                    <td className="py-3 px-3">{pass.firstName || (pass.name || '').trim().split(/\s+/)[0] || '—'}</td>
-                    <td className="py-3 px-3">{pass.lastName || (pass.name || '').trim().split(/\s+/).slice(1).join(' ') || '—'}</td>
-                    <td className="py-3 px-3 uppercase text-[10px]">{pass.gender || pass.type || 'Adult'}</td>
-                    <td className="py-3 px-3 font-mono tabular-nums">{pass.dob || '—'}</td>
-                    <td className="py-3 px-3 text-center font-bold text-[#5fa6d9] dark:text-[#7da7c4] font-mono tabular-nums">
-                      {(() => {
-                        const dobString = pass.dob || '';
-                        if (!dobString) return '-';
-                        const dob = new Date(dobString);
-                        if (isNaN(dob.getTime())) return '-';
-                        const today = new Date();
-                        let age = today.getFullYear() - dob.getFullYear();
-                        const m = today.getMonth() - dob.getMonth();
-                        if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
-                          age--;
-                        }
-                        return age >= 0 ? age : '-';
-                      })()}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-      {/* 5. PAYMENT INFORMATION CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-6">
-        <div className="flex items-center gap-2.5">
-          <span className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
-            <DollarSign className="w-5 h-5" />
-          </span>
-          <div>
-            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Payment Information</h3>
-            <p className="text-xs text-slate-400">Financial breakdown, collected amounts, and payment parts</p>
-          </div>
-        </div>
-
-        <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
-
-        {/* Payment Metrics Cards Grid */}
-        <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-5 gap-3.5">
-          {/* Total Amount */}
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <p className="text-slate-400 dark:text-slate-500 text-[10px] font-black uppercase tracking-wider mb-2">TOTAL AMOUNT</p>
-            <p className="font-extrabold text-[#e3000f] text-base">
-              <EurToInrTooltip 
-                amount={booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 66)} 
-                bookingDate={booking.bookingDate} 
-                currency={booking.paymentCurrency || "USD"}
-              >
-                {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                  new Intl.NumberFormat('en-US', {
-                    style: 'currency',
-                    currency: booking.paymentCurrency,
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2
-                  }).format(booking.paymentPrice)
-                ) : (
-                  `USD ${booking.totalPrice || 66}`
                 )}
-              </EurToInrTooltip>
-            </p>
-          </div>
 
-          {/* Collected */}
-          <div className="relative bg-slate-50/80 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <span className="absolute top-3 right-3 text-[10px] font-black text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md">
-              100.00%
-            </span>
-            <div>
-              <p className="text-slate-400 dark:text-slate-500 text-[10px] font-black uppercase tracking-wider mb-2">COLLECTED</p>
-              <p className="font-extrabold text-slate-900 dark:text-white text-base">
-                <EurToInrTooltip 
-                  amount={booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.collectedAmount ?? booking.totalPrice ?? 66)} 
-                  bookingDate={booking.bookingDate} 
-                  currency={booking.paymentCurrency || "USD"}
-                >
-                  {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                    new Intl.NumberFormat('en-US', {
-                      style: 'currency',
-                      currency: booking.paymentCurrency,
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2
-                    }).format(booking.paymentPrice)
-                  ) : (
-                    `USD ${booking.collectedAmount ?? booking.totalPrice ?? 66}`
-                  )}
-                </EurToInrTooltip>
-              </p>
-            </div>
-          </div>
-
-          {/* Pending */}
-          <div className="relative bg-slate-50/80 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <span className="absolute top-3 right-3 text-[10px] font-black text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md">
-              0.00%
-            </span>
-            <div>
-              <p className="text-slate-400 dark:text-slate-500 text-[10px] font-black uppercase tracking-wider mb-2">PENDING</p>
-              <p className="font-extrabold text-slate-900 dark:text-white text-base">{booking.paymentCurrency || "USD"} 0</p>
-            </div>
-          </div>
-
-          {/* Authorized Amount */}
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <p className="text-slate-400 dark:text-slate-500 text-[10px] font-black uppercase tracking-wider mb-2">AUTHORIZED AMOUNT</p>
-            <p className="font-extrabold text-slate-900 dark:text-white text-base">{booking.paymentCurrency || "USD"} 0</p>
-          </div>
-
-          {/* Refunded */}
-          <div className="bg-slate-50/80 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-            <p className="text-slate-400 dark:text-slate-500 text-[10px] font-black uppercase tracking-wider mb-2">REFUNDED</p>
-            <p className="font-extrabold text-slate-400 text-base">N.A.</p>
-          </div>
-        </div>
-
-        <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
-
-        {/* Payment Parts List Section */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider text-[11px] pt-1">
-            <CreditCard className="w-4 h-4 text-[#94a3b8]" />
-            <span>PAYMENT PARTS</span>
-          </div>
-
-          {/* Mobile Stacked Card for Payment Parts (< lg) */}
-          <div className="lg:hidden bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 rounded-xl p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200/70 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Part #1</span>
-                <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 text-[10px] font-black tracking-wider uppercase">
-                  PAID
-                </span>
-              </div>
-              <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">
-                <EurToInrTooltip 
-                  amount={booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 66)} 
-                  bookingDate={booking.bookingDate} 
-                  currency={booking.paymentCurrency || "USD"}
-                >
-                  {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                    new Intl.NumberFormat('en-US', {
-                      style: 'currency',
-                      currency: booking.paymentCurrency,
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2
-                    }).format(booking.paymentPrice)
-                  ) : (
-                    `USD ${booking.totalPrice || 66}`
-                  )}
-                </EurToInrTooltip>
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <p className="text-[10px] font-bold uppercase text-slate-400">Paid On</p>
-                <p className="font-semibold text-slate-700 dark:text-slate-300 tabular-nums mt-0.5">{booking.bookingDate || '30 Jun 2026'}</p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase text-slate-400">Due Date</p>
-                <p className="font-semibold text-slate-700 dark:text-slate-300 tabular-nums mt-0.5">{booking.bookingDate || '30 Jun 2026'}</p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase text-slate-400">Pay To</p>
-                <p className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">portal</p>
-              </div>
-              <div className="col-span-2">
-                <p className="text-[10px] font-bold uppercase text-slate-400">Collected in Payment</p>
-                <p className="font-mono text-[#e3000f] font-bold select-all break-all mt-0.5">chk_d9119e3p124cb543ns8g</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Desktop Table for Payment Parts (>= lg) */}
-          <div className="hidden lg:block overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="text-[#94a3b8] dark:text-slate-500 font-bold uppercase tracking-wider text-[10px] border-b border-slate-100 dark:border-slate-800 pb-3">
-                  <th className="pb-3 pr-3 font-bold">PART</th>
-                  <th className="pb-3 px-3 font-bold">AMOUNT</th>
-                  <th className="pb-3 px-3 font-bold">PAID ON</th>
-                  <th className="pb-3 px-3 font-bold">DUE DATE</th>
-                  <th className="pb-3 px-3 font-bold">STATUS</th>
-                  <th className="pb-3 px-3 font-bold">PAY TO</th>
-                  <th className="pb-3 pl-3 font-bold">COLLECTED IN PAYMENT</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-semibold text-slate-700 dark:text-slate-300">
-                <tr className="hover:bg-slate-50/50 dark:hover:bg-slate-950/20 transition-colors">
-                  <td className="py-4 pr-3 font-medium text-slate-600 dark:text-slate-400 tabular-nums">1</td>
-                  <td className="py-4 px-3 font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">
-                    <EurToInrTooltip 
-                      amount={booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 66)} 
-                      bookingDate={booking.bookingDate} 
-                      currency={booking.paymentCurrency || "USD"}
+                {booking.customerPhone && (
+                  <div className="flex items-center justify-between gap-2">
+                    <a
+                      href={`tel:${booking.customerPhone}`}
+                      className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:text-[#0b66f5] dark:hover:text-blue-400 font-mono tabular-nums"
                     >
-                      {booking.paymentCurrency && booking.paymentPrice !== undefined ? (
-                        new Intl.NumberFormat('en-US', {
-                          style: 'currency',
-                          currency: booking.paymentCurrency,
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2
-                        }).format(booking.paymentPrice)
-                      ) : (
-                        `USD ${booking.totalPrice || 66}`
-                      )}
-                    </EurToInrTooltip>
-                  </td>
-                  <td className="py-4 px-3 font-medium text-slate-600 dark:text-slate-400 tabular-nums">{booking.bookingDate || '30 Jun 2026'}</td>
-                  <td className="py-4 px-3 font-medium text-slate-600 dark:text-slate-400 tabular-nums">{booking.bookingDate || '30 Jun 2026'}</td>
-                  <td className="py-4 px-3">
-                    <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 text-[10px] font-black tracking-wider uppercase">
-                      PAID
-                    </span>
-                  </td>
-                  <td className="py-4 px-3 font-medium text-slate-600 dark:text-slate-400">portal</td>
-                  <td className="py-4 pl-3 font-mono text-[#e3000f] font-bold select-all">
-                    chk_d9119e3p124cb543ns8g
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      {/* 6. RELATED BOOKINGS COLLAPSIBLE CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-sm">
-        <button
-          type="button"
-          onClick={() => toggleCollapse('relatedBookings')}
-          className="w-full flex items-center justify-between p-5 font-extrabold text-sm text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-850 transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-              <Layers className="w-4 h-4" />
-            </span>
-            <span>Related Bookings (0)</span>
-          </div>
-          {sectionsCollapsed.relatedBookings ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
-        </button>
-
-        <AnimatePresence>
-          {!sectionsCollapsed.relatedBookings && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
-            >
-              <div className="p-8 text-center text-xs font-bold text-slate-400 dark:text-slate-500 bg-slate-50/50 dark:bg-slate-950/20">
-                No related bookings found for this order.
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* 8. STARTING/MEETING POINT ALERT BANNER */}
-      <div 
-        onClick={() => triggerToast("Add custom GPS coordinates for meeting point...", "info")}
-        className="bg-amber-500/10 dark:bg-amber-500/15 border border-amber-300/60 rounded-2xl p-4 flex items-center gap-3 hover:bg-amber-500/20 transition-all cursor-pointer shadow-xs"
-      >
-        <span className="p-2 bg-amber-500/20 text-amber-600 dark:text-amber-400 rounded-xl shrink-0">
-          <AlertTriangle className="w-4 h-4 animate-pulse" />
-        </span>
-        <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
-          No starting point for booking. <strong className="underline text-brand cursor-pointer">Click here</strong> to add a starting point.
-        </p>
-      </div>
-
-      {/* 9. BOOKING'S NET PROFIT STATS BOX */}
-      {(() => {
-        const currencyToUse = booking.paymentCurrency || "USD";
-        const paid = booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 66);
-        const pg = parseFloat((paid * 0.04).toFixed(2));
-        const parsedVendorPayable = parseFloat(String(booking.vendorPayable || '').replace(/[^0-9.]/g, ''));
-        const vendorCost = !isNaN(parsedVendorPayable) && parsedVendorPayable > 0 ? parsedVendorPayable : 0;
-        const isCancelled = booking.status === 'cancelled' || booking.status === 'rejected';
-        const refunded = isCancelled ? paid : 0;
-        const refundPg = isCancelled ? pg : 0;
-        const cancellation = 0;
-        const net = isCancelled ? -pg : parseFloat((paid - pg - vendorCost).toFixed(2));
-        const isProfit = net >= 0;
-
-        const formatValue = (val: number) => {
-          if (booking.paymentCurrency) {
-            return new Intl.NumberFormat('en-US', {
-              style: 'currency',
-              currency: booking.paymentCurrency,
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2
-            }).format(val);
-          }
-          return `USD ${val.toFixed(2)}`;
-        };
-
-        return (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-6">
-            <div className="flex items-center gap-2.5">
-              <span className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
-                <Coins className="w-5 h-5" />
-              </span>
-              <div>
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Booking's Net Profit</h3>
-                <p className="text-xs text-slate-400">Calculated earnings, gateway deductions, and vendor breakdowns</p>
-              </div>
-            </div>
-
-            <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
-
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Net Profit Amount</p>
-              <p className={`text-2xl font-black tracking-tight ${
-                isProfit 
-                  ? 'text-emerald-600 dark:text-emerald-400' 
-                  : 'text-rose-600 dark:text-rose-400'
-              }`}>
-                <EurToInrTooltip amount={net} bookingDate={booking.bookingDate} currency={currencyToUse}>
-                  {isProfit ? formatValue(net) : `-${formatValue(Math.abs(net))}`}
-                </EurToInrTooltip>
-              </p>
-            </div>
-
-            <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">GST</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">{currencyToUse} 0</span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">TCS</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">{currencyToUse} 0</span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">Pg Charges</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">
-                  <EurToInrTooltip amount={pg} bookingDate={booking.bookingDate} currency={currencyToUse}>
-                    {formatValue(pg)}
-                  </EurToInrTooltip>
-                </span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">Refund Pg Charges</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">
-                  <EurToInrTooltip amount={refundPg} bookingDate={booking.bookingDate} currency={currencyToUse}>
-                    {formatValue(refundPg)}
-                  </EurToInrTooltip>
-                </span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">Vendor Payable</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">
-                  {vendorCost > 0 ? `${booking.vendorCurrency || currencyToUse} ${vendorCost.toFixed(2)}` : `${currencyToUse} 0`}
-                </span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">Paid Amount</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">
-                  <EurToInrTooltip amount={paid} bookingDate={booking.bookingDate} currency={currencyToUse}>
-                    {formatValue(paid)}
-                  </EurToInrTooltip>
-                </span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">Settled Amount</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">{currencyToUse} 0</span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">Refunded Amount</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">
-                  <EurToInrTooltip amount={refunded} bookingDate={booking.bookingDate} currency={currencyToUse}>
-                    {formatValue(refunded)}
-                  </EurToInrTooltip>
-                </span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">Cancellation Charges</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">
-                  <EurToInrTooltip amount={cancellation} bookingDate={booking.bookingDate} currency={currencyToUse}>
-                    {formatValue(cancellation)}
-                  </EurToInrTooltip>
-                </span>
-              </div>
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mb-1">Vendor Penalty</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">{currencyToUse} 0</span>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* 10. VENDOR INFORMATION CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400">
-              <ShieldCheck className="w-5 h-5" />
-            </span>
-            <div>
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Vendor Information</h3>
-              <p className="text-xs text-slate-400">
-                Total Vendor Payable: {booking.vendorPayable && booking.vendorPayable !== '--' ? booking.vendorPayable : `${booking.paymentCurrency || 'USD'} 0`}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {allowEdit && (
-              <button 
-                type="button"
-                onClick={() => setShowAllocateVendorModal(true)}
-                className="min-h-[38px] border border-brand hover:bg-brand/10 px-4 py-2 rounded-xl text-xs font-bold text-brand transition-all cursor-pointer shadow-xs"
-              >
-                {booking.vendorName ? 'Update Vendor Allocation' : '+ Allocate New Vendor'}
-              </button>
-            )}
-            <button 
-              type="button"
-              disabled 
-              className="min-h-[38px] border border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-600 px-4 py-2 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-950/20 cursor-not-allowed"
-            >
-              Freeze Vendors
-            </button>
-          </div>
-        </div>
-
-        {booking.vendorName ? (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Allocated Vendor</span>
-              <span className="font-extrabold text-slate-900 dark:text-white">{booking.vendorName}</span>
-            </div>
-            <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Payable Amount</span>
-              <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
-                {booking.vendorPayable && booking.vendorPayable !== '--' ? booking.vendorPayable : `${booking.vendorCurrency || booking.paymentCurrency || 'USD'} 0.00`}
-              </span>
-            </div>
-            <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Allocation Status</span>
-              <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-600 dark:text-emerald-400">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Assigned
-              </span>
-            </div>
-          </div>
-        ) : (
-          <div className="p-6 sm:p-8 text-center text-xs font-semibold text-slate-400 bg-slate-50/80 dark:bg-slate-950/60 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
-            No vendor information Found.<br />
-            <span className="font-normal text-[11px] text-slate-400 mt-1 block">All services for this vendor have been removed or not allocated yet.</span>
-          </div>
-        )}
-      </div>
-
-      {/* 11. ALLOT VOUCHERS CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400">
-              <Ticket className="w-5 h-5" />
-            </span>
-            <div>
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Allot Vouchers</h3>
-              <p className="text-xs text-slate-400">Manage and view voucher distribution details for travelers.</p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button 
-              type="button"
-              onClick={() => triggerToast("Registering new digital voucher distribution entry...", "info")}
-              className="min-h-[38px] border border-brand hover:bg-brand/10 px-4 py-2 rounded-xl text-xs font-bold text-brand transition-all cursor-pointer shadow-xs"
-            >
-              + Allocate New Event
-            </button>
-            <button 
-              type="button"
-              disabled 
-              className="min-h-[38px] border border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-600 px-4 py-2 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-950/20 cursor-not-allowed"
-            >
-              Freeze Event
-            </button>
-          </div>
-        </div>
-
-        <div className="p-8 text-center bg-slate-50/80 dark:bg-slate-950/60 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl flex flex-col items-center justify-center space-y-2">
-          <span className="p-3 bg-white dark:bg-slate-900 text-slate-400 rounded-2xl shadow-xs">
-            <Ticket className="w-6 h-6 text-slate-400" />
-          </span>
-          <p className="text-xs font-extrabold text-slate-700 dark:text-slate-300">No Vouchers Allotted</p>
-          <span className="font-medium text-[11px] text-slate-400 max-w-sm block">
-            Click Manage Allotment to assign voucher or ticket codes to this booking.
-          </span>
-        </div>
-      </div>
-
-      {/* 12. METADATA COLLAPSIBLE CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-sm transition-all">
-        <button
-          type="button"
-          onClick={() => toggleCollapse('metaData')}
-          className="w-full flex items-center justify-between p-5 font-extrabold text-sm text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-850 transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-              <Laptop className="w-4 h-4" />
-            </span>
-            <span>Meta Data</span>
-          </div>
-          {sectionsCollapsed.metaData ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
-        </button>
-
-        <AnimatePresence>
-          {!sectionsCollapsed.metaData && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25, ease: 'easeInOut' }}
-              className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
-            >
-              <div className="p-5 sm:p-6 bg-white dark:bg-slate-900">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 text-xs">
-                  {[
-                    { label: 'Ip Address', value: '130.117.88.75' },
-                    { label: 'Host', value: 'www.tiqsey.com' },
-                    { label: 'Continent', value: 'Europe' },
-                    { label: 'Country', value: 'Spain' },
-                    { label: 'City', value: 'Madrid' },
-                    { label: 'Time Zone', value: 'Europe/Madrid' },
-                    { label: 'Browser Name', value: 'Safari' },
-                    { label: 'Browser Version', value: '18' },
-                    { label: 'Device Name', value: 'iPhone' },
-                    { label: 'Device Type', value: 'mobile' },
-                    { label: 'Platform Name', value: 'iOS (iPhone)' },
-                    { label: 'Platform Version', value: '18.7' },
-                    { label: 'Extra Data', value: 'None' },
-                    { label: 'User Preferred Languages', value: 'en-AU,en' }
-                  ].map((item, idx) => (
-                    <div 
-                      key={idx} 
-                      onClick={() => copyToClipboard(item.value, item.label)}
-                      className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between hover:border-brand/40 transition-all cursor-pointer group"
-                      title="Click to copy"
+                      <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>{booking.customerPhone}</span>
+                    </a>
+                    <button
+                      type="button"
+                      aria-label="Copy customer phone"
+                      onClick={() => void copyToClipboard(booking.customerPhone, 'Phone')}
+                      className="p-1 text-slate-400 hover:text-[#0b66f5] cursor-pointer shrink-0"
                     >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">{item.label}</span>
-                        <Copy className="w-3 h-3 text-slate-300 dark:text-slate-600 group-hover:text-brand transition-colors" />
-                      </div>
-                      <span className="font-extrabold text-slate-800 dark:text-slate-200 truncate select-all">{item.value}</span>
-                    </div>
-                  ))}
-                </div>
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
 
-      {/* 13. UTM PARAMS COLLAPSIBLE CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-sm transition-all">
-        <button
-          type="button"
-          onClick={() => toggleCollapse('utmParams')}
-          className="w-full flex items-center justify-between p-5 font-extrabold text-sm text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-850 transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-              <Globe className="w-4 h-4" />
-            </span>
-            <span>UTM Parameters</span>
-          </div>
-          {sectionsCollapsed.utmParams ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
-        </button>
+              {/* Assigned Booking Agent */}
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Assigned Agent
+                </p>
+                <p className="font-semibold text-slate-800 dark:text-slate-100">
+                  {booking.assignedAgentName
+                    ? booking.assignedAgentName
+                    : booking.assignedAgentEmail || 'Unassigned'}
+                </p>
+                {booking.assignedAgentName && booking.assignedAgentEmail && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate -mt-1.5">
+                    {booking.assignedAgentEmail}
+                  </p>
+                )}
 
-        <AnimatePresence>
-          {!sectionsCollapsed.utmParams && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25, ease: 'easeInOut' }}
-              className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
-            >
-              <div className="p-5 sm:p-6 bg-white dark:bg-slate-900">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                  {[
-                    { label: 'UTM Campaign', value: '110622-100-Google-TTD-Referral' },
-                    { label: 'UTM Medium', value: '110622-110-Google-TTD-Referral' },
-                    { label: 'UTM Source', value: '110622-111-Google-TTD-Referral' },
-                    { label: 'UTM Term', value: '--' },
-                    { label: 'UTM Content', value: '--' }
-                  ].map((item, idx) => (
-                    <div 
-                      key={idx} 
-                      onClick={() => item.value !== '--' && copyToClipboard(item.value, item.label)}
-                      className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between hover:border-brand/40 transition-all cursor-pointer group"
+                {allowAssign && onAssignAgent && (
+                  <div className="flex flex-col gap-2 pt-1">
+                    <select
+                      value={selectedAssigneeId}
+                      onChange={(e) => setSelectedAssigneeId(e.target.value)}
+                      disabled={assignBusy}
+                      aria-label="Assign booking to agent"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-medium text-slate-800 dark:text-slate-200"
                     >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">{item.label}</span>
-                        {item.value !== '--' && <Copy className="w-3 h-3 text-slate-300 dark:text-slate-600 group-hover:text-brand transition-colors" />}
-                      </div>
-                      <span className="font-extrabold text-slate-800 dark:text-slate-200 truncate select-all">{item.value}</span>
-                    </div>
-                  ))}
-                </div>
+                      <option value="">Unassigned</option>
+                      {assignableAgents.map((agent) => (
+                        <option key={agent.id} value={agent.id}>
+                          {agent.fullName} · {agent.roleName || agent.roleSlug || 'Agent'}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={assignBusy || selectedAssigneeId === (booking.assignedAgentId || '')}
+                      onClick={async () => {
+                        setAssignBusy(true);
+                        try {
+                          const res = await onAssignAgent(booking.id, selectedAssigneeId);
+                          if (res.ok) {
+                            setAuditLogs((prev) => [
+                              {
+                                id: `assign-${Date.now()}`,
+                                title: res.assignedAgentName
+                                  ? 'Booking Agent Assigned'
+                                  : 'Booking Assignment Cleared',
+                                time: formatAuditTimestamp(),
+                                color: res.assignedAgentName ? 'bg-sky-500' : 'bg-slate-400',
+                                reason: res.assignedAgentName
+                                  ? `Assigned to ${res.assignedAgentName}`
+                                  : 'Assignment cleared',
+                              },
+                              ...prev,
+                            ]);
+                          }
+                        } finally {
+                          setAssignBusy(false);
+                        }
+                      }}
+                      className="h-9 px-3 rounded-lg bg-slate-900 dark:bg-[#0b66f5] hover:opacity-90 disabled:opacity-40 text-white text-xs font-semibold cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      {assignBusy ? 'Saving...' : 'Assign Agent'}
+                    </button>
+                  </div>
+                )}
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* TICKET QR CODE & DIGITAL ACCESS PASS CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5 transition-all hover:shadow-md">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
-              <QrCode className="w-5 h-5" />
-            </span>
-            <div>
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Ticket QR Code & Access Pass</h3>
-              <p className="text-xs text-slate-400">Ready for gate validation and traveler presentation</p>
             </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+          </section>
+
+          {/* 3. Quick Actions Card */}
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-2.5">
+            <h3 className="text-[13px] font-semibold text-slate-900 dark:text-white mb-2">
+              Quick Actions
+            </h3>
+
             <button
               type="button"
               onClick={() => void handleSendVoucherEmail()}
               disabled={isSendingVoucher}
-              className="flex items-center gap-1.5 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs disabled:opacity-50"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
             >
-              <Mail className="w-4 h-4" />
-              {isSendingVoucher ? 'Sending Voucher...' : 'Email Voucher'}
+              <Mail className="w-3.5 h-3.5" />
+              <span>{isSendingVoucher ? 'Sending Voucher...' : 'Email Ticket Voucher'}</span>
             </button>
+
             <button
               type="button"
               onClick={() => handleDownload(booking as any)}
-              className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              <Download className="w-4 h-4" />
-              Download Voucher PDF
+              <Download className="w-3.5 h-3.5" />
+              <span>Download Voucher PDF</span>
             </button>
-          </div>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-center">
-          <div className="flex flex-col items-center justify-center p-5 bg-slate-50/80 dark:bg-slate-950/60 rounded-2xl border border-slate-100 dark:border-slate-800 text-center">
-            <div className="w-32 h-32 bg-white dark:bg-slate-900 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl flex items-center justify-center p-2 mb-3 shadow-inner">
-              <div className="grid grid-cols-4 gap-1 w-full h-full p-1.5 bg-slate-900 rounded-lg">
-                <div className="bg-white rounded-xs animate-pulse"></div>
-                <div className="bg-slate-900"></div>
-                <div className="bg-white rounded-xs"></div>
-                <div className="bg-white rounded-xs"></div>
-                <div className="bg-white rounded-xs"></div>
-                <div className="bg-white rounded-xs"></div>
-                <div className="bg-slate-900"></div>
-                <div className="bg-white rounded-xs animate-pulse"></div>
-                <div className="bg-slate-900"></div>
-                <div className="bg-white rounded-xs"></div>
-                <div className="bg-white rounded-xs"></div>
-                <div className="bg-slate-900"></div>
-              </div>
-            </div>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/10 text-emerald-600 border border-emerald-200/50 uppercase tracking-widest">
-              VERIFIED PASS
-            </span>
-          </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEscalationPriority('High');
+                setEscalationReason('');
+                setShowEscalationModal(true);
+              }}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+              <span>Raise Escalation</span>
+            </button>
 
-          <div className="md:col-span-2 space-y-3.5 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between gap-2">
-                <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Booking Ref / PNR</p>
-                <ReferenceBadge
-                  label="PNR"
-                  value={normalizePnr(booking.bookingRef || booking.pnr_number, booking.id)}
-                  tone="pnr"
-                  size="sm"
-                  onCopy={(val) => triggerToast(`PNR copied: ${val}`, 'info')}
-                />
-              </div>
-
-              <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between gap-2">
-                <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Order Number</p>
-                <ReferenceBadge
-                  label="Order ID"
-                  value={normalizeOrderId(booking.order_number || booking.orderId, booking.id)}
-                  tone="order"
-                  size="sm"
-                  onCopy={(val) => triggerToast(`Order ID copied: ${val}`, 'info')}
-                />
-              </div>
-            </div>
-
-            <div className="bg-slate-50/80 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800 space-y-2.5">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-200/50 dark:border-slate-800">
-                <span className="text-slate-400 font-bold uppercase text-[10px]">Activity</span>
-                <strong className="text-slate-800 dark:text-slate-200 text-right truncate max-w-[220px]">{booking.attractionName}</strong>
-              </div>
-              <div className="flex items-center justify-between pb-2 border-b border-slate-200/50 dark:border-slate-800">
-                <span className="text-slate-400 font-bold uppercase text-[10px]">Variant</span>
-                <span className="font-semibold text-slate-700 dark:text-slate-300">{booking.variant}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-400 font-bold uppercase text-[10px]">Travelers Count</span>
-                <span className="font-extrabold text-slate-800 dark:text-slate-200">{booking.travelers || 1} Passengers</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ACTIVITY SCHEDULE & MEETING POINT DETAILS CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-lg p-5 shadow-sm space-y-4">
-        <div className="flex items-center gap-2">
-          <span className="p-2 rounded-lg bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400">
-            <Compass className="w-4 h-4" />
-          </span>
-          <div>
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Activity Schedule & Meeting Point</h3>
-            <p className="text-[11px] text-slate-400">Time slots, location details, and venue instructions</p>
-          </div>
-        </div>
-
-        <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-          <div className="bg-slate-50 dark:bg-slate-950 p-3.5 rounded-lg border border-slate-100 dark:border-slate-800 space-y-1">
-            <p className="text-[10px] font-bold uppercase text-slate-400">Scheduled Date</p>
-            <p className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-brand" />
-              {booking.bookingDate || '30 Jun 2026'}
-            </p>
-          </div>
-
-          <div className="bg-slate-50 dark:bg-slate-950 p-3.5 rounded-lg border border-slate-100 dark:border-slate-800 space-y-1">
-            <p className="text-[10px] font-bold uppercase text-slate-400">Time Slot</p>
-            <p className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-brand" />
-              {timeSlot}
-            </p>
-          </div>
-
-          <div className="bg-slate-50 dark:bg-slate-950 p-3.5 rounded-lg border border-slate-100 dark:border-slate-800 space-y-1">
-            <p className="text-[10px] font-bold uppercase text-slate-400">Destination / City</p>
-            <p className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-brand" />
-              {booking.city || 'Paris, France'}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 rounded-lg p-3.5 text-xs text-sky-900 dark:text-sky-200 flex items-start gap-2.5">
-          <Info className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
-          <div>
-            <span className="font-bold block mb-0.5">Meeting Point & Instructions:</span>
-            <span>Please arrive at the main entrance 15 minutes prior to your scheduled slot. Present the digital QR voucher at the priority admission gate.</span>
-          </div>
-        </div>
-      </div>
-
-      {/* INTERNAL ADMIN NOTES & AUDIT TRAIL CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-lg p-5 shadow-sm space-y-4">
-        <div className="flex items-center gap-2">
-          <span className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
-            <FileText className="w-4 h-4" />
-          </span>
-          <div>
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Internal Admin Notes & Audit Trail</h3>
-            <p className="text-[11px] text-slate-400">Staff notes and system action history log</p>
-          </div>
-        </div>
-
-        <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
-
-        <div className="space-y-3">
-          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-            Internal Staff Notes (Private)
-          </label>
-          <textarea
-            rows={3}
-            value={adminNotes}
-            onChange={(e) => setAdminNotes(e.target.value)}
-            placeholder="Add internal staff notes regarding this booking (e.g. VIP guest, requested special seating, refunded via voucher)..."
-            className="w-full text-xs p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-brand"
-          />
-          {allowEdit && (
-            <div className="flex justify-end">
+            {allowApprove && permissions.showRejectAction && permissions.canReject && (
               <button
                 type="button"
                 onClick={() => {
-                  if (!adminNotes.trim()) {
-                    triggerToast("Please enter note text before saving.", "error");
-                    return;
-                  }
-                  setIsSavingNotes(true);
-                  setTimeout(() => {
-                    onUpdateBooking({ ...booking, notes: adminNotes });
-                    const summaryText = adminNotes.length > 40 ? adminNotes.substring(0, 40) + '...' : adminNotes;
-                    setAuditLogs(prev => [
-                      { id: Date.now().toString(), title: `Note added: "${summaryText}"`, time: 'Just now', color: 'bg-amber-500' },
-                      ...prev
-                    ]);
-                    setIsSavingNotes(false);
-                    triggerToast("Internal admin notes saved & recorded in audit history!", "success");
-                  }, 300);
+                  setShowRejectPage(true);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                disabled={isSavingNotes}
-                className="px-4 py-2 bg-brand text-white rounded-lg text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer shadow-xs flex items-center gap-1.5"
+                className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
               >
-                <Check className="w-3.5 h-3.5" />
-                {isSavingNotes ? 'Saving...' : 'Save Notes'}
+                Reject Booking
               </button>
-            </div>
-          )}
-        </div>
-
-        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <p className="text-[11px] font-bold uppercase text-slate-400 tracking-wider">Action History & Audit Log</p>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
-                {auditLogs.length} Events recorded
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowAllHistory(!showAllHistory)}
-                className="text-xs font-bold text-brand hover:underline cursor-pointer bg-brand/10 hover:bg-brand/20 px-3 py-1 rounded-lg transition-all"
-              >
-                {showAllHistory ? 'Hide History' : 'View All History'}
-              </button>
-            </div>
-          </div>
-
-          <AnimatePresence>
-            {showAllHistory && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.25, ease: 'easeInOut' }}
-                className="overflow-hidden"
-              >
-                <div className="max-h-[280px] overflow-y-auto pr-2 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-slate-700 [&::-webkit-scrollbar-thumb]:rounded-full pt-1">
-                  <div className="space-y-2.5 text-xs relative before:absolute before:left-3 before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800 pl-1">
-                    <AnimatePresence initial={false}>
-                      {auditLogs.map((log, idx) => (
-                        <motion.div
-                          key={log.id}
-                          initial={{ opacity: 0, y: -10, scale: 0.98 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.95 }}
-                          transition={{ duration: 0.25, delay: idx * 0.03 }}
-                          className="relative pl-7 flex flex-col gap-1.5 p-3 rounded-xl bg-slate-50/90 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800/80 hover:border-brand/40 transition-all group shadow-xs"
-                        >
-                          {/* Timeline dot / icon */}
-                          <span className={`absolute left-2.5 top-4 w-2.5 h-2.5 rounded-full ${log.color} ring-4 ring-white dark:ring-slate-900 shadow-xs z-10`}></span>
-
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2 min-w-0">
-                              <span className="font-bold text-slate-800 dark:text-slate-200 group-hover:text-brand transition-colors">
-                                {log.title}
-                              </span>
-                              {log.previousStatus && log.newStatus && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase">
-                                  <span>{formatBookingStatusLabel(log.previousStatus)}</span>
-                                  <span className="text-slate-400">→</span>
-                                  <span className="text-slate-900 dark:text-white">{formatBookingStatusLabel(log.newStatus)}</span>
-                                </span>
-                              )}
-                              {log.emailSent && (
-                                <span
-                                  title={log.emailRecipient ? `Email notification logged for ${log.emailRecipient}` : 'Customer email triggered'}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-500/30 text-[10px] font-bold text-blue-700 dark:text-blue-300"
-                                >
-                                  <Mail className="w-3 h-3" />
-                                  Customer Emailed
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-[11px] text-slate-400 font-mono shrink-0 bg-white dark:bg-slate-900 px-2 py-0.5 rounded border border-slate-100 dark:border-slate-800">
-                              {log.time}
-                            </span>
-                          </div>
-
-                          {(log.reason || log.policyApplied || log.refundSummary || log.actorName) && (
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
-                              {log.reason && (
-                                <span>
-                                  <strong className="font-semibold text-slate-700 dark:text-slate-300">Reason:</strong> {log.reason}
-                                </span>
-                              )}
-                              {log.refundSummary && (
-                                <span>
-                                  <strong className="font-semibold text-slate-700 dark:text-slate-300">Refund:</strong> {log.refundSummary}
-                                </span>
-                              )}
-                              {log.policyApplied && (
-                                <span>
-                                  <strong className="font-semibold text-slate-700 dark:text-slate-300">Policy:</strong> {log.policyApplied}
-                                </span>
-                              )}
-                              {log.actorName && (
-                                <span>
-                                  <strong className="font-semibold text-slate-700 dark:text-slate-300">By:</strong> {log.actorName}
-                                  {log.actorRole ? ` (${log.actorRole})` : ''}
-                                  {log.actorEmail ? ` · ${log.actorEmail}` : ''}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </motion.div>
-                      ))}
-                    </AnimatePresence>
-                  </div>
-                </div>
-              </motion.div>
             )}
-          </AnimatePresence>
-        </div>
+
+            {(allowApprove || allowEdit) &&
+              permissions.showCancelAction &&
+              permissions.canCancel &&
+              permissions.normalizedStatus !== 'confirmed' && (
+                <button
+                  type="button"
+                  onClick={() => setShowCancelConfirm(true)}
+                  className="w-full h-9 px-3 rounded-lg border border-red-200 dark:border-red-500/40 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-semibold text-red-600 dark:text-red-400 transition-colors cursor-pointer"
+                >
+                  Cancel Booking
+                </button>
+              )}
+          </section>
+        </aside>
       </div>
 
-      {/* 14. RESELLER INFORMATION COLLAPSIBLE CARD */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-sm transition-all hover:shadow-md">
-        <button
-          type="button"
-          onClick={() => toggleCollapse('resellerInfo')}
-          className="w-full flex items-center justify-between p-5 font-extrabold text-sm text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-850 transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-              <Globe className="w-4 h-4" />
-            </span>
-            <span>Reseller Information</span>
-          </div>
-          {sectionsCollapsed.resellerInfo ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
-        </button>
-
-        <AnimatePresence>
-          {!sectionsCollapsed.resellerInfo && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25, ease: 'easeInOut' }}
-              className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
-            >
-              <div className="p-5 sm:p-6 bg-white dark:bg-slate-900 space-y-5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                  <div 
-                    onClick={() => copyToClipboard('Tiqsey', 'Reseller Name')}
-                    className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between hover:border-brand/40 transition-all cursor-pointer group"
-                    title="Click to copy"
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Reseller Name</span>
-                      <Copy className="w-3 h-3 text-slate-300 dark:text-slate-600 group-hover:text-brand transition-colors" />
-                    </div>
-                    <span className="font-extrabold text-slate-800 dark:text-slate-200 truncate select-all">Tiqsey</span>
-                  </div>
-
-                  <div 
-                    onClick={() => copyToClipboard('info@tiqsey.com', 'Reseller Email')}
-                    className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between hover:border-brand/40 transition-all cursor-pointer group"
-                    title="Click to copy"
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Reseller Email</span>
-                      <Copy className="w-3 h-3 text-slate-300 dark:text-slate-600 group-hover:text-brand transition-colors" />
-                    </div>
-                    <span className="font-extrabold text-slate-800 dark:text-slate-200 truncate select-all">info@tiqsey.com</span>
-                  </div>
-
-                  <div 
-                    onClick={() => copyToClipboard('+91 8058532840', 'Reseller Phone')}
-                    className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between hover:border-brand/40 transition-all cursor-pointer group"
-                    title="Click to copy"
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Reseller Phone</span>
-                      <Copy className="w-3 h-3 text-slate-300 dark:text-slate-600 group-hover:text-brand transition-colors" />
-                    </div>
-                    <span className="font-extrabold text-slate-800 dark:text-slate-200 truncate select-all tabular-nums">+91 8058532840</span>
-                  </div>
-
-                  <div className="bg-slate-50/80 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
-                    <span className="text-[10px] font-bold uppercase text-slate-400 mb-1 tracking-wider">Invoice Ref</span>
-                    <span className="font-extrabold text-slate-400 dark:text-slate-500">--</span>
-                  </div>
-                </div>
-
-                {/* Note box */}
-                <div className="bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 rounded-xl p-4 flex items-start gap-3">
-                  <Info className="w-4 h-4 text-sky-600 dark:text-sky-400 mt-0.5 shrink-0" />
-                  <div className="flex flex-col text-xs">
-                    <span className="font-extrabold text-sky-900 dark:text-sky-200 mb-0.5">Please Note</span>
-                    <span className="text-sky-800 dark:text-sky-300">This booking was sold by the reseller "Tiqsey".</span>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+      {/* Printable Invoice Preview Modal */}
+      <OrderInvoiceModal
+        isOpen={showInvoiceModal}
+        onClose={() => setShowInvoiceModal(false)}
+        orderId={formattedOrderId}
+        pnr={formattedPnr}
+        status={booking.status}
+        createdAt={booking.createdAt}
+        bookingDate={booking.bookingDate}
+        timeSlot={timeSlot}
+        attractionName={booking.attractionName || 'Booked Experience'}
+        variant={booking.variant}
+        city={booking.city ? `${booking.city}, ${computedCountry}` : undefined}
+        customerName={booking.customerName || 'Lead Guest'}
+        customerEmail={booking.customerEmail}
+        customerPhone={booking.customerPhone}
+        travelers={booking.travelers || 1}
+        passengers={passengersList.map((p) => ({ name: p.name, type: p.type || 'Adult' }))}
+        currency={displayCurrency}
+        grossAmount={displayGrossAmount}
+        notes={adminNotes}
+      />
 
       {/* Policy-Aware Cancel Booking Modal */}
       <CancelBookingModal
