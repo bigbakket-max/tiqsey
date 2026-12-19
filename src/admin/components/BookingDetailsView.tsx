@@ -811,18 +811,18 @@ export default function BookingDetailsView({
             </div>
 
             {/* Clean Hairline-Divided Summary Strip (No Nested Card Boxes) */}
-            <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[minmax(210px,1.5fr)_minmax(140px,1.1fr)_minmax(160px,1.2fr)_minmax(80px,0.55fr)_minmax(130px,0.95fr)_minmax(120px,0.85fr)] px-5 sm:px-6 py-5 gap-x-5 gap-y-5">
+            <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[minmax(250px,1.75fr)_minmax(140px,1.05fr)_minmax(160px,1.15fr)_minmax(75px,0.5fr)_minmax(125px,0.9fr)_minmax(120px,0.85fr)] px-5 sm:px-6 py-5 gap-x-5 gap-y-5">
               {/* Order ID */}
               <div className="col-span-2 sm:col-span-1 flex flex-col gap-1.5 min-w-0">
                 <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   Order ID
                 </dt>
-                <dd className="min-w-0">
+                <dd className="min-w-0 overflow-x-auto">
                   <ReferenceBadge
                     label="Order ID"
                     value={orderIdValue}
                     tone="order"
-                    size="sm"
+                    size="md"
                     hideLabel
                     className="self-start w-fit"
                     onCopy={(val) => triggerToast(`Order ID copied: ${val}`, 'info')}
@@ -1384,44 +1384,44 @@ export default function BookingDetailsView({
         </div>
 
         {/* Hairline-divided Booking Specs Strip (no nested cards) */}
-        <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
-          <div className="px-5 sm:px-6 py-4 flex flex-col justify-between gap-1.5 min-w-0">
+        <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[minmax(205px,1.4fr)_minmax(80px,0.55fr)_minmax(125px,0.85fr)_minmax(125px,0.85fr)_minmax(125px,0.85fr)_minmax(145px,1fr)] border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
+          <div className="col-span-2 sm:col-span-1 px-5 sm:px-6 py-4 flex flex-col justify-between gap-1.5 min-w-0">
             <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">PNR</dt>
-            <dd className="min-w-0">
+            <dd className="min-w-0 overflow-x-auto">
               <ReferenceBadge
                 label="PNR"
                 value={booking.pnr_number || booking.bookingRef || 'BKWDWDOLOCH7'}
                 tone="pnr"
-                size="xs"
+                size="md"
                 hideLabel
-                className="self-start w-fit max-w-full"
+                className="self-start w-fit"
                 onCopy={(val) => triggerToast(`PNR copied: ${val}`, 'info')}
               />
             </dd>
           </div>
 
-          <div className="px-5 py-4 border-l border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-1">
+          <div className="px-5 py-4 border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-1">
             <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Travelers</dt>
             <dd className="text-[13px] font-semibold font-mono tabular-nums text-slate-900 dark:text-white">
               {booking.travelers || 2}
             </dd>
           </div>
 
-          <div className="px-5 py-4 border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-1">
+          <div className="px-5 py-4 border-t border-l sm:border-t-0 border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-1">
             <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Date of Travel</dt>
             <dd className="text-[13px] font-semibold font-mono tabular-nums text-slate-900 dark:text-white whitespace-nowrap">
               {booking.bookingDate || '30 Jun 2026'}
             </dd>
           </div>
 
-          <div className="px-5 py-4 border-t lg:border-t-0 border-l sm:border-l-0 lg:border-l border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-1">
+          <div className="px-5 py-4 border-t lg:border-t-0 lg:border-l border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-1">
             <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">End Date</dt>
             <dd className="text-[13px] font-semibold font-mono tabular-nums text-slate-900 dark:text-white whitespace-nowrap">
               {booking.bookingDate || '30 Jun 2026'}
             </dd>
           </div>
 
-          <div className="px-5 py-4 border-t lg:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-1 min-w-0">
+          <div className="px-5 py-4 border-t border-l lg:border-t-0 border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-1 min-w-0">
             <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Time Slot</dt>
             <dd className="flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-900 dark:text-white min-w-0">
               {isEditingTimeSlot ? (
@@ -1467,7 +1467,7 @@ export default function BookingDetailsView({
             const displayCurr = booking.paymentCurrency || 'USD';
             const displayAmt = booking.paymentPrice !== undefined ? booking.paymentPrice : (booking.totalPrice || 66);
             return (
-              <div className="px-5 sm:pr-6 py-4 border-t lg:border-t-0 border-l border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-0.5 lg:items-end lg:text-right">
+              <div className="col-span-2 sm:col-span-1 px-5 sm:pr-6 py-4 border-t lg:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-0.5 lg:items-end lg:text-right">
                 <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Booking Total</dt>
                 <dd className="text-[13px] font-bold font-mono tabular-nums text-slate-900 dark:text-white whitespace-nowrap">
                   <EurToInrTooltip amount={displayAmt} bookingDate={booking.bookingDate} currency={displayCurr}>
