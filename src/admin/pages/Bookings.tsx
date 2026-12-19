@@ -2563,18 +2563,17 @@ export default function Bookings() {
               );
             })}
 
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl overflow-hidden">
-              <AdminPagination
-                currentPage={currentPage}
-                totalItems={filteredAndSortedBookings.length}
-                itemsPerPage={itemsPerPage}
-                onPageChange={setCurrentPage}
-                onItemsPerPageChange={setItemsPerPage}
-                pageSizeOptions={[10, 20, 50]}
-                itemUnitName="orders"
-                className="border-t-0"
-              />
-            </div>
+            <AdminPagination
+              currentPage={currentPage}
+              totalItems={filteredAndSortedBookings.length}
+              itemsPerPage={itemsPerPage}
+              onPageChange={setCurrentPage}
+              onItemsPerPageChange={setItemsPerPage}
+              pageSizeOptions={[10, 20, 50]}
+              itemUnitName="orders"
+              variant="standalone"
+              accent="blue"
+            />
           </>
         ) : (
           <div className="flex-1 w-full min-h-[380px] sm:min-h-[460px] flex flex-col items-center justify-center px-6 py-16 text-center select-none">

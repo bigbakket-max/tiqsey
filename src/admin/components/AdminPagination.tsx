@@ -9,6 +9,8 @@ export interface AdminPaginationProps {
   onItemsPerPageChange?: (size: number) => void;
   pageSizeOptions?: number[];
   itemUnitName?: string;
+  variant?: "footer" | "standalone";
+  accent?: "orange" | "blue";
   className?: string;
 }
 
@@ -20,18 +22,21 @@ export const AdminPagination: React.FC<AdminPaginationProps> = ({
   onItemsPerPageChange,
   pageSizeOptions = [10, 20, 50, 100],
   itemUnitName = "items",
+  variant = "footer",
+  accent = "orange",
   className = "",
 }) => {
   const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
+  const isStandalone = variant === "standalone";
+  const isBlue = accent === "blue";
 
-  // Generate page list matching Ant Design style (image 1)
+  // Generate page list matching Ant Design style: 1 2 3 4 5 ... totalPages
   const getPageNumbers = (): (number | string)[] => {
     if (totalPages <= 7) {
       return Array.from({ length: totalPages }, (_, i) => i + 1);
     }
 
     if (currentPage <= 4) {
-      // Exactly matches image 1: 1 2 3 4 5 ... 55884
       return [1, 2, 3, 4, 5, "...", totalPages];
     }
 
@@ -47,7 +52,6 @@ export const AdminPagination: React.FC<AdminPaginationProps> = ({
       ];
     }
 
-    // Middle: 1 ... page-1 page page+1 ... totalPages
     return [
       1,
       "...",
@@ -73,34 +77,54 @@ export const AdminPagination: React.FC<AdminPaginationProps> = ({
     }
   };
 
+  const activePageCls = isBlue
+    ? "border border-[#0b66f5] dark:border-blue-400 text-[#0b66f5] dark:text-blue-300 font-semibold bg-white dark:bg-slate-900"
+    : "border border-[#f97316] dark:border-orange-400 text-[#f97316] dark:text-orange-400 font-semibold bg-white dark:bg-slate-900";
+
+  const inactivePageCls = isBlue
+    ? "border border-transparent text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800/80 hover:border-[#0b66f5]/50 hover:text-[#0b66f5] dark:hover:border-blue-400/50 dark:hover:text-blue-300"
+    : "border border-transparent text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800/80 hover:border-[#f97316]/50 hover:text-[#f97316] dark:hover:border-orange-400/50 dark:hover:text-orange-400";
+
+  const navBtnHoverCls = isBlue
+    ? "hover:text-[#0b66f5] dark:hover:text-blue-300"
+    : "hover:text-[#f97316] dark:hover:text-orange-400";
+
+  const selectHoverFocusCls = isBlue
+    ? "hover:border-[#0b66f5] focus:border-[#0b66f5] dark:hover:border-blue-400 dark:focus:border-blue-400"
+    : "hover:border-[#f97316] focus:border-[#f97316] dark:hover:border-orange-400 dark:focus:border-orange-400";
+
   return (
     <div
-      className={`flex flex-wrap items-center justify-center sm:justify-end gap-2 sm:gap-3.5 p-3 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs select-none ${className}`}
+      className={`flex flex-wrap items-center justify-center sm:justify-end gap-2 sm:gap-2.5 text-[13px] select-none ${
+        isStandalone
+          ? "pt-2 pb-1 px-0 bg-transparent border-0"
+          : "p-3 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+      } ${className}`}
     >
-      {/* Total items: Total 558840 items */}
-      <div className="text-xs font-normal text-slate-800 dark:text-slate-200 shrink-0 mr-0.5 tabular-nums">
-        Total {totalItems} {itemUnitName}
+      {/* Total items */}
+      <div className="text-[13px] font-normal text-slate-700 dark:text-slate-300 shrink-0 mr-1.5 tabular-nums">
+        Total {totalItems.toLocaleString()} {itemUnitName}
       </div>
 
-      {/* Previous chevron: < */}
+      {/* Previous chevron */}
       <button
         type="button"
         onClick={handlePrev}
         disabled={currentPage <= 1}
         aria-label="Previous page"
-        className="w-9 h-9 sm:w-7 sm:h-7 flex items-center justify-center text-slate-400 hover:text-orange-500 dark:text-slate-400 dark:hover:text-orange-400 disabled:text-slate-300 dark:disabled:text-slate-700 disabled:hover:text-slate-300 disabled:cursor-not-allowed transition-colors cursor-pointer rounded-md"
+        className={`w-8 h-8 flex items-center justify-center text-slate-600 dark:text-slate-300 disabled:text-slate-300 dark:disabled:text-slate-600 disabled:hover:text-slate-300 dark:disabled:hover:text-slate-600 disabled:cursor-not-allowed transition-colors cursor-pointer rounded-md ${navBtnHoverCls}`}
       >
-        <ChevronLeft className="w-4 h-4" />
+        <ChevronLeft className="w-4 h-4" strokeWidth={1.9} />
       </button>
 
       {/* Number Buttons */}
-      <div className="flex flex-wrap items-center justify-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-center gap-2">
         {pages.map((page, idx) => {
           if (page === "...") {
             return (
               <span
                 key={`ellipsis-${idx}`}
-                className="w-6 text-center text-slate-400 dark:text-slate-500 text-xs font-medium tracking-widest flex items-center justify-center select-none"
+                className="w-7 h-8 text-center text-slate-400 dark:text-slate-500 text-xs font-medium tracking-[0.2em] flex items-center justify-center select-none"
               >
                 •••
               </span>
@@ -115,10 +139,9 @@ export const AdminPagination: React.FC<AdminPaginationProps> = ({
               key={`page-${pageNum}`}
               type="button"
               onClick={() => onPageChange(pageNum)}
-              className={`min-w-[36px] h-9 sm:min-w-[28px] sm:h-7 px-2 sm:px-1.5 flex items-center justify-center text-xs rounded-md transition-all cursor-pointer tabular-nums ${
-                isActive
-                  ? "border border-[#f97316] text-[#f97316] font-semibold bg-white dark:bg-slate-900 shadow-2xs"
-                  : "border border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 hover:border-[#f97316] hover:text-[#f97316]"
+              aria-current={isActive ? "page" : undefined}
+              className={`min-w-[32px] h-8 px-2.5 flex items-center justify-center text-[13px] font-medium rounded-md transition-colors cursor-pointer tabular-nums ${
+                isActive ? activePageCls : inactivePageCls
               }`}
             >
               {pageNum}
@@ -127,28 +150,29 @@ export const AdminPagination: React.FC<AdminPaginationProps> = ({
         })}
       </div>
 
-      {/* Next chevron: > */}
+      {/* Next chevron */}
       <button
         type="button"
         onClick={handleNext}
         disabled={currentPage >= totalPages}
         aria-label="Next page"
-        className="w-9 h-9 sm:w-7 sm:h-7 flex items-center justify-center text-slate-400 hover:text-orange-500 dark:text-slate-400 dark:hover:text-orange-400 disabled:text-slate-300 dark:disabled:text-slate-700 disabled:hover:text-slate-300 disabled:cursor-not-allowed transition-colors cursor-pointer rounded-md"
+        className={`w-8 h-8 flex items-center justify-center text-slate-600 dark:text-slate-300 disabled:text-slate-300 dark:disabled:text-slate-600 disabled:hover:text-slate-300 dark:disabled:hover:text-slate-600 disabled:cursor-not-allowed transition-colors cursor-pointer rounded-md ${navBtnHoverCls}`}
       >
-        <ChevronRight className="w-4 h-4" />
+        <ChevronRight className="w-4 h-4" strokeWidth={1.9} />
       </button>
 
-      {/* Page Size Selector: [ 10 / page ⌄ ] */}
+      {/* Page Size Selector */}
       {onItemsPerPageChange && (
-        <div className="relative inline-flex items-center ml-0.5">
+        <div className="relative inline-flex items-center ml-1.5">
           <select
+            aria-label="Items per page"
             value={itemsPerPage}
             onChange={(e) => {
               const newSize = Number(e.target.value);
               onItemsPerPageChange(newSize);
               onPageChange(1);
             }}
-            className="h-9 sm:h-auto appearance-none bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 text-xs font-normal rounded-md pl-2.5 pr-6 py-1 hover:border-[#f97316] focus:outline-none focus:border-[#f97316] transition-colors cursor-pointer shadow-2xs"
+            className={`h-8 appearance-none bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-[13px] font-normal rounded-md pl-3 pr-8 focus:outline-none transition-colors cursor-pointer ${selectHoverFocusCls}`}
           >
             {pageSizeOptions.map((opt) => (
               <option key={opt} value={opt}>
@@ -156,7 +180,7 @@ export const AdminPagination: React.FC<AdminPaginationProps> = ({
               </option>
             ))}
           </select>
-          <ChevronDown className="w-3 h-3 text-slate-400 pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2" />
+          <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
         </div>
       )}
     </div>
