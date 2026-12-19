@@ -1826,6 +1826,35 @@ export default function BookingDetailsView({
             return value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
           };
 
+          const splitPhoneParts = (phoneCode?: string, rawPhone?: string): { code: string; number: string } => {
+            const explicitCode = (phoneCode || '').trim();
+            const phoneStr = (rawPhone || '').trim();
+
+            if (!explicitCode && !phoneStr) {
+              return { code: '', number: '' };
+            }
+
+            // If rawPhone starts with an explicit +CC followed by a separator (space/dash/paren)
+            const matched = phoneStr.match(/^(\+\d{1,3})[\s\-]+(.+)$/);
+            if (matched) {
+              return {
+                code: explicitCode || matched[1],
+                number: matched[2].trim(),
+              };
+            }
+
+            // If both exist and rawPhone redundantly repeats the explicitCode prefix
+            if (explicitCode && phoneStr.startsWith(explicitCode)) {
+              const stripped = phoneStr.slice(explicitCode.length).replace(/^[\s\-]+/, '').trim();
+              return { code: explicitCode, number: stripped };
+            }
+
+            return {
+              code: explicitCode,
+              number: phoneStr,
+            };
+          };
+
           return (
             <section
               aria-label="Customer information and passenger details"
@@ -2059,9 +2088,10 @@ export default function BookingDetailsView({
                   passengersList.map((pass, index) => {
                     const age = computeAge(pass.dob);
                     const email = pass.email || (index === 0 ? primaryEmail : '');
-                    const phone = [pass.phoneCode, pass.phone || (index === 0 ? primaryPhone : '')]
-                      .filter(Boolean)
-                      .join(' ');
+                    const { code: phoneCode, number: phoneNumber } = splitPhoneParts(
+                      pass.phoneCode,
+                      pass.phone || (index === 0 ? primaryPhone : '')
+                    );
                     const typeLabel = formatType(pass.type);
                     const genderLabel = pass.gender ? formatType(pass.gender) : '';
 
@@ -2110,13 +2140,25 @@ export default function BookingDetailsView({
                               </dd>
                             </div>
                           )}
-                          {phone && (
-                            <div className="col-span-2 min-w-0">
-                              <dt className="text-[11px] text-slate-500 dark:text-slate-400">Phone</dt>
-                              <dd className="font-mono tabular-nums text-slate-700 dark:text-slate-300 mt-0.5">
-                                {phone}
-                              </dd>
-                            </div>
+                          {(phoneCode || phoneNumber) && (
+                            <>
+                              {phoneCode && (
+                                <div className="min-w-0">
+                                  <dt className="text-[11px] text-slate-500 dark:text-slate-400">Country Code</dt>
+                                  <dd className="font-mono tabular-nums text-slate-700 dark:text-slate-300 mt-0.5">
+                                    {phoneCode}
+                                  </dd>
+                                </div>
+                              )}
+                              {phoneNumber && (
+                                <div className={`${phoneCode ? '' : 'col-span-2'} min-w-0`}>
+                                  <dt className="text-[11px] text-slate-500 dark:text-slate-400">Phone</dt>
+                                  <dd className="font-mono tabular-nums text-slate-700 dark:text-slate-300 mt-0.5">
+                                    {phoneNumber}
+                                  </dd>
+                                </div>
+                              )}
+                            </>
                           )}
                         </dl>
                       </div>
@@ -2133,6 +2175,7 @@ export default function BookingDetailsView({
                       <th className="py-2.5 pl-6 pr-4 font-medium">Passenger</th>
                       <th className="py-2.5 px-4 font-medium">Type</th>
                       <th className="py-2.5 px-4 font-medium">Email</th>
+                      <th className="py-2.5 px-4 font-medium whitespace-nowrap">Country Code</th>
                       <th className="py-2.5 px-4 font-medium">Phone</th>
                       <th className="py-2.5 px-4 font-medium">Date of Birth</th>
                       <th className="py-2.5 px-4 font-medium text-right">Age</th>
@@ -2143,7 +2186,7 @@ export default function BookingDetailsView({
                     {passengersList.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={7}
+                          colSpan={8}
                           className="py-8 text-center text-xs text-slate-500 dark:text-slate-400"
                         >
                           No passengers registered yet.
@@ -2153,9 +2196,10 @@ export default function BookingDetailsView({
                       passengersList.map((pass, index) => {
                         const age = computeAge(pass.dob);
                         const email = pass.email || (index === 0 ? primaryEmail : '');
-                        const phone = [pass.phoneCode, pass.phone || (index === 0 ? primaryPhone : '')]
-                          .filter(Boolean)
-                          .join(' ');
+                        const { code: phoneCode, number: phoneNumber } = splitPhoneParts(
+                          pass.phoneCode,
+                          pass.phone || (index === 0 ? primaryPhone : '')
+                        );
                         const typeLabel = formatType(pass.type);
                         const genderLabel = pass.gender ? formatType(pass.gender) : '';
 
@@ -2198,9 +2242,19 @@ export default function BookingDetailsView({
                             </td>
 
                             <td className="py-3.5 px-4 whitespace-nowrap text-xs">
-                              {phone ? (
+                              {phoneCode ? (
                                 <span className="text-slate-700 dark:text-slate-300 font-mono tabular-nums">
-                                  {phone}
+                                  {phoneCode}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 dark:text-slate-500">—</span>
+                              )}
+                            </td>
+
+                            <td className="py-3.5 px-4 whitespace-nowrap text-xs">
+                              {phoneNumber ? (
+                                <span className="text-slate-700 dark:text-slate-300 font-mono tabular-nums">
+                                  {phoneNumber}
                                 </span>
                               ) : (
                                 <span className="text-slate-400 dark:text-slate-500">—</span>
