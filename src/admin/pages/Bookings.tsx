@@ -81,27 +81,66 @@ function saveOrderMeta(id: string, meta: LocalOrderMeta) {
   }
 }
 
-function OrderThumbnail({ src, alt }: { src?: string; alt: string }) {
-  const [hasError, setHasError] = useState(false);
-
-  if (!src || hasError) {
-    return (
-      <div className="w-12 h-12 shrink-0 rounded-xl bg-[#edf4ff] dark:bg-blue-500/15 border border-blue-100/80 dark:border-blue-500/20 flex items-center justify-center text-[#0b66f5] dark:text-blue-400">
-        <Ticket className="w-5 h-5" strokeWidth={1.9} />
-      </div>
-    );
+function getStatusIconTileClasses(rawStatus: string): string {
+  const norm = normalizeBookingStatus(rawStatus);
+  if (rawStatus === 'payment_due' || norm === 'pending') {
+    return 'bg-amber-500 text-white shadow-xs';
   }
+  if (norm === 'confirmed') {
+    return 'bg-emerald-500 text-white shadow-xs';
+  }
+  if (norm === 'completed') {
+    return 'bg-sky-500 text-white shadow-xs';
+  }
+  if (norm === 'voucher_sent') {
+    return 'bg-indigo-500 text-white shadow-xs';
+  }
+  if (norm === 'refunded') {
+    return 'bg-purple-500 text-white shadow-xs';
+  }
+  if (norm === 'cancelled') {
+    return 'bg-red-500 text-white shadow-xs';
+  }
+  if (norm === 'rejected') {
+    return 'bg-orange-500 text-white shadow-xs';
+  }
+  return 'bg-slate-500 text-white shadow-xs';
+}
 
+function OrderThumbnail({
+  status,
+  alt,
+}: {
+  status: string;
+  alt: string;
+}) {
   return (
-    <div className="w-12 h-12 shrink-0 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
-      <img
-        src={src}
-        alt={alt}
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        onError={() => setHasError(true)}
-        className="w-full h-full object-cover"
-      />
+    <div
+      role="img"
+      aria-label={`${alt} (${formatBookingStatusLabel(status)})`}
+      title={formatBookingStatusLabel(status)}
+      className={`w-12 h-12 shrink-0 rounded-xl flex items-center justify-center transition-colors ${getStatusIconTileClasses(
+        status
+      )}`}
+    >
+      <svg
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M12 2.75c-3.7 0-6.25 2.65-6.25 6.05 0 3.05 2.35 5.45 4.25 7.45h4c1.9-2 4.25-4.4 4.25-7.45 0-3.4-2.55-6.05-6.25-6.05Z" />
+        <path d="M12 2.75c-1.75 2.2-2.5 5.1-2.5 8.1 0 1.95.3 3.7.85 5.4" />
+        <path d="M12 2.75c1.75 2.2 2.5 5.1 2.5 8.1 0 1.95-.3 3.7-.85 5.4" />
+        <path d="M10.2 16.25v1.65" />
+        <path d="M13.8 16.25v1.65" />
+        <rect x="9.6" y="18.1" width="4.8" height="3.15" rx="0.9" />
+      </svg>
     </div>
   );
 }
@@ -2529,7 +2568,7 @@ export default function Bookings() {
                     {/* Left: Thumbnail + Activity Title/Variant + Source */}
                     <div className="flex items-start gap-3.5 lg:w-[40%] min-w-0">
                       <OrderThumbnail
-                        src={booking.attractionImageUrl}
+                        status={booking.status}
                         alt={booking.attractionName}
                       />
                       <div className="min-w-0 flex-1">
