@@ -38,6 +38,7 @@ import {
   resolveEffectiveAdminRole,
 } from '../config/navigationConfig';
 import { prefetchAdminRoute } from '../config/routePrefetch';
+import { dismissAdminBootSplash } from '../../utils/adminBootSplash';
 
 const SIDEBAR_EXPANDED_STORAGE_KEY = 'tiqsey_admin_sidebar_expanded_v1';
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'tiqsey_admin_sidebar_collapsed_v1';
@@ -144,6 +145,11 @@ export default function AdminLayout() {
   const roleLabel = isSuperAdmin
     ? 'Super Admin'
     : user?.agentRoleName || ROLE_DISPLAY_LABEL[effectiveRole] || 'Team Agent';
+
+  // Fade out pre-React boot splash smoothly once the admin shell has painted
+  useEffect(() => {
+    dismissAdminBootSplash();
+  }, []);
 
   // Persist expanded parent sections across reloads (supports multiple open sections)
   useEffect(() => {

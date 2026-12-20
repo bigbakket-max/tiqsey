@@ -10,6 +10,8 @@ import { HelmetProvider } from 'react-helmet-async';
 import { fetchActiveFavicon, applyFaviconToDocument, FAVICON_STORAGE_KEY } from './utils/faviconManager';
 import { startLiveSiteSync } from './utils/adminConfigClient';
 import ErrorBoundary from './components/ErrorBoundary';
+import TiqseyAdminSplash from './components/TiqseyAdminSplash';
+import { dismissAdminBootSplash } from './utils/adminBootSplash';
 import { installChunkErrorRecovery, lazyWithRetry } from './utils/chunkRecovery';
 import {
   APP_MODE,
@@ -46,6 +48,13 @@ function Root() {
       document.title = '404 Not Found';
     }
   }, [isBlockedAdminPath]);
+
+  // Immediately clear the admin boot splash if runtime resolves to a non-admin or blocked path
+  useEffect(() => {
+    if (!isAdminRoute || isBlockedAdminPath) {
+      dismissAdminBootSplash(true);
+    }
+  }, [isAdminRoute, isBlockedAdminPath]);
 
   // Synchronize live site config, banners, announcement bar, attractions, and favicon in real time
   useEffect(() => {
@@ -98,14 +107,7 @@ function Root() {
           <WishlistProvider>
             <BlogProvider>
               {isAdminRoute ? (
-                <Suspense
-                  fallback={
-                    <div className="min-h-[100dvh] w-full bg-[#0f172a] flex flex-col items-center justify-center gap-3 text-slate-300 font-sans text-xs">
-                      <div className="w-7 h-7 rounded-full border-2 border-sky-400/30 border-t-sky-400 animate-spin" />
-                      <span>Loading Tiqsey Admin...</span>
-                    </div>
-                  }
-                >
+                <Suspense fallback={<TiqseyAdminSplash label="Loading Tiqsey Admin..." />}>
                   <AdminApp basename={getAdminBasePath()} />
                 </Suspense>
               ) : (

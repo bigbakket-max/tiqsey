@@ -13,6 +13,178 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#e3000f" />
+    <script>
+      (function () {
+        try {
+          var saved = window.localStorage.getItem('tiqsey_theme');
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = saved === 'dark' || (saved === 'system' && prefersDark);
+          var root = document.documentElement;
+          if (isDark) {
+            root.classList.add('dark');
+            root.style.colorScheme = 'dark';
+          } else {
+            root.classList.remove('dark');
+            root.style.colorScheme = 'light';
+          }
+
+          var host = (window.location.hostname || '').trim().toLowerCase();
+          var path = window.location.pathname || '/';
+          var isPublicProd = host === 'tiqsey.com' || host === 'www.tiqsey.com';
+          var isAdminHost =
+            host === 'admin.tiqsey.com' ||
+            host === 'admin.localhost' ||
+            host.indexOf('admin.tiqsey.') === 0;
+          var isAdminPath = !isPublicProd && /^\/secure-panel(\/|$)/i.test(path);
+
+          if (isAdminHost || isAdminPath) {
+            root.classList.add('tiqsey-admin-boot');
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', isDark ? '#020617' : '#F8F9FC');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background-color: #f0f4f8;
+      }
+      html.dark,
+      html.dark body {
+        background-color: #020617;
+      }
+      html.tiqsey-admin-boot,
+      html.tiqsey-admin-boot body {
+        background-color: #F8F9FC;
+        overflow: hidden;
+      }
+      html.tiqsey-admin-boot.dark,
+      html.tiqsey-admin-boot.dark body {
+        background-color: #020617;
+      }
+      #tiqsey-boot-splash {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background-color: #F8F9FC;
+        font-family: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        opacity: 1;
+        visibility: visible;
+        transition: opacity 260ms cubic-bezier(0.16, 1, 0.3, 1), visibility 260ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      html.tiqsey-admin-boot #tiqsey-boot-splash {
+        display: flex;
+      }
+      html.dark #tiqsey-boot-splash {
+        background-color: #020617;
+      }
+      #tiqsey-boot-splash.tiqsey-boot-hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      .tiqsey-boot-inner {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+      }
+      .tiqsey-boot-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 16px;
+        background-color: #0b66f5;
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 8px 20px -6px rgba(11, 102, 245, 0.45);
+      }
+      .tiqsey-boot-copy {
+        text-align: center;
+      }
+      .tiqsey-boot-title {
+        margin: 0 0 4px 0;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        line-height: 1.25;
+        color: #0f172a;
+      }
+      html.dark .tiqsey-boot-title {
+        color: #ffffff;
+      }
+      #tiqsey-boot-label {
+        margin: 0;
+        font-size: 12px;
+        line-height: 1.25;
+        color: #64748b;
+      }
+      html.dark #tiqsey-boot-label {
+        color: #94a3b8;
+      }
+      .tiqsey-boot-track {
+        position: relative;
+        width: 144px;
+        height: 3px;
+        border-radius: 9999px;
+        background-color: rgba(226, 232, 240, 0.9);
+        overflow: hidden;
+      }
+      html.dark .tiqsey-boot-track {
+        background-color: #1e293b;
+      }
+      .tiqsey-boot-bar-1,
+      .tiqsey-boot-bar-2 {
+        position: absolute;
+        inset: 0;
+        border-radius: 9999px;
+        background-color: #0b66f5;
+        transform-origin: left center;
+        will-change: transform;
+      }
+      html.dark .tiqsey-boot-bar-1,
+      html.dark .tiqsey-boot-bar-2 {
+        background-color: #60a5fa;
+      }
+      .tiqsey-boot-bar-1 {
+        animation: tiqsey-boot-bar-primary 1.55s cubic-bezier(0.65, 0.05, 0.36, 1) infinite;
+      }
+      .tiqsey-boot-bar-2 {
+        animation: tiqsey-boot-bar-secondary 1.55s cubic-bezier(0.65, 0.05, 0.36, 1) infinite;
+      }
+      @keyframes tiqsey-boot-bar-primary {
+        0% { transform: translate3d(-10%, 0, 0) scaleX(0.08); }
+        32% { transform: translate3d(18%, 0, 0) scaleX(0.48); }
+        64% { transform: translate3d(78%, 0, 0) scaleX(0.42); }
+        100% { transform: translate3d(110%, 0, 0) scaleX(0.18); }
+      }
+      @keyframes tiqsey-boot-bar-secondary {
+        0%, 42% { transform: translate3d(-35%, 0, 0) scaleX(0.12); }
+        70% { transform: translate3d(22%, 0, 0) scaleX(0.36); }
+        100% { transform: translate3d(115%, 0, 0) scaleX(0.2); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #tiqsey-boot-splash {
+          transition: opacity 150ms linear, visibility 150ms linear;
+        }
+        .tiqsey-boot-bar-1 {
+          animation: none;
+          transform: translate3d(0, 0, 0) scaleX(0.6);
+          opacity: 0.8;
+        }
+        .tiqsey-boot-bar-2 {
+          display: none;
+        }
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preconnect" href="https://admin.tiqsey.com" crossorigin />
@@ -32,6 +204,26 @@
     <meta name="p:domain_verify" content="d3f19f2e5a72ecf2bc9d0d99659197ca" />
   </head>
   <body>
+    <div id="tiqsey-boot-splash" role="status" aria-label="Loading Tiqsey Admin...">
+      <div class="tiqsey-boot-inner">
+        <div class="tiqsey-boot-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"></path>
+            <path d="M12 12l8-4.5"></path>
+            <path d="M12 12v9"></path>
+            <path d="M12 12L4 7.5"></path>
+          </svg>
+        </div>
+        <div class="tiqsey-boot-copy">
+          <p class="tiqsey-boot-title">Tiqsey Admin</p>
+          <p id="tiqsey-boot-label">Loading Tiqsey Admin...</p>
+        </div>
+        <div class="tiqsey-boot-track" aria-hidden="true">
+          <div class="tiqsey-boot-bar-1"></div>
+          <div class="tiqsey-boot-bar-2"></div>
+        </div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

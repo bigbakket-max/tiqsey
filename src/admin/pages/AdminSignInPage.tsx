@@ -16,6 +16,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { DiamondDotsSpinner, ADMIN_EASE } from '../components/AdminMotion';
 import { fetchJsonSafely } from '../../utils/safeFetch';
 import { getLiveSiteUrl, isDedicatedAdminContext } from '../../utils/appConfig';
+import { dismissAdminBootSplash } from '../../utils/adminBootSplash';
 
 interface AdminSignInPageProps {
   onSuccess?: () => void;
@@ -105,6 +106,11 @@ export default function AdminSignInPage({ onSuccess }: AdminSignInPageProps) {
   );
   const liveSiteUrl = getLiveSiteUrl();
   const dedicatedAdmin = isDedicatedAdminContext();
+
+  // Fade out pre-React boot splash smoothly once the sign-in screen has painted
+  useEffect(() => {
+    dismissAdminBootSplash();
+  }, []);
 
   useEffect(() => {
     let active = true;

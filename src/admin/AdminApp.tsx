@@ -8,6 +8,7 @@ import { AdminToastProvider } from './contexts/AdminToastContext';
 import { AdminPageSkeleton, type AdminSkeletonVariant } from './components/AdminMotion';
 import { AdminRouteErrorBoundary } from './components/AdminRouteErrorBoundary';
 import ErrorBoundary from '../components/ErrorBoundary';
+import TiqseyAdminSplash from '../components/TiqseyAdminSplash';
 import { getAdminBasePath } from '../utils/appConfig';
 import { ensureEditorFontsLoaded } from '../utils/editorFonts';
 import { lazyWithRetry } from '../utils/chunkRecovery';
@@ -51,46 +52,7 @@ const ApiIntegrations = lazyWithRetry(() => import('./pages/ApiIntegrations'));
 const AdminSettings = lazyWithRetry(() => import('./pages/AdminSettings'));
 
 function AdminFullScreenFallback({ label = 'Loading Tiqsey Admin...' }: { label?: string }) {
-  return (
-    <div
-      role="status"
-      aria-label={label}
-      className="min-h-[100dvh] w-full bg-slate-50 dark:bg-[#0f172a] flex flex-col items-center justify-center px-6"
-    >
-      <div className="flex flex-col items-center gap-4">
-        <div className="w-11 h-11 rounded-2xl bg-[#0b66f5] text-white flex items-center justify-center shadow-sm">
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
-            <path d="M12 12l8-4.5" />
-            <path d="M12 12v9" />
-            <path d="M12 12L4 7.5" />
-          </svg>
-        </div>
-
-        <div className="text-center space-y-1">
-          <p className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight">
-            Tiqsey Admin
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">{label}</p>
-        </div>
-
-        <div className="relative w-36 h-[3px] rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-          <div className="absolute inset-0 bg-[#0b66f5] dark:bg-blue-400 rounded-full tiqsey-bar-primary" />
-          <div className="absolute inset-0 bg-[#0b66f5] dark:bg-blue-400 rounded-full tiqsey-bar-secondary" />
-        </div>
-      </div>
-    </div>
-  );
+  return <TiqseyAdminSplash label={label} />;
 }
 
 function AdminRouteFallback({ variant = 'table' }: { variant?: AdminSkeletonVariant }) {

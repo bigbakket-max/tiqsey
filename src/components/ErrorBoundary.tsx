@@ -2,6 +2,7 @@ import * as React from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useSettings } from '../contexts/SettingsContext';
 import { isChunkLoadError, tryRecoverFromChunkError } from '../utils/chunkRecovery';
+import { dismissAdminBootSplash } from '../utils/adminBootSplash';
 
 interface Props {
   children: React.ReactNode;
@@ -96,6 +97,7 @@ class ErrorBoundary extends React.Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     console.error('Uncaught error:', error, errorInfo);
+    dismissAdminBootSplash(true);
     if (isChunkLoadError(error) && tryRecoverFromChunkError(error)) {
       this.setState({ recovering: true });
     }

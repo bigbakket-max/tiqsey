@@ -292,6 +292,7 @@ html, body {
     Arial,
     sans-serif;
 
+  background-color: #f0f4f8;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
@@ -300,6 +301,21 @@ html, body {
   scroll-behavior: smooth;
   overflow-x: clip;
   max-width: 100%;
+}
+
+html.dark,
+html.dark body {
+  background-color: #020617;
+}
+
+html.tiqsey-admin-boot,
+html.tiqsey-admin-boot body {
+  background-color: #F8F9FC;
+}
+
+html.tiqsey-admin-boot.dark,
+html.tiqsey-admin-boot.dark body {
+  background-color: #020617;
 }
 
 /* Remove 300ms mobile tap delay and ensure smooth touch interaction */
