@@ -3,12 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { 
   ArrowLeft, Copy, MoreVertical, AlertTriangle, User, Layers, Wallet, Receipt, Mail, Phone, MapPin, 
   Calendar, Clock, ChevronDown, ChevronUp, Plus, Ticket, Edit, CheckCircle2, 
-  HelpCircle, FileText, Globe, Laptop, Info, ShieldCheck, X, RefreshCw, DollarSign, ExternalLink,
+  HelpCircle, FileText, Globe, Laptop, Info, ShieldCheck, X, RefreshCw, ExternalLink,
   CreditCard, Compass, Lightbulb, QrCode, Download, ShieldAlert, Check, Users, Coins, Lock
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ReferenceBadge } from './ReferenceBadge';
 import { normalizeOrderId, normalizePnr } from '../utils/bookingReferences';
+import { formatAdminCurrency } from '../utils/adminCurrency';
 import { EurToInrTooltip } from './EurToInrTooltip';
 import { OrderProgressBar } from './OrderProgressBar';
 import { TicketQrCode } from './TicketQrCode';
@@ -323,12 +324,7 @@ export default function BookingDetailsView({
         passengerName: b.customerName,
         ticketsCount: b.travelers,
         totalPrice: b.paymentCurrency && b.paymentPrice !== undefined
-          ? new Intl.NumberFormat('en-US', {
-              style: 'currency',
-              currency: b.paymentCurrency,
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            }).format(b.paymentPrice)
+          ? formatAdminCurrency(b.paymentPrice, b.paymentCurrency)
           : b.totalPrice,
         additionalPassengers: b.passengers?.map(p => {
           const names = (p.name || 'Passenger').split(' ');
@@ -1023,18 +1019,7 @@ export default function BookingDetailsView({
         const isRefunded = normStatus === 'refunded';
         const isVoided = isCancelled || isRejected || isRefunded;
 
-        const formatAmount = (value: number) => {
-          try {
-            return new Intl.NumberFormat('en-US', {
-              style: 'currency',
-              currency: orderCurrency,
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            }).format(value);
-          } catch {
-            return `${orderCurrency} ${value.toFixed(2)}`;
-          }
-        };
+        const formatAmount = (value: number) => formatAdminCurrency(value, orderCurrency);
 
         const paymentStatusMeta = isCancelled
           ? {
@@ -2393,18 +2378,7 @@ export default function BookingDetailsView({
         const pendingPct =
           totalAmt > 0 ? Math.min(100, Math.round((pendingAmt / totalAmt) * 100)) : 0;
 
-        const fmtCurrency = (val: number) => {
-          try {
-            return new Intl.NumberFormat('en-US', {
-              style: 'currency',
-              currency: payCurrency,
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            }).format(val);
-          } catch {
-            return `${payCurrency} ${val.toFixed(2)}`;
-          }
-        };
+        const fmtCurrency = (val: number) => formatAdminCurrency(val, payCurrency);
 
         const paymentRefId = 'chk_d99p9h7hhjpr05ekuh80';
         const partDate = (booking.bookingDate || '30 Jun 2026').trim();
@@ -2453,7 +2427,7 @@ export default function BookingDetailsView({
             <div className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <DollarSign className="w-4 h-4" />
+                  <Wallet className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-[15px] font-bold text-slate-900 dark:text-white tracking-tight leading-snug">
@@ -2783,18 +2757,7 @@ export default function BookingDetailsView({
         const isProfit = net >= 0;
         const marginPct = !isVoidedBooking && paid > 0 ? (net / paid) * 100 : null;
 
-        const formatValue = (val: number, curr = currencyToUse) => {
-          try {
-            return new Intl.NumberFormat('en-US', {
-              style: 'currency',
-              currency: curr,
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            }).format(val);
-          } catch {
-            return `${curr} ${val.toFixed(2)}`;
-          }
-        };
+        const formatValue = (val: number, curr = currencyToUse) => formatAdminCurrency(val, curr);
 
         const renderRow = (
           label: string,

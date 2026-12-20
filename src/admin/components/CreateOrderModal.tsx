@@ -47,12 +47,12 @@ export interface CreatedOrderPayload {
 }
 
 const CURRENCY_OPTIONS: Array<{ code: string; symbol: string; label: string }> = [
-  { code: 'USD', symbol: '$', label: 'USD ($)' },
-  { code: 'EUR', symbol: '€', label: 'EUR (€)' },
-  { code: 'GBP', symbol: '£', label: 'GBP (£)' },
+  { code: 'USD', symbol: '$', label: 'USD' },
+  { code: 'EUR', symbol: '€', label: 'EUR' },
+  { code: 'GBP', symbol: '£', label: 'GBP' },
   { code: 'AED', symbol: 'AED ', label: 'AED' },
-  { code: 'JPY', symbol: '¥', label: 'JPY (¥)' },
-  { code: 'INR', symbol: '₹', label: 'INR (₹)' },
+  { code: 'JPY', symbol: '¥', label: 'JPY' },
+  { code: 'INR', symbol: '₹', label: 'INR' },
 ];
 
 function generateOrderIds() {

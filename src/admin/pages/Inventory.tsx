@@ -22,7 +22,6 @@ import {
   TrendingUp,
   Percent,
   Users,
-  DollarSign,
   Globe,
   Layers,
   AlertCircle,
@@ -197,7 +196,7 @@ const getDefaultTimezoneAndCurrency = (cityName: string, countryName: string) =>
 
 const getCurrencySymbol = (code: string | undefined) => {
   const found = CURRENCIES.find(c => c.code === (code || "EUR").toUpperCase());
-  return found ? found.symbol : "€";
+  return found ? found.code : "EUR";
 };
 
 const DAYS_OF_WEEK = [
@@ -2810,7 +2809,7 @@ export default function Inventory() {
     stats
   ]);
 
-  const selectedCurrencyObj = CURRENCIES.find(c => c.code === currencyCode) || { symbol: "€", code: "EUR" };
+  const selectedCurrencyObj = CURRENCIES.find(c => c.code === currencyCode) || { symbol: "EUR", code: "EUR" };
 
   const renderVariantEditor = () => {
     if (editingVariantId === null) return null;
@@ -2880,7 +2879,7 @@ export default function Inventory() {
                     Base Price ({selectedCurrencyObj.code})
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">{selectedCurrencyObj.symbol}</span>
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">{selectedCurrencyObj.code}</span>
                     <input
                       type="number"
                       min="0"
@@ -2892,7 +2891,7 @@ export default function Inventory() {
                         setVariants(updated);
                       }}
                       placeholder="Inherit from Product"
-                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md pl-7 pr-3 py-2 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:border-[#5fa6d9]"
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md pl-11 pr-3 py-2 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:border-[#5fa6d9]"
                     />
                   </div>
                 </div>
@@ -3861,7 +3860,7 @@ export default function Inventory() {
                 <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 p-4 rounded-xl space-y-4 shadow-sm relative overflow-hidden flex flex-col">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-slate-800/60">
                     <div className="flex items-center gap-2">
-                      <DollarSign className="w-4 h-4 text-[#5fa6d9]" />
+                      <Coins className="w-4 h-4 text-[#5fa6d9]" />
                       <h4 className="text-[11px] font-black uppercase text-slate-800 dark:text-white tracking-wider">Pricing & Capacity</h4>
                     </div>
                     {selectedCalendarDays.length === 1 && (
@@ -3946,7 +3945,7 @@ export default function Inventory() {
                                     <div>
                                       <label className="block text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider">Price</label>
                                       <div className="relative mt-0.5">
-                                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[9px] text-slate-400 font-bold">{selectedCurrencyObj.symbol}</span>
+                                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[9px] text-slate-400 font-bold">{selectedCurrencyObj.code}</span>
                                         <input
                                           type="number"
                                           min="0"
@@ -3972,7 +3971,7 @@ export default function Inventory() {
                                             );
                                             setVariants(updated);
                                           }}
-                                          className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded pl-5 pr-1 py-0.5 text-xs font-bold text-slate-850 dark:text-white focus:outline-none"
+                                          className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded pl-9 pr-1 py-0.5 text-xs font-bold text-slate-850 dark:text-white focus:outline-none"
                                         />
                                       </div>
                                     </div>
@@ -4116,13 +4115,13 @@ export default function Inventory() {
                         <div>
                           <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Price</label>
                           <div className="relative">
-                            <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 font-bold">{selectedCurrencyObj.symbol}</span>
+                            <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[9px] text-slate-400 font-bold">{selectedCurrencyObj.code}</span>
                             <input
                               type="number"
                               placeholder={String(activeVariant.basePrice || price || 20)}
                               value={calendarPriceInput}
                               onChange={(e) => setCalendarPriceInput(e.target.value === "" ? "" : Number(e.target.value))}
-                              className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded pl-5 pr-1.5 py-1 text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
+                              className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded pl-9 pr-1.5 py-1 text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
                             />
                           </div>
                         </div>
@@ -4259,7 +4258,7 @@ export default function Inventory() {
                           item.id === activeVariant.id ? { ...item, rules: uniqueRules } : item
                         );
                         setVariants(updated);
-                        triggerInventoryToast(`Populated ${MONTHS_OF_YEAR[currentCalendarMonth]} ${currentCalendarYear} slots (${selectedCurrencyObj.symbol}${pVal}, limit 100).`, "success");
+                        triggerInventoryToast(`Populated ${MONTHS_OF_YEAR[currentCalendarMonth]} ${currentCalendarYear} slots (${selectedCurrencyObj.code} ${pVal}, limit 100).`, "success");
                       }}
                       className="w-full text-left px-3 py-2 text-xs font-bold rounded border bg-white hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
                     >
@@ -4302,7 +4301,7 @@ export default function Inventory() {
                           item.id === activeVariant.id ? { ...item, rules: uniqueRules } : item
                         );
                         setVariants(updated);
-                        triggerInventoryToast(`Populated selected date(s) with default price ${selectedCurrencyObj.symbol}${pVal} and limit 100.`, "success");
+                        triggerInventoryToast(`Populated selected date(s) with default price ${selectedCurrencyObj.code} ${pVal} and limit 100.`, "success");
                         setSelectedCalendarDays([]);
                       }}
                       className="w-full text-left px-3 py-2 text-xs font-bold rounded border bg-white hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
@@ -4467,7 +4466,7 @@ export default function Inventory() {
                         Custom Price ({selectedCurrencyObj.code})
                       </label>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">{selectedCurrencyObj.symbol}</span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">{selectedCurrencyObj.code}</span>
                         <input
                           type="number"
                           min="0.01"
@@ -4478,7 +4477,7 @@ export default function Inventory() {
                             const val = e.target.value === "" ? "" : Number(e.target.value);
                             setBulkPrice(val);
                           }}
-                          className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded pl-7 pr-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:border-[#5fa6d9]"
+                          className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded pl-11 pr-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:border-[#5fa6d9]"
                         />
                       </div>
                     </div>
@@ -4802,7 +4801,7 @@ export default function Inventory() {
             <p className="text-[11px] text-slate-500 font-medium">Weighted mean price</p>
           </div>
           <div className="p-3 bg-slate-50 dark:bg-slate-950 text-sky-500 rounded-md group-hover:bg-sky-50 dark:group-hover:bg-sky-950/40 transition-colors">
-            <DollarSign className="w-6 h-6" />
+            <Coins className="w-6 h-6" />
           </div>
         </div>
 
@@ -5516,7 +5515,7 @@ export default function Inventory() {
                                 <option value="">Select Currency</option>
                                 {CURRENCIES.map((c) => (
                                   <option key={c.code} value={c.code}>
-                                    {c.code} - {c.name} ({c.symbol})
+                                    {c.code} - {c.name}
                                   </option>
                                 ))}
                               </select>
@@ -5645,7 +5644,7 @@ export default function Inventory() {
                       {/* Section 6: Pricing Configuration & Limits */}
                       <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-xl shadow-sm space-y-4">
                         <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/60">
-                          <DollarSign className="w-4 h-4 text-[#5fa6d9]" />
+                          <Coins className="w-4 h-4 text-[#5fa6d9]" />
                           <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">Pricing Configuration & Limits</h3>
                         </div>
 
@@ -5753,20 +5752,20 @@ export default function Inventory() {
                             </div>
                             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
                               {[
-                                { code: "EUR", symbol: "€", rate: 1 },
-                                { code: "USD", symbol: "$", rate: 1.08 },
-                                { code: "GBP", symbol: "£", rate: 0.85 },
-                                { code: "INR", symbol: "₹", rate: 90.0 },
-                                { code: "AED", symbol: "AED", rate: 3.97 },
-                                { code: "AUD", symbol: "A$", rate: 1.64 }
+                                { code: "EUR", rate: 1 },
+                                { code: "USD", rate: 1.08 },
+                                { code: "GBP", rate: 0.85 },
+                                { code: "INR", rate: 90.0 },
+                                { code: "AED", rate: 3.97 },
+                                { code: "AUD", rate: 1.64 }
                               ].map((curr) => {
                                 const baseNum = Number(price) || 0;
                                 const converted = (baseNum * curr.rate).toFixed(curr.code === "INR" ? 0 : 2);
                                 return (
                                   <div key={curr.code} className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200/60 dark:border-slate-800 text-center">
-                                    <span className="block text-[10px] font-bold text-slate-400">{curr.code} ({curr.symbol})</span>
+                                    <span className="block text-[10px] font-bold text-slate-400">{curr.code}</span>
                                     <span className="block text-xs font-mono font-bold text-slate-900 dark:text-white mt-0.5">
-                                      {curr.symbol} {converted}
+                                      {curr.code} {converted}
                                     </span>
                                   </div>
                                 );
@@ -6497,7 +6496,7 @@ export default function Inventory() {
                                       </div>
                                    </div>
                                    <div className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center gap-x-6 sm:gap-x-8 gap-y-2.5 text-[13px]">
-                                     <div className="flex items-center gap-1.5"><span className="text-slate-400/90 font-medium">Price:</span> <span className="font-semibold text-slate-700 dark:text-slate-300">{selectedCurrencyObj.symbol}{(v.basePrice || (v.rules && v.rules.length > 0 ? v.rules[0].price : 0)).toFixed(2)}</span></div>
+                                     <div className="flex items-center gap-1.5"><span className="text-slate-400/90 font-medium">Price:</span> <span className="font-semibold text-slate-700 dark:text-slate-300">{selectedCurrencyObj.code} {(v.basePrice || (v.rules && v.rules.length > 0 ? v.rules[0].price : 0)).toFixed(2)}</span></div>
                                      <div className="flex items-center gap-1.5"><span className="text-slate-400/90 font-medium">Duration:</span> <span className="font-semibold text-slate-700 dark:text-slate-300">{v.duration || "2 Hours"}</span></div>
                                      <div className="flex items-center gap-1.5"><span className="text-slate-400/90 font-medium">Language:</span> <span className="font-semibold text-slate-700 dark:text-slate-300">{v.language || "English"}</span></div>
                                      <div className="font-semibold text-slate-700 dark:text-slate-300">{v.isTicketed !== false ? "Ticketed" : "Not Ticketed"}</div>

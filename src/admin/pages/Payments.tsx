@@ -293,7 +293,7 @@ export default function Payments() {
         balanceDue,
         amount,
         currency: b.paymentCurrency || 'EUR',
-        symbol: b.paymentSymbol || '€',
+        symbol: b.paymentCurrency || 'EUR',
         state,
         method: isPayPal
           ? 'PayPal Checkout'
@@ -519,7 +519,7 @@ export default function Payments() {
             <CreditCard className="w-4 h-4 text-blue-600 dark:text-sky-400" />
           </div>
           <p className="text-2xl font-bold text-slate-900 dark:text-white mt-2 font-mono tabular-nums">
-            €{totals.gross.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            EUR {totals.gross.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono tabular-nums">
             {transactions.length} transactions ({totals.paypalCount} PayPal)
@@ -532,7 +532,7 @@ export default function Payments() {
             <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </div>
           <p className="text-2xl font-bold text-slate-900 dark:text-white mt-2 font-mono tabular-nums">
-            €{totals.settled.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            EUR {totals.settled.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Confirmed &amp; captured</p>
         </div>
@@ -543,7 +543,7 @@ export default function Payments() {
             <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           </div>
           <p className="text-2xl font-bold text-slate-900 dark:text-white mt-2 font-mono tabular-nums">
-            €{totals.pending.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            EUR {totals.pending.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Awaiting confirmation</p>
         </div>
@@ -554,7 +554,7 @@ export default function Payments() {
             <RotateCcw className="w-4 h-4 text-rose-600 dark:text-rose-400" />
           </div>
           <p className="text-2xl font-bold text-slate-900 dark:text-white mt-2 font-mono tabular-nums">
-            €{totals.refunded.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            EUR {totals.refunded.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Voided or returned</p>
         </div>
@@ -718,12 +718,12 @@ export default function Payments() {
 
                     <td className="py-3.5 px-4 text-right align-top">
                       <p className="font-mono tabular-nums font-bold text-slate-900 dark:text-white">
-                        {tx.symbol}
-                        {tx.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {tx.currency}{' '}
+                        {tx.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
                       {tx.balanceDue > 0.01 && (
                         <p className="text-[10px] font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-0.5">
-                          Due: {tx.symbol}
+                          Due: {tx.currency}{' '}
                           {tx.balanceDue.toFixed(2)}
                         </p>
                       )}
@@ -812,25 +812,24 @@ export default function Payments() {
                 <div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">Amount Charged</p>
                   <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
-                    {selectedTx.symbol}
-                    {selectedTx.amount.toLocaleString(undefined, {
+                    {selectedTx.currency}{' '}
+                    {selectedTx.amount.toLocaleString('en-US', {
                       minimumFractionDigits: 2,
                       maximumFractionDigits: 2,
-                    })}{' '}
-                    <span className="text-xs font-normal text-slate-400">{selectedTx.currency}</span>
+                    })}
                   </p>
                   <div className="flex items-center flex-wrap gap-x-3 gap-y-1 mt-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                     <span>
-                      Total: {selectedTx.symbol}
+                      Total: {selectedTx.currency}{' '}
                       {selectedTx.totalPrice.toFixed(2)}
                     </span>
                     <span>
-                      Paid: {selectedTx.symbol}
+                      Paid: {selectedTx.currency}{' '}
                       {selectedTx.collectedAmount.toFixed(2)}
                     </span>
                     {selectedTx.balanceDue > 0.01 && (
                       <span className="text-amber-600 dark:text-amber-400 font-semibold">
-                        Due: {selectedTx.symbol}
+                        Due: {selectedTx.currency}{' '}
                         {selectedTx.balanceDue.toFixed(2)}
                       </span>
                     )}
@@ -1212,12 +1211,12 @@ export default function Payments() {
                         className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold border border-rose-200 dark:border-rose-900/50 bg-rose-50/70 dark:bg-rose-950/20 text-rose-700 dark:text-rose-400 hover:bg-rose-100/70 dark:hover:bg-rose-950/40 cursor-pointer transition-colors"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        Issue Full Refund via PayPal (€{selectedTx.amount.toFixed(2)})
+                        Issue Full Refund via PayPal ({selectedTx.currency} {selectedTx.amount.toFixed(2)})
                       </button>
                     ) : (
                       <div className="p-3.5 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/60 dark:bg-rose-950/20 space-y-3">
                         <p className="text-xs font-bold text-rose-800 dark:text-rose-300">
-                          Confirm PayPal Refund of €{selectedTx.amount.toFixed(2)} EUR?
+                          Confirm PayPal Refund of {selectedTx.currency} {selectedTx.amount.toFixed(2)}?
                         </p>
                         <input
                           type="text"

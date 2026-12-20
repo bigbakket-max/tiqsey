@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Ticket, 
-  DollarSign, 
   Activity, 
   Users, 
   ArrowUpRight, 
@@ -26,6 +25,7 @@ import {
   normalizeOrderId,
   normalizePnr,
 } from '../utils/bookingReferences';
+import { formatAdminCurrency } from '../utils/adminCurrency';
 import { 
   AreaChart, 
   Area, 
@@ -89,7 +89,7 @@ const FALLBACK_RECENT_ACTIVITY: DashboardRecentBooking[] = [
     customer: 'Sarah Jenkins',
     email: 'sarah.j@gmail.com',
     item: 'Eiffel Tower Summit Access',
-    amount: '€150.00',
+    amount: 'EUR 150.00',
     status: 'Confirmed',
     time: 'Recent'
   },
@@ -100,7 +100,7 @@ const FALLBACK_RECENT_ACTIVITY: DashboardRecentBooking[] = [
     customer: 'Marcus Chen',
     email: 'marcus.chen@outlook.com',
     item: 'Louvre Museum Masterpieces Tour',
-    amount: '€128.00',
+    amount: 'EUR 128.00',
     status: 'Confirmed',
     time: 'Recent'
   },
@@ -111,7 +111,7 @@ const FALLBACK_RECENT_ACTIVITY: DashboardRecentBooking[] = [
     customer: 'Elena Rostova',
     email: 'elena.rostova@icloud.com',
     item: 'Colosseum & Roman Forum VIP',
-    amount: '€180.00',
+    amount: 'EUR 180.00',
     status: 'Pending',
     time: 'Recent'
   },
@@ -122,7 +122,7 @@ const FALLBACK_RECENT_ACTIVITY: DashboardRecentBooking[] = [
     customer: 'David Martinez',
     email: 'd.martinez@gmail.com',
     item: 'Sagrada Familia Skip-The-Line',
-    amount: '€215.00',
+    amount: 'EUR 215.00',
     status: 'Completed',
     time: 'Recent'
   }
@@ -151,15 +151,7 @@ export default function Dashboard() {
                 : b.payment_price !== undefined && b.payment_price !== null
                 ? Number(b.payment_price)
                 : Number(b.totalPrice ?? b.total_price ?? 0);
-            let formattedAmount = `€${(isNaN(amt) ? 0 : amt).toFixed(2)}`;
-            try {
-              formattedAmount = new Intl.NumberFormat('en-US', {
-                style: 'currency',
-                currency: curr,
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              }).format(isNaN(amt) ? 0 : amt);
-            } catch {}
+            const formattedAmount = formatAdminCurrency(isNaN(amt) ? 0 : amt, curr);
             const rawStatus = String(b.status || 'confirmed');
             const formattedStatus = rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1).toLowerCase();
             return {
@@ -215,7 +207,7 @@ export default function Dashboard() {
       activeBanners,
       totalPosts: posts.length,
       bookingsCount: liveBookingsTotal !== null ? Math.max(liveBookingsTotal, baseBookingsCount) : baseBookingsCount,
-      estimatedRevenue: timeRange === '7d' ? '€5,470' : timeRange === '30d' ? '€18,050' : '€55,200',
+      estimatedRevenue: timeRange === '7d' ? 'EUR 5,470' : timeRange === '30d' ? 'EUR 18,050' : 'EUR 55,200',
       conversionRate: '4.8%'
     };
   }, [posts, timeRange, liveBookingsTotal]);
@@ -364,7 +356,7 @@ export default function Dashboard() {
               </div>
               <div className="flex items-center gap-1.5 text-sky-600">
                 <span className="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block" />
-                <span>Revenue (€)</span>
+                <span>Revenue (EUR)</span>
               </div>
             </div>
 

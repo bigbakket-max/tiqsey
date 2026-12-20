@@ -805,8 +805,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
     }));
   };
 
-  const currencySymbol =
-    CURRENCIES.find((c) => c.code === config.defaultCurrency)?.symbol || '€';
+  const currencyCode = config.defaultCurrency || 'EUR';
 
   if (loading) {
     return <FormSkeleton withHeader withAside />;
@@ -895,7 +894,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                   >
                     {CURRENCIES.filter((c) => enabledCurrencySet.has(c.code)).map((c) => (
                       <option key={c.code} value={c.code}>
-                        {c.code} ({c.symbol}) — {c.name}
+                        {c.code} — {c.name}
                       </option>
                     ))}
                   </select>
@@ -991,7 +990,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                       Supported Currencies &amp; Live Exchange Rates
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Base payment settlement currency is EUR (€). Enable display currencies and configure live FX sync.
+                      Base payment settlement currency is EUR. Enable display currencies and configure live FX sync.
                     </p>
                   </div>
                 </div>
@@ -1125,15 +1124,12 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                             <span className="font-mono font-bold text-xs text-slate-900 dark:text-white">
                               {c.code}
                             </span>
-                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {c.symbol}
-                            </span>
                           </div>
                           <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5 font-mono tabular-nums">
                             {isBase
                               ? 'Base (1.00)'
                               : liveRate
-                              ? `1€ = ${liveRate >= 100 ? liveRate.toFixed(0) : liveRate.toFixed(2)}`
+                              ? `1 EUR = ${liveRate >= 100 ? liveRate.toFixed(0) : liveRate.toFixed(2)}`
                               : c.name}
                           </p>
                         </div>
@@ -1236,7 +1232,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                 <div className="flex items-center justify-between py-1">
                   <span className="text-slate-500 dark:text-slate-400">Sample Base Ticket</span>
                   <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
-                    {currencySymbol}100.00
+                    {currencyCode} 100.00
                   </span>
                 </div>
                 <div className="flex items-center justify-between py-1">
@@ -1244,7 +1240,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                     VAT / Tax ({config.taxPercent}%)
                   </span>
                   <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
-                    {currencySymbol}{config.taxPercent.toFixed(2)}
+                    {currencyCode} {config.taxPercent.toFixed(2)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between py-1">
@@ -1252,13 +1248,13 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
                     Service Fee ({config.serviceFeePercent}%)
                   </span>
                   <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
-                    {currencySymbol}{config.serviceFeePercent.toFixed(2)}
+                    {currencyCode} {config.serviceFeePercent.toFixed(2)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between pt-2.5 border-t border-slate-200 dark:border-slate-800 font-bold text-slate-900 dark:text-white">
                   <span>Estimated Total</span>
                   <span className="font-mono tabular-nums">
-                    {currencySymbol}{(100 + config.taxPercent + config.serviceFeePercent).toFixed(2)}
+                    {currencyCode} {(100 + config.taxPercent + config.serviceFeePercent).toFixed(2)}
                   </span>
                 </div>
               </div>

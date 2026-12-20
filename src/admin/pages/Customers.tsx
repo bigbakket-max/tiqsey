@@ -9,7 +9,7 @@ import {
   Phone,
   Calendar,
   Ticket,
-  DollarSign,
+  Wallet,
   ArrowUpRight,
   X,
   UserCheck,
@@ -33,6 +33,7 @@ import {
   formatSafeDate,
   LiveBookingRecord,
 } from '../../utils/adminConfigClient';
+import { formatAdminCurrency } from '../utils/adminCurrency';
 
 interface CustomerAggregate {
   key: string;
@@ -235,10 +236,10 @@ export default function Customers() {
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
             <span>Cumulative Spend</span>
-            <DollarSign className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+            <Wallet className="w-4 h-4 text-sky-600 dark:text-sky-400" />
           </div>
           <p className="text-2xl font-bold text-slate-900 dark:text-white mt-2 font-mono tabular-nums">
-            €{stats.totalRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {formatAdminCurrency(stats.totalRevenue, 'EUR')}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Net active booking value</p>
         </div>
@@ -249,7 +250,7 @@ export default function Customers() {
             <TrendingUp className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           </div>
           <p className="text-2xl font-bold text-slate-900 dark:text-white mt-2 font-mono tabular-nums">
-            €{stats.avgLtv.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {formatAdminCurrency(stats.avgLtv, 'EUR')}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Per unique customer</p>
         </div>
@@ -263,7 +264,7 @@ export default function Customers() {
               [
                 { id: 'all', label: 'All Customers' },
                 { id: 'repeat', label: 'Repeat (2+)' },
-                { id: 'high_value', label: 'High Value (€200+)' },
+                { id: 'high_value', label: 'High Value (EUR 200+)' },
                 { id: 'recent', label: 'Last 30 Days' },
               ] as const
             ).map((tab) => (
@@ -382,7 +383,7 @@ export default function Customers() {
                         {c.bookingsCount}
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-white">
-                        €{c.totalSpent.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {formatAdminCurrency(c.totalSpent, 'EUR')}
                       </td>
                       <td className="py-3.5 px-4">
                         <p className="text-slate-700 dark:text-slate-300 truncate max-w-[200px]">{c.lastAttraction}</p>
@@ -450,7 +451,7 @@ export default function Customers() {
                   <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800">
                     <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Lifetime Spend</p>
                     <p className="text-lg font-bold text-slate-900 dark:text-white font-mono tabular-nums mt-1">
-                      €{selectedCustomer.totalSpent.toFixed(2)}
+                      {formatAdminCurrency(selectedCustomer.totalSpent, 'EUR')}
                     </p>
                   </div>
                   <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800">
@@ -499,8 +500,7 @@ export default function Customers() {
                             {b.bookingDate || formatSafeDate(b.createdAt)}
                           </span>
                           <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
-                            {b.paymentSymbol || '€'}
-                            {Number(b.totalPrice || 0).toFixed(2)}
+                            {formatAdminCurrency(b.totalPrice || 0, b.paymentCurrency || 'EUR')}
                           </span>
                         </div>
                       </div>

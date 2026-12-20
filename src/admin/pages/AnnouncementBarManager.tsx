@@ -108,7 +108,7 @@ const CAMPAIGN_QUICK_TEMPLATES: Array<{
     patch: {
       badgeText: 'FLASH DEAL',
       prefixText: 'Extra',
-      highlightText: '€15 off',
+      highlightText: 'EUR 15 off',
       suffixText: 'Today only',
       ctaLabel: 'Book Now',
       themePreset: 'tiqsey-brand',

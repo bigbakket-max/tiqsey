@@ -127,11 +127,9 @@ export const EurToInrTooltip: React.FC<EurToInrTooltipProps> = ({
 
   const inrValue = rate !== null ? amount * rate : 0;
   
-  const formattedInr = rate !== null ? inrValue.toLocaleString('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 2
-  }) : '₹...';
+  const formattedInr = rate !== null
+    ? `INR ${inrValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : 'INR ...';
 
   return (
     <span 

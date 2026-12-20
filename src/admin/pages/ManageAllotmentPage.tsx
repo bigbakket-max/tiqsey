@@ -33,6 +33,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
 import { AdminModalShell, AdminPageSkeleton, AdminErrorState } from '../components/AdminMotion';
 import { normalizeOrderId, normalizePnr } from '../utils/bookingReferences';
+import { formatAdminCurrency } from '../utils/adminCurrency';
 import { fetchJsonSafely } from '../../utils/safeFetch';
 import { downloadTicketVoucher } from '../../utils/ticketDownloader';
 import ManageAllotmentModal, {
@@ -629,12 +630,7 @@ export default function ManageAllotmentPage() {
         ticketsCount: booking.travelers || 1,
         totalPrice:
           booking.paymentCurrency && booking.paymentPrice !== undefined
-            ? new Intl.NumberFormat('en-US', {
-                style: 'currency',
-                currency: booking.paymentCurrency,
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              }).format(booking.paymentPrice)
+            ? formatAdminCurrency(booking.paymentPrice, booking.paymentCurrency)
             : booking.totalPrice,
         additionalPassengers:
           booking.passengers?.map((p) => {

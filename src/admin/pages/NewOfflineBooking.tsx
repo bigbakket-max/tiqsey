@@ -55,13 +55,13 @@ interface ExistingCustomerOption {
 }
 
 const CURRENCY_OPTIONS: Array<{ code: string; symbol: string; label: string }> = [
-  { code: 'USD', symbol: '$', label: 'USD ($)' },
-  { code: 'EUR', symbol: '€', label: 'EUR (€)' },
-  { code: 'GBP', symbol: '£', label: 'GBP (£)' },
+  { code: 'USD', symbol: '$', label: 'USD' },
+  { code: 'EUR', symbol: '€', label: 'EUR' },
+  { code: 'GBP', symbol: '£', label: 'GBP' },
   { code: 'AED', symbol: 'AED ', label: 'AED' },
-  { code: 'INR', symbol: '₹', label: 'INR (₹)' },
-  { code: 'JPY', symbol: '¥', label: 'JPY (¥)' },
-  { code: 'SGD', symbol: 'S$', label: 'SGD (S$)' },
+  { code: 'INR', symbol: '₹', label: 'INR' },
+  { code: 'JPY', symbol: '¥', label: 'JPY' },
+  { code: 'SGD', symbol: 'S$', label: 'SGD' },
 ];
 
 const COUNTRY_CODES = ['+91', '+1', '+44', '+971', '+33', '+49', '+65', '+81', '+61', '+39', '+34'];

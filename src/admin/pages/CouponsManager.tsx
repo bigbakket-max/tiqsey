@@ -9,7 +9,6 @@ import {
   Trash2,
   Check,
   Percent,
-  Euro,
   Calendar,
   Power,
   X,
@@ -925,7 +924,7 @@ export default function CouponsManager() {
                       [
                         { id: 'all', label: 'All' },
                         { id: 'percent', label: 'Percent %' },
-                        { id: 'fixed', label: 'Fixed €' },
+                        { id: 'fixed', label: 'Fixed (EUR)' },
                       ] as const
                     ).map((opt) => (
                       <button
@@ -990,7 +989,7 @@ export default function CouponsManager() {
           <span className="text-slate-400 font-medium">Active view:</span>
           {discountTypeFilter !== 'all' && (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-sky-300 font-semibold">
-              Type: {discountTypeFilter === 'percent' ? 'Percentage (%)' : 'Fixed (€)'}
+              Type: {discountTypeFilter === 'percent' ? 'Percentage (%)' : 'Fixed (EUR)'}
               <button
                 type="button"
                 onClick={() => setDiscountTypeFilter('all')}
@@ -1128,10 +1127,10 @@ export default function CouponsManager() {
                       {/* DISCOUNT */}
                       <td className="py-4 px-4 whitespace-nowrap">
                         <p className="text-[13px] font-bold text-slate-900 dark:text-white font-mono tabular-nums">
-                          {isPercent ? `${c.discountValue}% OFF` : `€${c.discountValue} OFF`}
+                          {isPercent ? `${c.discountValue}% OFF` : `EUR ${c.discountValue} OFF`}
                         </p>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
-                          {c.minOrderValue > 0 ? `Min. €${c.minOrderValue}` : 'No minimum'}
+                          {c.minOrderValue > 0 ? `Min. EUR ${c.minOrderValue}` : 'No minimum'}
                         </p>
                       </td>
 
@@ -1326,13 +1325,13 @@ export default function CouponsManager() {
                   <p className="text-sm font-bold text-slate-900 dark:text-white font-mono tabular-nums mt-0.5">
                     {previewCoupon.discountType === 'percent'
                       ? `${previewCoupon.discountValue}% OFF`
-                      : `€${previewCoupon.discountValue} OFF`}
+                      : `EUR ${previewCoupon.discountValue} OFF`}
                   </p>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
                   <p className="text-[11px] text-slate-400 font-medium">Minimum Order</p>
                   <p className="text-sm font-bold text-slate-900 dark:text-white font-mono tabular-nums mt-0.5">
-                    {previewCoupon.minOrderValue > 0 ? `€${previewCoupon.minOrderValue}` : 'None'}
+                    {previewCoupon.minOrderValue > 0 ? `EUR ${previewCoupon.minOrderValue}` : 'None'}
                   </p>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
@@ -1380,7 +1379,7 @@ export default function CouponsManager() {
                             : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                         }`}
                       >
-                        €{preset}
+                        EUR {preset}
                       </button>
                     ))}
                   </div>
@@ -1388,7 +1387,7 @@ export default function CouponsManager() {
 
                 <div className="flex items-center gap-3">
                   <label className="text-slate-600 dark:text-slate-300 font-medium whitespace-nowrap">
-                    Cart Total (€):
+                    Cart Total (EUR):
                   </label>
                   <input
                     type="number"
@@ -1403,15 +1402,15 @@ export default function CouponsManager() {
                 {previewSimulation.eligible ? (
                   <div className="flex items-center justify-between pt-2 border-t border-blue-200/60 dark:border-blue-900/40 font-mono tabular-nums">
                     <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                      Customer saves €{previewSimulation.savings.toFixed(2)}
+                      Customer saves EUR {previewSimulation.savings.toFixed(2)}
                     </span>
                     <span className="text-slate-900 dark:text-white font-bold">
-                      Final Total: €{previewSimulation.finalTotal.toFixed(2)}
+                      Final Total: EUR {previewSimulation.finalTotal.toFixed(2)}
                     </span>
                   </div>
                 ) : (
                   <p className="text-amber-700 dark:text-amber-400 font-medium pt-1">
-                    Add €{(previewCoupon.minOrderValue - previewSimulation.order).toFixed(2)} more to meet the €
+                    Add EUR {(previewCoupon.minOrderValue - previewSimulation.order).toFixed(2)} more to meet the EUR{' '}
                     {previewCoupon.minOrderValue} minimum order threshold.
                   </p>
                 )}
@@ -1496,10 +1495,10 @@ export default function CouponsManager() {
               </div>
               <div className="text-right shrink-0 font-mono tabular-nums">
                 <p className="text-sm font-extrabold text-blue-700 dark:text-sky-300">
-                  {form.discountType === 'percent' ? `${form.discountValue || 0}% OFF` : `€${form.discountValue || 0} OFF`}
+                  {form.discountType === 'percent' ? `${form.discountValue || 0}% OFF` : `EUR ${form.discountValue || 0} OFF`}
                 </p>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                  {form.minOrderValue > 0 ? `Min. €${form.minOrderValue}` : 'No minimum'}
+                  {form.minOrderValue > 0 ? `Min. EUR ${form.minOrderValue}` : 'No minimum'}
                 </p>
               </div>
             </div>
@@ -1574,14 +1573,14 @@ export default function CouponsManager() {
                         : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
                     }`}
                   >
-                    <Euro className="w-3.5 h-3.5" /> Fixed (€)
+                    <Tag className="w-3.5 h-3.5" /> Fixed (EUR)
                   </button>
                 </div>
               </div>
 
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Discount Value ({form.discountType === 'percent' ? '%' : '€'})
+                  Discount Value ({form.discountType === 'percent' ? '%' : 'EUR'})
                 </label>
                 <input
                   type="number"
@@ -1598,7 +1597,7 @@ export default function CouponsManager() {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Min Order (€)</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Min Order (EUR)</label>
                 <input
                   type="number"
                   min={0}

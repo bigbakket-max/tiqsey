@@ -4,7 +4,7 @@ import {
   BarChart3,
   Download,
   RefreshCw,
-  DollarSign,
+  Wallet,
   Ticket,
   TrendingUp,
   MapPin,
@@ -22,6 +22,7 @@ import {
   parseSafeTimestamp,
   LiveBookingRecord,
 } from '../../utils/adminConfigClient';
+import { formatAdminCurrency } from '../utils/adminCurrency';
 
 export default function Reports() {
   const { user } = useAuth();
@@ -198,10 +199,10 @@ export default function Reports() {
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
             <span>Net Revenue</span>
-            <DollarSign className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+            <Wallet className="w-4 h-4 text-blue-600 dark:text-sky-400" />
           </div>
           <p className="text-2xl font-bold text-slate-900 dark:text-white mt-2 font-mono tabular-nums">
-            €{metrics.totalRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {formatAdminCurrency(metrics.totalRevenue, 'EUR')}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Excluding cancelled orders</p>
         </div>
@@ -225,7 +226,7 @@ export default function Reports() {
             <TrendingUp className="w-4 h-4 text-sky-600 dark:text-sky-400" />
           </div>
           <p className="text-2xl font-bold text-slate-900 dark:text-white mt-2 font-mono tabular-nums">
-            €{metrics.aov.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {formatAdminCurrency(metrics.aov, 'EUR')}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Per confirmed booking</p>
         </div>
@@ -274,7 +275,7 @@ export default function Reports() {
                     <div className="flex items-center justify-between gap-4 text-xs">
                       <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">{act.name}</span>
                       <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-white shrink-0">
-                        €{act.revenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {formatAdminCurrency(act.revenue, 'EUR')}
                         <span className="font-normal text-slate-400 ml-2">({act.orders} orders)</span>
                       </span>
                     </div>
@@ -309,7 +310,7 @@ export default function Reports() {
                       <p className="text-[11px] text-slate-400 font-mono tabular-nums">{c.orders} bookings</p>
                     </div>
                     <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
-                      €{c.revenue.toFixed(2)}
+                      {formatAdminCurrency(c.revenue, 'EUR')}
                     </span>
                   </div>
                 ))}
