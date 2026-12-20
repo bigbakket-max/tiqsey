@@ -3086,7 +3086,7 @@ export default function BookingDetailsView({
                     )}/allotment`
                   )
                 }
-                className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-semibold shadow-2xs inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="h-9 px-3.5 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] active:scale-[0.98] text-white text-xs font-semibold shadow-xs inline-flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40"
               >
                 Manage Allotment
               </button>
