@@ -15,6 +15,12 @@ import { AllocateVendorModal, VendorAllocationPayload } from './AllocateVendorMo
 import RejectBookingPage, { RejectBookingPayload } from './RejectBookingPage';
 import ConfirmBookingModal from './ConfirmBookingModal';
 import CancelBookingModal, { CancelBookingPayload } from './CancelBookingModal';
+import ManageAllotmentModal, {
+  AllotmentProgressRing,
+  readLocalVouchers,
+  writeLocalVouchers,
+  type AllottedVoucher,
+} from './ManageAllotmentModal';
 import { downloadTicketVoucher } from '../../utils/ticketDownloader';
 import { useAdminPermission } from '../hooks/useAdminPermission';
 import { useAuth } from '../../contexts/AuthContext';
@@ -73,6 +79,7 @@ interface AdminBooking {
   assignedAgentId?: string;
   assignedAgentName?: string;
   assignedAgentEmail?: string;
+  vouchers?: AllottedVoucher[];
 }
 
 export interface BookingTransitionRequest {
@@ -202,6 +209,13 @@ export default function BookingDetailsView({
   const [newPassengerEmail, setNewPassengerEmail] = useState('');
   const [newPassengerType, setNewPassengerType] = useState<'Adult' | 'Child'>('Adult');
   const [showAllocateVendorModal, setShowAllocateVendorModal] = useState(false);
+  const [showManageAllotmentModal, setShowManageAllotmentModal] = useState(false);
+  const [allottedVouchers, setAllottedVouchers] = useState<AllottedVoucher[]>(() => {
+    if (Array.isArray(booking.vouchers) && booking.vouchers.length > 0) {
+      return booking.vouchers;
+    }
+    return readLocalVouchers(booking.id);
+  });
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [showActionMenu, setShowActionMenu] = useState(false);
   const actionMenuRef = useRef<HTMLDivElement>(null);
@@ -370,6 +384,55 @@ export default function BookingDetailsView({
     } finally {
       setIsSendingVoucher(false);
     }
+  };
+
+  useEffect(() => {
+    if (Array.isArray(booking.vouchers)) {
+      setAllottedVouchers(booking.vouchers);
+    } else {
+      setAllottedVouchers(readLocalVouchers(booking.id));
+    }
+  }, [booking.id, booking.vouchers]);
+
+  const handleSaveAllotment = async (nextVouchers: AllottedVoucher[]) => {
+    setAllottedVouchers(nextVouchers);
+    writeLocalVouchers(booking.id, nextVouchers);
+    onUpdateBooking({
+      ...booking,
+      vouchers: nextVouchers,
+    });
+
+    try {
+      const { fetchJsonSafely } = await import('../../utils/safeFetch');
+      await fetchJsonSafely(`/api/bookings/${encodeURIComponent(booking.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ vouchers: nextVouchers }),
+      });
+    } catch {
+      // Local fallback already persisted
+    }
+
+    setAuditLogs((prev) => [
+      {
+        id: `allotment-${Date.now()}`,
+        title:
+          nextVouchers.length > 0
+            ? `Voucher allotment updated (${nextVouchers.length} voucher${nextVouchers.length === 1 ? '' : 's'} allotted)`
+            : 'Voucher allotment cleared',
+        time: 'Just now',
+        color: nextVouchers.length > 0 ? 'bg-emerald-500' : 'bg-slate-400',
+        ...currentActorMeta,
+      },
+      ...prev,
+    ]);
+
+    triggerToast(
+      nextVouchers.length > 0
+        ? `Saved ${nextVouchers.length} allotted voucher${nextVouchers.length === 1 ? '' : 's'} for ${booking.bookingRef}.`
+        : 'Allotment cleared for this booking.',
+      'success'
+    );
   };
 
   const toggleCollapse = (section: keyof typeof sectionsCollapsed) => {
@@ -2987,50 +3050,132 @@ export default function BookingDetailsView({
         );
       })()}
 
-      {/* 11. ALLOT VOUCHERS CARD */}
-      <section
-        aria-label="Allot vouchers"
-        className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
-      >
-        <div className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="w-9 h-9 rounded-xl bg-[#edf4ff] dark:bg-blue-500/15 text-[#0b66f5] dark:text-blue-400 flex items-center justify-center shrink-0">
-              <Ticket className="w-[18px] h-[18px]" />
-            </span>
-            <div className="min-w-0">
-              <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
-                Allot Vouchers
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Manage voucher and ticket distribution for travelers
-              </p>
-            </div>
-          </div>
+      {/* 11. VOUCHERS & MANAGE ALLOTMENT CARD */}
+      {(() => {
+        const requiredTravelers = Math.max(1, booking.travelers || booking.passengers?.length || 1);
+        const hasGroupVoucher = allottedVouchers.some((v) =>
+          v.assignedTo.toLowerCase().includes('all travelers')
+        );
+        const allotmentPct =
+          allottedVouchers.length === 0
+            ? 0
+            : hasGroupVoucher
+            ? 100
+            : Math.min(100, Math.round((allottedVouchers.length / requiredTravelers) * 100));
+        const isAllotmentDone = allotmentPct >= 100;
+        const completedEvents = isAllotmentDone ? 1 : 0;
 
-          <button
-            type="button"
-            onClick={() => triggerToast("Registering new digital voucher distribution entry...", "info")}
-            className="h-9 px-3.5 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+        return (
+          <section
+            aria-label="Vouchers and allotment"
+            className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
           >
-            <Plus className="w-3.5 h-3.5" />
-            Allot Voucher
-          </button>
-        </div>
+            {/* Header Row */}
+            <div className="px-5 sm:px-6 pt-5 pb-4 flex items-center justify-between gap-3">
+              <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                Vouchers
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowManageAllotmentModal(true)}
+                className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-semibold shadow-2xs inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              >
+                Manage Allotment
+              </button>
+            </div>
 
-        <div className="px-5 sm:px-6 py-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-              No vouchers allotted yet
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Use Allot Voucher to assign ticket or voucher codes to this booking.
-            </p>
-          </div>
-          <span className="text-xs font-medium text-slate-400 dark:text-slate-500 shrink-0">
-            0 allotted
-          </span>
-        </div>
-      </section>
+            {/* Circular Progress & Status Row */}
+            <div className="px-5 sm:px-6 pb-5 flex items-center gap-3.5">
+              <AllotmentProgressRing percentage={allotmentPct} size={46} strokeWidth={4.2} />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-900 dark:text-white leading-tight">
+                  {completedEvents} {completedEvents === 1 ? 'Event' : 'Events'} Completed
+                </p>
+                <p
+                  className={`text-xs font-medium mt-0.5 leading-tight ${
+                    isAllotmentDone
+                      ? 'text-[#00b074]'
+                      : allottedVouchers.length > 0
+                      ? 'text-[#0b66f5] dark:text-blue-400'
+                      : 'text-amber-600 dark:text-amber-400'
+                  }`}
+                >
+                  {isAllotmentDone
+                    ? 'Allotment Completed!'
+                    : allottedVouchers.length > 0
+                    ? `${allottedVouchers.length} of ${requiredTravelers} allotted`
+                    : 'Allotment Pending'}
+                </p>
+              </div>
+            </div>
+
+            {/* Category Tab & Summary Row */}
+            <div className="px-5 sm:px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-3 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setShowManageAllotmentModal(true)}
+                  className="px-3 py-1.5 rounded-md border border-[#7fb3d5] dark:border-sky-500/50 bg-[#edf5fb] dark:bg-sky-950/35 text-[#0f3d5e] dark:text-sky-200 text-xs font-medium cursor-pointer hover:bg-[#e1eff9] dark:hover:bg-sky-950/55 transition-colors"
+                >
+                  Activities
+                </button>
+                <span
+                  className={`text-xs font-medium ${
+                    isAllotmentDone
+                      ? 'text-[#00b074]'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {isAllotmentDone
+                    ? 'All Events Completed'
+                    : allottedVouchers.length > 0
+                    ? `${allottedVouchers.length} voucher${allottedVouchers.length === 1 ? '' : 's'} assigned`
+                    : 'No vouchers allotted yet'}
+                </span>
+              </div>
+
+              {allottedVouchers.length > 0 && (
+                <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                  {allottedVouchers.length} allotted
+                </span>
+              )}
+            </div>
+
+            {/* Compact List of Allotted Vouchers */}
+            {allottedVouchers.length > 0 && (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30">
+                {allottedVouchers.map((voucher) => (
+                  <div
+                    key={voucher.id}
+                    className="px-5 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+                      <Ticket className="w-3.5 h-3.5 text-[#00b074] shrink-0" />
+                      <span className="font-mono font-bold text-slate-900 dark:text-white">
+                        {voucher.code}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                        {voucher.type}
+                      </span>
+                      <span className="text-slate-500 dark:text-slate-400 truncate">
+                        {voucher.assignedTo}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(voucher.code, 'Voucher code')}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0b66f5] dark:text-blue-400 hover:underline cursor-pointer self-start sm:self-center shrink-0"
+                    >
+                      <Copy className="w-3 h-3" />
+                      Copy
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       {/* 12. METADATA COLLAPSIBLE CARD */}
       {(() => {
@@ -4186,6 +4331,27 @@ export default function BookingDetailsView({
           ]);
           triggerToast(`Vendor ${allocation.vendorName} allocated (${formattedPayable})!`, 'success');
         }}
+      />
+      <ManageAllotmentModal
+        open={showManageAllotmentModal}
+        onClose={() => setShowManageAllotmentModal(false)}
+        bookingId={booking.id}
+        orderId={normalizeOrderId(booking.order_number || booking.orderId, booking.id)}
+        bookingRef={normalizePnr(booking.bookingRef || booking.pnr_number, booking.id)}
+        attractionName={booking.attractionName}
+        variant={booking.variant}
+        bookingDate={booking.bookingDate}
+        timeslot={timeSlot}
+        travelers={booking.travelers || 1}
+        vendorName={booking.vendorName}
+        passengers={booking.passengers || []}
+        initialVouchers={allottedVouchers}
+        actorName={currentActorMeta.actorName}
+        onSave={handleSaveAllotment}
+        onSendEmail={handleSendVoucherEmail}
+        onDownloadPdf={() => handleDownload(booking)}
+        isSendingEmail={isSendingVoucher}
+        onNotify={(msg, type) => triggerToast(msg, type || 'info')}
       />
     </div>
   );

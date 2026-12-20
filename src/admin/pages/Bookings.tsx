@@ -191,6 +191,16 @@ interface AdminBooking {
   assignedAgentId?: string;
   assignedAgentName?: string;
   assignedAgentEmail?: string;
+  vouchers?: Array<{
+    id: string;
+    code: string;
+    type: 'QR Code' | 'PDF Voucher' | 'Barcode' | 'Supplier Ticket' | 'Reference PIN';
+    assignedTo: string;
+    supplierRef?: string;
+    notes?: string;
+    allottedAt: string;
+    allottedBy?: string;
+  }>;
 }
 
 type SortKey =
@@ -584,6 +594,7 @@ export default function Bookings() {
                 assignedAgentId: b.assignedAgentId || '',
                 assignedAgentName: b.assignedAgentName || '',
                 assignedAgentEmail: b.assignedAgentEmail || '',
+                vouchers: Array.isArray(b.vouchers) ? b.vouchers : undefined,
               };
             });
           backendLoaded = true;

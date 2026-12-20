@@ -638,6 +638,12 @@ function mapRowToBooking(row: any) {
       passengers = typeof row.passengers_json === 'string' ? JSON.parse(row.passengers_json) : row.passengers_json;
     }
   } catch (_) {}
+  let vouchers = [];
+  try {
+    if (row.vouchers_json) {
+      vouchers = typeof row.vouchers_json === 'string' ? JSON.parse(row.vouchers_json) : row.vouchers_json;
+    }
+  } catch (_) {}
 
   return {
     id: row.id,
@@ -656,6 +662,7 @@ function mapRowToBooking(row: any) {
     childCount: row.child_count || 0,
     guestInfo,
     passengers,
+    vouchers: Array.isArray(vouchers) ? vouchers : [],
     timeslot: row.timeslot || "",
     createdAt: row.created_at || "",
     rating: row.rating,
@@ -945,6 +952,17 @@ try {
     }
   }
 
+  // Check and add vouchers_json column if missing
+  const hasVouchersJson = tableInfo.some(col => col.name === 'vouchers_json');
+  if (tableInfo.length > 0 && !hasVouchersJson) {
+    console.log("[Database] Adding vouchers_json column to bookings table...");
+    try {
+      db.exec("ALTER TABLE bookings ADD COLUMN vouchers_json TEXT;");
+    } catch (err) {
+      console.error("Failed to alter table bookings (vouchers_json):", err);
+    }
+  }
+
   // Check and add payment_currency column if missing
   const hasPaymentCurrency = tableInfo.some(col => col.name === 'payment_currency');
   if (tableInfo.length > 0 && !hasPaymentCurrency) {
@@ -1028,6 +1046,7 @@ db.exec(`
     guest_email TEXT,
     guest_phone TEXT,
     passengers_json TEXT,
+    vouchers_json TEXT,
     created_at TEXT,
     rating INTEGER,
     timeslot TEXT,
@@ -6979,6 +6998,7 @@ async function startServer() {
       const newGuestEmail = isStaff && updates.customerEmail !== undefined ? updates.customerEmail : (isStaff && updates.guestInfo?.email !== undefined ? updates.guestInfo.email : existing.guest_email);
       const newGuestPhone = isStaff && updates.customerPhone !== undefined ? updates.customerPhone : (isStaff && updates.guestInfo?.phone !== undefined ? updates.guestInfo.phone : existing.guest_phone);
       const newPassengers = isStaff && updates.passengers !== undefined ? JSON.stringify(updates.passengers) : existing.passengers_json;
+      const newVouchers = isStaff && updates.vouchers !== undefined ? JSON.stringify(Array.isArray(updates.vouchers) ? updates.vouchers : []) : existing.vouchers_json;
       const newTotalPrice = isStaff && updates.totalPrice !== undefined ? updates.totalPrice : existing.total_price;
       const newTicketsCount = isStaff && updates.travelers !== undefined ? updates.travelers : (isStaff && updates.ticketsCount !== undefined ? updates.ticketsCount : existing.tickets_count);
       const newNotes = isStaff && updates.notes !== undefined ? String(updates.notes) : existing.notes;
@@ -6995,6 +7015,7 @@ async function startServer() {
           guest_email = ?,
           guest_phone = ?,
           passengers_json = ?,
+          vouchers_json = ?,
           total_price = ?,
           tickets_count = ?,
           notes = ?,
@@ -7013,6 +7034,7 @@ async function startServer() {
         newGuestEmail,
         newGuestPhone,
         newPassengers,
+        newVouchers,
         newTotalPrice,
         newTicketsCount,
         newNotes,
