@@ -2957,7 +2957,7 @@ export default function BookingDetailsView({
             aria-label="Vendor information and vouchers"
             className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
           >
-            <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {/* Left Pane: Vendor Information */}
               <div className="flex flex-col min-w-0">
                 <div className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
