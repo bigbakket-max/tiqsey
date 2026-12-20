@@ -1,11 +1,12 @@
 import React, { Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import { ShieldAlert } from 'lucide-react';
 import { useAuth, ADMIN_EMAILS } from '../contexts/AuthContext';
 import { AdminLoaderProvider } from './contexts/AdminLoaderContext';
 import { AdminToastProvider } from './contexts/AdminToastContext';
-import { AdminPageSkeleton } from './components/AdminMotion';
+import { AdminPageSkeleton, type AdminSkeletonVariant } from './components/AdminMotion';
+import { AdminRouteErrorBoundary } from './components/AdminRouteErrorBoundary';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { getAdminBasePath } from '../utils/appConfig';
 import { ensureEditorFontsLoaded } from '../utils/editorFonts';
@@ -92,12 +93,23 @@ function AdminFullScreenFallback({ label = 'Loading Tiqsey Admin...' }: { label?
   );
 }
 
-function AdminRouteFallback() {
-  return <AdminPageSkeleton />;
+function AdminRouteFallback({ variant = 'table' }: { variant?: AdminSkeletonVariant }) {
+  return <AdminPageSkeleton variant={variant} />;
 }
 
-function LazyPage({ children }: { children: React.ReactNode }) {
-  return <Suspense fallback={<AdminRouteFallback />}>{children}</Suspense>;
+function LazyPage({
+  children,
+  variant = 'table',
+}: {
+  children: React.ReactNode;
+  variant?: AdminSkeletonVariant;
+}) {
+  const location = useLocation();
+  return (
+    <AdminRouteErrorBoundary resetKey={location.pathname} skeletonVariant={variant}>
+      <Suspense fallback={<AdminRouteFallback variant={variant} />}>{children}</Suspense>
+    </AdminRouteErrorBoundary>
+  );
 }
 
 function RequireAdmin({ children }: { children: React.ReactNode }) {
@@ -224,45 +236,45 @@ export default function AdminApp({ basename }: AdminAppProps = {}) {
                     </RequireAdmin>
                   }
                 >
-                  <Route index element={<RequirePermission moduleId="dashboard"><LazyPage><Dashboard /></LazyPage></RequirePermission>} />
-                  <Route path="bookings" element={<RequirePermission moduleId="bookings"><LazyPage><Bookings /></LazyPage></RequirePermission>} />
-                  <Route path="bookings/new-offline" element={<RequirePermission moduleId="bookings"><LazyPage><NewOfflineBooking /></LazyPage></RequirePermission>} />
-                  <Route path="bookings/new-custom" element={<RequirePermission moduleId="bookings"><LazyPage><NewCustomBooking /></LazyPage></RequirePermission>} />
-                  <Route path="inventory" element={<RequirePermission moduleId="activities"><LazyPage><Inventory /></LazyPage></RequirePermission>} />
-                  <Route path="inventory/edit/:id" element={<RequirePermission moduleId="activities"><LazyPage><Inventory /></LazyPage></RequirePermission>} />
-                  <Route path="inventory/new" element={<RequirePermission moduleId="activities"><LazyPage><Inventory /></LazyPage></RequirePermission>} />
-                  <Route path="customers" element={<RequirePermission moduleId="customers"><LazyPage><Customers /></LazyPage></RequirePermission>} />
-                  <Route path="reviews" element={<RequirePermission moduleId="bookings"><LazyPage><Reviews /></LazyPage></RequirePermission>} />
-                  <Route path="agents" element={<RequirePermission moduleId="agents"><LazyPage><Agents /></LazyPage></RequirePermission>} />
-                  <Route path="promotional-banners" element={<RequirePermission moduleId="marketing"><LazyPage><PromotionalBanners /></LazyPage></RequirePermission>} />
-                  <Route path="promotional-banners/new" element={<RequirePermission moduleId="marketing"><LazyPage><PromotionalBannerForm /></LazyPage></RequirePermission>} />
-                  <Route path="promotional-banners/edit/:id" element={<RequirePermission moduleId="marketing"><LazyPage><PromotionalBannerForm /></LazyPage></RequirePermission>} />
-                  <Route path="marketing/announcement-bar" element={<RequirePermission moduleId="marketing"><LazyPage><AnnouncementBarManager /></LazyPage></RequirePermission>} />
-                  <Route path="announcement-bar" element={<RequirePermission moduleId="marketing"><LazyPage><AnnouncementBarManager /></LazyPage></RequirePermission>} />
-                  <Route path="marketing/coupons" element={<RequirePermission moduleId="marketing"><LazyPage><CouponsManager /></LazyPage></RequirePermission>} />
-                  <Route path="blog" element={<RequirePermission moduleId="content"><LazyPage><Blog /></LazyPage></RequirePermission>} />
-                  <Route path="blog/new" element={<RequirePermission moduleId="content"><LazyPage><BlogPostForm /></LazyPage></RequirePermission>} />
-                  <Route path="blog/:id" element={<RequirePermission moduleId="content"><LazyPage><BlogPostForm /></LazyPage></RequirePermission>} />
-                  <Route path="storage" element={<RequirePermission moduleId="content"><LazyPage><StorageManager /></LazyPage></RequirePermission>} />
-                  <Route path="appearance/website" element={<RequirePermission moduleId="appearance"><LazyPage><WebsiteSettings /></LazyPage></RequirePermission>} />
-                  <Route path="favicon" element={<RequirePermission moduleId="appearance"><LazyPage><FaviconManagement /></LazyPage></RequirePermission>} />
-                  <Route path="appearance/theme" element={<RequirePermission moduleId="appearance"><LazyPage><ThemeSettings /></LazyPage></RequirePermission>} />
-                  <Route path="appearance/menus" element={<RequirePermission moduleId="appearance"><LazyPage><MenusManager /></LazyPage></RequirePermission>} />
-                  <Route path="payments" element={<RequirePermission moduleId="payments"><LazyPage><Payments /></LazyPage></RequirePermission>} />
-                  <Route path="reports" element={<RequirePermission moduleId="reports"><LazyPage><Reports /></LazyPage></RequirePermission>} />
-                  <Route path="analytics" element={<RequirePermission moduleId="reports"><LazyPage><Analytics /></LazyPage></RequirePermission>} />
-                  <Route path="support" element={<RequirePermission moduleId="support"><LazyPage><Support /></LazyPage></RequirePermission>} />
-                  <Route path="integrations" element={<RequirePermission moduleId="settings"><LazyPage><ApiIntegrations /></LazyPage></RequirePermission>} />
-                  <Route path="api-keys" element={<RequirePermission moduleId="settings"><LazyPage><ApiIntegrations /></LazyPage></RequirePermission>} />
-                  <Route path="settings" element={<RequirePermission moduleId="settings"><LazyPage><AdminSettings section="general" /></LazyPage></RequirePermission>} />
-                  <Route path="settings/general" element={<RequirePermission moduleId="settings"><LazyPage><AdminSettings section="general" /></LazyPage></RequirePermission>} />
-                  <Route path="settings/users" element={<RequirePermission moduleId="settings"><LazyPage><AdminSettings section="users" /></LazyPage></RequirePermission>} />
-                  <Route path="settings/security" element={<RequirePermission moduleId="settings"><LazyPage><AdminSettings section="security" /></LazyPage></RequirePermission>} />
-                  <Route path="settings/notifications" element={<RequirePermission moduleId="settings"><LazyPage><AdminSettings section="notifications" /></LazyPage></RequirePermission>} />
-                  <Route path="settings/integrations" element={<RequirePermission moduleId="settings"><LazyPage><ApiIntegrations /></LazyPage></RequirePermission>} />
+                  <Route index element={<RequirePermission moduleId="dashboard"><LazyPage variant="dashboard"><Dashboard /></LazyPage></RequirePermission>} />
+                  <Route path="bookings" element={<RequirePermission moduleId="bookings"><LazyPage variant="table"><Bookings /></LazyPage></RequirePermission>} />
+                  <Route path="bookings/new-offline" element={<RequirePermission moduleId="bookings"><LazyPage variant="form"><NewOfflineBooking /></LazyPage></RequirePermission>} />
+                  <Route path="bookings/new-custom" element={<RequirePermission moduleId="bookings"><LazyPage variant="form"><NewCustomBooking /></LazyPage></RequirePermission>} />
+                  <Route path="inventory" element={<RequirePermission moduleId="activities"><LazyPage variant="table"><Inventory /></LazyPage></RequirePermission>} />
+                  <Route path="inventory/edit/:id" element={<RequirePermission moduleId="activities"><LazyPage variant="form"><Inventory /></LazyPage></RequirePermission>} />
+                  <Route path="inventory/new" element={<RequirePermission moduleId="activities"><LazyPage variant="form"><Inventory /></LazyPage></RequirePermission>} />
+                  <Route path="customers" element={<RequirePermission moduleId="customers"><LazyPage variant="table"><Customers /></LazyPage></RequirePermission>} />
+                  <Route path="reviews" element={<RequirePermission moduleId="bookings"><LazyPage variant="cards"><Reviews /></LazyPage></RequirePermission>} />
+                  <Route path="agents" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><Agents /></LazyPage></RequirePermission>} />
+                  <Route path="promotional-banners" element={<RequirePermission moduleId="marketing"><LazyPage variant="cards"><PromotionalBanners /></LazyPage></RequirePermission>} />
+                  <Route path="promotional-banners/new" element={<RequirePermission moduleId="marketing"><LazyPage variant="form"><PromotionalBannerForm /></LazyPage></RequirePermission>} />
+                  <Route path="promotional-banners/edit/:id" element={<RequirePermission moduleId="marketing"><LazyPage variant="form"><PromotionalBannerForm /></LazyPage></RequirePermission>} />
+                  <Route path="marketing/announcement-bar" element={<RequirePermission moduleId="marketing"><LazyPage variant="form"><AnnouncementBarManager /></LazyPage></RequirePermission>} />
+                  <Route path="announcement-bar" element={<RequirePermission moduleId="marketing"><LazyPage variant="form"><AnnouncementBarManager /></LazyPage></RequirePermission>} />
+                  <Route path="marketing/coupons" element={<RequirePermission moduleId="marketing"><LazyPage variant="table"><CouponsManager /></LazyPage></RequirePermission>} />
+                  <Route path="blog" element={<RequirePermission moduleId="content"><LazyPage variant="cards"><Blog /></LazyPage></RequirePermission>} />
+                  <Route path="blog/new" element={<RequirePermission moduleId="content"><LazyPage variant="form"><BlogPostForm /></LazyPage></RequirePermission>} />
+                  <Route path="blog/:id" element={<RequirePermission moduleId="content"><LazyPage variant="form"><BlogPostForm /></LazyPage></RequirePermission>} />
+                  <Route path="storage" element={<RequirePermission moduleId="content"><LazyPage variant="media"><StorageManager /></LazyPage></RequirePermission>} />
+                  <Route path="appearance/website" element={<RequirePermission moduleId="appearance"><LazyPage variant="form"><WebsiteSettings /></LazyPage></RequirePermission>} />
+                  <Route path="favicon" element={<RequirePermission moduleId="appearance"><LazyPage variant="form"><FaviconManagement /></LazyPage></RequirePermission>} />
+                  <Route path="appearance/theme" element={<RequirePermission moduleId="appearance"><LazyPage variant="form"><ThemeSettings /></LazyPage></RequirePermission>} />
+                  <Route path="appearance/menus" element={<RequirePermission moduleId="appearance"><LazyPage variant="form"><MenusManager /></LazyPage></RequirePermission>} />
+                  <Route path="payments" element={<RequirePermission moduleId="payments"><LazyPage variant="table"><Payments /></LazyPage></RequirePermission>} />
+                  <Route path="reports" element={<RequirePermission moduleId="reports"><LazyPage variant="dashboard"><Reports /></LazyPage></RequirePermission>} />
+                  <Route path="analytics" element={<RequirePermission moduleId="reports"><LazyPage variant="dashboard"><Analytics /></LazyPage></RequirePermission>} />
+                  <Route path="support" element={<RequirePermission moduleId="support"><LazyPage variant="table"><Support /></LazyPage></RequirePermission>} />
+                  <Route path="integrations" element={<RequirePermission moduleId="settings"><LazyPage variant="cards"><ApiIntegrations /></LazyPage></RequirePermission>} />
+                  <Route path="api-keys" element={<RequirePermission moduleId="settings"><LazyPage variant="cards"><ApiIntegrations /></LazyPage></RequirePermission>} />
+                  <Route path="settings" element={<RequirePermission moduleId="settings"><LazyPage variant="form"><AdminSettings section="general" /></LazyPage></RequirePermission>} />
+                  <Route path="settings/general" element={<RequirePermission moduleId="settings"><LazyPage variant="form"><AdminSettings section="general" /></LazyPage></RequirePermission>} />
+                  <Route path="settings/users" element={<RequirePermission moduleId="settings"><LazyPage variant="form"><AdminSettings section="users" /></LazyPage></RequirePermission>} />
+                  <Route path="settings/security" element={<RequirePermission moduleId="settings"><LazyPage variant="form"><AdminSettings section="security" /></LazyPage></RequirePermission>} />
+                  <Route path="settings/notifications" element={<RequirePermission moduleId="settings"><LazyPage variant="form"><AdminSettings section="notifications" /></LazyPage></RequirePermission>} />
+                  <Route path="settings/integrations" element={<RequirePermission moduleId="settings"><LazyPage variant="cards"><ApiIntegrations /></LazyPage></RequirePermission>} />
                   <Route path="custom-domain" element={<Navigate to="/" replace />} />
                   <Route path="website/domain" element={<Navigate to="/" replace />} />
-                  <Route path="gemini-logo" element={<RequirePermission moduleId="appearance"><LazyPage><GeminiLogoShowcase /></LazyPage></RequirePermission>} />
+                  <Route path="gemini-logo" element={<RequirePermission moduleId="appearance"><LazyPage variant="cards"><GeminiLogoShowcase /></LazyPage></RequirePermission>} />
                   {/* Catch-all redirect to dashboard */}
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Route>

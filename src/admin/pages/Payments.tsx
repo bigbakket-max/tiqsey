@@ -19,7 +19,12 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
 import { useAdminPermission } from '../hooks/useAdminPermission';
-import { AdminModalShell, AdminStatusBadge, TableSkeleton } from '../components/AdminMotion';
+import {
+  AdminModalShell,
+  AdminRefreshingBar,
+  AdminStatusBadge,
+  TableSkeleton,
+} from '../components/AdminMotion';
 import { resolveApiUrl } from '../../utils/appConfig';
 import {
   fetchAdminLiveBookings,
@@ -426,6 +431,7 @@ export default function Payments() {
           </div>
         </div>
 
+        <AdminRefreshingBar active={refreshing && !loading} />
         {loading ? (
           <TableSkeleton rows={6} cols={6} />
         ) : filteredTransactions.length === 0 ? (

@@ -22,6 +22,7 @@ import {
   AdminModalShell,
   AdminStatusBadge,
   TableSkeleton,
+  AdminRefreshingBar,
 } from '../components/AdminMotion';
 import {
   SupportTicket,
@@ -274,6 +275,7 @@ export default function Support() {
           </div>
         </div>
 
+        <AdminRefreshingBar active={refreshing && !loading} />
         {loading ? (
           <TableSkeleton rows={5} cols={6} />
         ) : filteredTickets.length === 0 ? (

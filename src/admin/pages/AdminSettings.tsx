@@ -29,7 +29,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
 import { useAdminPermission } from '../hooks/useAdminPermission';
-import { SkeletonBox } from '../components/AdminMotion';
+import { FormSkeleton } from '../components/AdminMotion';
 import {
   PlatformSettingsConfig,
   AdminRoleKey,
@@ -809,15 +809,7 @@ export default function AdminSettings({ section = 'general' }: AdminSettingsProp
     CURRENCIES.find((c) => c.code === config.defaultCurrency)?.symbol || '€';
 
   if (loading) {
-    return (
-      <div className="space-y-6">
-        <SkeletonBox className="h-10 w-64" />
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <SkeletonBox className="h-80 lg:col-span-2 rounded-2xl" />
-          <SkeletonBox className="h-80 rounded-2xl" />
-        </div>
-      </div>
-    );
+    return <FormSkeleton withHeader withAside />;
   }
 
   return (

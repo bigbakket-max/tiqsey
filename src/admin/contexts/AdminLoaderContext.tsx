@@ -22,6 +22,7 @@ export function AdminLoaderProvider({ children }: { children: React.ReactNode })
   const [phase, setPhase] = useState<LoaderPhase>('idle');
   const delayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const safetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isLoading = loadingCount > 0;
   const showLoader = useCallback(() => setLoadingCount((prev) => prev + 1), []);
@@ -32,6 +33,12 @@ export function AdminLoaderProvider({ children }: { children: React.ReactNode })
       if (finishTimerRef.current) {
         clearTimeout(finishTimerRef.current);
         finishTimerRef.current = null;
+      }
+      if (!safetyTimerRef.current) {
+        safetyTimerRef.current = setTimeout(() => {
+          setLoadingCount(0);
+          safetyTimerRef.current = null;
+        }, 15000);
       }
       if (phase === 'finishing') {
         setPhase('loading');
@@ -45,6 +52,10 @@ export function AdminLoaderProvider({ children }: { children: React.ReactNode })
       if (delayTimerRef.current) {
         clearTimeout(delayTimerRef.current);
         delayTimerRef.current = null;
+      }
+      if (safetyTimerRef.current) {
+        clearTimeout(safetyTimerRef.current);
+        safetyTimerRef.current = null;
       }
       if (phase === 'loading') {
         setPhase('finishing');
@@ -63,6 +74,10 @@ export function AdminLoaderProvider({ children }: { children: React.ReactNode })
       if (finishTimerRef.current) {
         clearTimeout(finishTimerRef.current);
         finishTimerRef.current = null;
+      }
+      if (safetyTimerRef.current && !isLoading) {
+        clearTimeout(safetyTimerRef.current);
+        safetyTimerRef.current = null;
       }
     };
   }, [isLoading, phase]);

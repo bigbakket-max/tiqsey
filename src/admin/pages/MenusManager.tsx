@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
-import { SkeletonBox } from '../components/AdminMotion';
+import { FormSkeleton } from '../components/AdminMotion';
 import {
   NavigationMenusConfig,
   NavigationMenuItem,
@@ -148,12 +148,7 @@ export default function MenusManager() {
   };
 
   if (loading) {
-    return (
-      <div className="space-y-6">
-        <SkeletonBox className="h-10 w-64" />
-        <SkeletonBox className="h-72 rounded-2xl" />
-      </div>
-    );
+    return <FormSkeleton withHeader withAside={false} />;
   }
 
   return (

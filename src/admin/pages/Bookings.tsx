@@ -36,7 +36,7 @@ import CreateOrderModal, {
   type CreateOrderMode,
   type CreatedOrderPayload,
 } from '../components/CreateOrderModal';
-import { TableSkeleton } from '../components/AdminMotion';
+import { AdminRefreshingBar, TableSkeleton } from '../components/AdminMotion';
 import { AdminPagination } from '../components/AdminPagination';
 import { useAdminToast } from '../contexts/AdminToastContext';
 import {
@@ -2465,6 +2465,7 @@ export default function Bookings() {
 
       {/* Row 4: Two-Row Horizontal Order Cards Feed */}
       <div className="flex-1 flex flex-col space-y-3.5">
+        <AdminRefreshingBar active={isRefreshing && bookings.length > 0} />
         {isRefreshing && bookings.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 rounded-xl p-4">
             <TableSkeleton rows={5} cols={4} />

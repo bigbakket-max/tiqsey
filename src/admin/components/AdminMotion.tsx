@@ -7,6 +7,7 @@ import {
   PauseCircle,
   XCircle,
   Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 
 export const ADMIN_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
@@ -472,18 +473,339 @@ export function DashboardSkeleton() {
 }
 
 /**
- * Full-page route skeleton mirroring the single-elevation hairline-divided admin workspace.
- * Eliminates blank screens and jarring spinners during lazy route transitions.
+ * Centralized Form Skeleton matching Tiqsey's 2-column settings/editor layout.
  */
-export function AdminPageSkeleton() {
+export function FormSkeleton({
+  withHeader = true,
+  withAside = true,
+}: {
+  withHeader?: boolean;
+  withAside?: boolean;
+}) {
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      transition={{ duration: 0.2, ease: ADMIN_EASE }}
+      transition={{ duration: 0.18, ease: ADMIN_EASE }}
+      role="status"
+      aria-label="Loading form"
+      className="w-full space-y-5"
+    >
+      {withHeader && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="space-y-2">
+            <SkeletonBox className="h-6 w-52 rounded-lg" />
+            <SkeletonBox className="h-3.5 w-80 max-w-[82vw] rounded-md" />
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <SkeletonBox className="h-9 w-24 rounded-xl" />
+            <SkeletonBox className="h-9 w-32 rounded-xl" />
+          </div>
+        </div>
+      )}
+
+      <div className={`grid grid-cols-1 ${withAside ? 'lg:grid-cols-3' : ''} gap-5`}>
+        <div
+          className={`${
+            withAside ? 'lg:col-span-2' : ''
+          } bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5`}
+        >
+          <div className="space-y-1.5 pb-4 border-b border-slate-100 dark:border-slate-800">
+            <SkeletonBox className="h-4 w-40 rounded-md" />
+            <SkeletonBox className="h-3 w-64 max-w-full rounded-md" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="space-y-2">
+                <SkeletonBox className="h-3 w-24 rounded-md" />
+                <SkeletonBox className="h-10 w-full rounded-xl" />
+              </div>
+            ))}
+          </div>
+          <div className="space-y-2">
+            <SkeletonBox className="h-3 w-28 rounded-md" />
+            <SkeletonBox className="h-24 w-full rounded-xl" />
+          </div>
+        </div>
+
+        {withAside && (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
+            <SkeletonBox className="h-4 w-32 rounded-md" />
+            <SkeletonBox className="h-36 w-full rounded-xl" />
+            <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <SkeletonBox className="h-3.5 w-3/4 rounded-md" />
+              <SkeletonBox className="h-3.5 w-1/2 rounded-md" />
+              <SkeletonBox className="h-9 w-full rounded-xl mt-2" />
+            </div>
+          </div>
+        )}
+      </div>
+    </motion.div>
+  );
+}
+
+/**
+ * Responsive Card Grid Skeleton for banners, coupons, agents, and directory cards.
+ */
+export function CardGridSkeleton({ count = 6 }: { count?: number }) {
+  return (
+    <div
+      role="status"
+      aria-label="Loading items"
+      className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"
+    >
+      {Array.from({ length: count }).map((_, i) => (
+        <div
+          key={i}
+          className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 space-y-4"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-2 flex-1">
+              <SkeletonBox className="h-4 w-2/3 rounded-md" />
+              <SkeletonBox className="h-3 w-1/2 rounded-md" />
+            </div>
+            <SkeletonBox className="h-9 w-9 rounded-xl shrink-0" />
+          </div>
+          <SkeletonBox className="h-24 w-full rounded-xl" />
+          <div className="flex items-center justify-between pt-1">
+            <SkeletonBox className="h-3 w-20 rounded-md" />
+            <SkeletonBox className="h-8 w-20 rounded-lg" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Review Moderation Card List Skeleton matching Reviews.tsx card geometry.
+ */
+export function ReviewListSkeleton({ count = 4 }: { count?: number }) {
+  return (
+    <div role="status" aria-label="Loading reviews" className="space-y-3.5">
+      {Array.from({ length: count }).map((_, i) => (
+        <div
+          key={i}
+          className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3.5"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-2">
+              <SkeletonBox className="h-4 w-44 rounded-md" />
+              <SkeletonBox className="h-3 w-64 max-w-[70vw] rounded-md" />
+            </div>
+            <SkeletonBox className="h-6 w-20 rounded-full shrink-0" />
+          </div>
+          <div className="space-y-2">
+            <SkeletonBox className="h-3.5 w-full rounded-md" />
+            <SkeletonBox className="h-3.5 w-4/5 rounded-md" />
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <SkeletonBox className="h-8 w-24 rounded-lg" />
+            <SkeletonBox className="h-8 w-24 rounded-lg" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Subtle non-destructive top bar rendered on cards/tables during background refreshes.
+ * Preserves existing content so data never disappears or flashes blank.
+ */
+export function AdminRefreshingBar({ active }: { active: boolean }) {
+  return (
+    <AnimatePresence>
+      {active && (
+        <motion.div
+          key="admin-refresh-strip"
+          role="progressbar"
+          aria-label="Refreshing data"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          className="relative h-[2px] w-full bg-[#0b66f5]/12 dark:bg-blue-400/15 overflow-hidden shrink-0"
+        >
+          <div className="absolute inset-0 bg-[#0b66f5] dark:bg-blue-400 rounded-full tiqsey-bar-primary" />
+          <div className="absolute inset-0 bg-[#0b66f5] dark:bg-blue-400 rounded-full tiqsey-bar-secondary" />
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/**
+ * Consistent single-elevation Error Card with a clear Retry action.
+ * Prevents dead ends or blank screens when an admin request or route fails.
+ */
+export function AdminErrorState({
+  title = 'Unable to load content',
+  message = 'Something went wrong while fetching this data. Please try again.',
+  onRetry,
+  retryLabel = 'Retry',
+  compact = false,
+}: {
+  title?: string;
+  message?: string;
+  onRetry?: () => void;
+  retryLabel?: string;
+  compact?: boolean;
+}) {
+  return (
+    <div
+      role="alert"
+      className={`w-full bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl ${
+        compact ? 'p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3' : 'max-w-md mx-auto p-6 text-center'
+      }`}
+    >
+      <div className={compact ? 'flex items-start gap-3 min-w-0' : 'flex flex-col items-center'}>
+        <div
+          className={`${
+            compact ? 'w-9 h-9 rounded-lg' : 'w-11 h-11 rounded-xl mb-3.5'
+          } bg-red-50 dark:bg-red-500/15 text-red-600 dark:text-red-400 border border-red-200/70 dark:border-red-500/30 flex items-center justify-center shrink-0`}
+        >
+          <AlertCircle className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
+        </div>
+        <div className={compact ? 'min-w-0' : 'space-y-1'}>
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">{title}</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{message}</p>
+        </div>
+      </div>
+
+      {onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className={`${
+            compact ? 'shrink-0 self-start sm:self-center' : 'mt-5'
+          } h-9 px-4 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap`}
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
+          <span>{retryLabel}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+export type AdminSkeletonVariant = 'dashboard' | 'table' | 'form' | 'cards' | 'media' | 'detail';
+
+/**
+ * Full-page route skeleton mirroring the target admin page geometry so lazy route
+ * transitions never flash blank or jump in layout.
+ */
+export function AdminPageSkeleton({ variant = 'table' }: { variant?: AdminSkeletonVariant }) {
+  if (variant === 'dashboard') {
+    return (
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.18, ease: ADMIN_EASE }}
+        role="status"
+        aria-label="Loading dashboard"
+        className="w-full space-y-5"
+      >
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-2">
+            <SkeletonBox className="h-6 w-56 rounded-lg" />
+            <SkeletonBox className="h-3.5 w-80 max-w-[78vw] rounded-md" />
+          </div>
+          <SkeletonBox className="h-9 w-32 rounded-xl shrink-0" />
+        </div>
+        <DashboardSkeleton />
+      </motion.div>
+    );
+  }
+
+  if (variant === 'form') {
+    return <FormSkeleton withHeader withAside />;
+  }
+
+  if (variant === 'cards') {
+    return (
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.18, ease: ADMIN_EASE }}
+        role="status"
+        aria-label="Loading section"
+        className="w-full space-y-5"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="space-y-2">
+            <SkeletonBox className="h-6 w-48 rounded-lg" />
+            <SkeletonBox className="h-3.5 w-72 max-w-[80vw] rounded-md" />
+          </div>
+          <SkeletonBox className="h-9 w-32 rounded-xl shrink-0" />
+        </div>
+        <CardGridSkeleton count={6} />
+      </motion.div>
+    );
+  }
+
+  if (variant === 'media') {
+    return (
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.18, ease: ADMIN_EASE }}
+        role="status"
+        aria-label="Loading media library"
+        className="w-full space-y-5"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="space-y-2">
+            <SkeletonBox className="h-6 w-44 rounded-lg" />
+            <SkeletonBox className="h-3.5 w-64 max-w-[80vw] rounded-md" />
+          </div>
+          <SkeletonBox className="h-9 w-28 rounded-xl shrink-0" />
+        </div>
+        <MediaGridSkeleton count={6} />
+      </motion.div>
+    );
+  }
+
+  if (variant === 'detail') {
+    return (
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.18, ease: ADMIN_EASE }}
+        role="status"
+        aria-label="Loading details"
+        className="w-full space-y-5"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <SkeletonBox className="h-8 w-36 rounded-lg" />
+          <div className="flex items-center gap-2">
+            <SkeletonBox className="h-9 w-28 rounded-xl" />
+            <SkeletonBox className="h-9 w-24 rounded-xl" />
+          </div>
+        </div>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+          <SkeletonBox className="h-12 w-full rounded-xl" />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <SkeletonBox key={i} className="h-16 w-full rounded-xl" />
+            ))}
+          </div>
+        </div>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5">
+          <TableSkeleton rows={4} cols={4} />
+        </div>
+      </motion.div>
+    );
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.18, ease: ADMIN_EASE }}
       role="status"
       aria-label="Loading workspace"
-      className="w-full space-y-5 p-4 sm:p-6"
+      className="w-full space-y-5"
     >
       {/* Page header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">

@@ -37,6 +37,7 @@ import {
   resolveAdminBreadcrumbs,
   resolveEffectiveAdminRole,
 } from '../config/navigationConfig';
+import { prefetchAdminRoute } from '../config/routePrefetch';
 
 const SIDEBAR_EXPANDED_STORAGE_KEY = 'tiqsey_admin_sidebar_expanded_v1';
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'tiqsey_admin_sidebar_collapsed_v1';
@@ -304,6 +305,9 @@ export default function AdminLayout() {
           key={item.id}
           to={item.path || '/'}
           end={item.path === '/'}
+          onMouseEnter={() => prefetchAdminRoute(item.path)}
+          onFocus={() => prefetchAdminRoute(item.path)}
+          onTouchStart={() => prefetchAdminRoute(item.path)}
           onClick={() => setMobileMenuOpen(false)}
           title={collapsed ? item.label : undefined}
           aria-current={isActive ? 'page' : undefined}
@@ -437,6 +441,9 @@ export default function AdminLayout() {
                     <NavLink
                       key={child.id}
                       to={child.path}
+                      onMouseEnter={() => prefetchAdminRoute(child.path)}
+                      onFocus={() => prefetchAdminRoute(child.path)}
+                      onTouchStart={() => prefetchAdminRoute(child.path)}
                       onClick={() => setMobileMenuOpen(false)}
                       aria-current={isChildActive ? 'page' : undefined}
                       className={`relative flex items-center gap-2.5 px-2.5 ${
@@ -882,20 +889,17 @@ export default function AdminLayout() {
             </nav>
           </div>
 
-          {/* Page Content with Smooth Animated Route Transitions */}
+          {/* Page Content with Smooth Instant Route Transitions (No Blank Exit Gap) */}
           <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 pb-24 md:pb-8 lg:pt-4 lg:px-5">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={location.pathname}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.18, ease: ADMIN_EASE }}
-                className="w-full min-w-0 min-h-full flex flex-col"
-              >
-                <Outlet />
-              </motion.div>
-            </AnimatePresence>
+            <motion.div
+              key={location.pathname}
+              initial={{ opacity: 0.92, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.16, ease: ADMIN_EASE }}
+              className="w-full min-w-0 min-h-full flex flex-col"
+            >
+              <Outlet />
+            </motion.div>
           </main>
 
           {/* Admin Mobile Bottom Quick-Nav Bar (permission-filtered) */}

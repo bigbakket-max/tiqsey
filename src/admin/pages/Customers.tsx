@@ -24,6 +24,7 @@ import {
   ADMIN_EASE,
   AdminStatusBadge,
   TableSkeleton,
+  AdminRefreshingBar,
 } from '../components/AdminMotion';
 import {
   fetchAdminLiveBookings,
@@ -293,6 +294,7 @@ export default function Customers() {
           </div>
         </div>
 
+        <AdminRefreshingBar active={refreshing && !loading} />
         {loading ? (
           <TableSkeleton rows={6} cols={6} />
         ) : filteredCustomers.length === 0 ? (

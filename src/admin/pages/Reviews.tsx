@@ -19,6 +19,11 @@ import { useAdminToast } from '../contexts/AdminToastContext';
 import { useAdminPermission } from '../hooks/useAdminPermission';
 import { ReferenceBadge } from '../components/ReferenceBadge';
 import {
+  AdminErrorState,
+  AdminRefreshingBar,
+  ReviewListSkeleton,
+} from '../components/AdminMotion';
+import {
   formatReviewDateLabel,
   type ReviewModerationStatus,
   type ReviewPolicyRecord,
@@ -284,20 +289,22 @@ export default function Reviews() {
         </div>
       </div>
 
-      {/* Error State */}
+      {/* Error State with Retry */}
       {error && (
-        <div className="rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 p-4 flex items-center gap-2.5 text-sm text-red-700 dark:text-red-300">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
-        </div>
+        <AdminErrorState
+          compact
+          title="Failed to load reviews"
+          message={error}
+          onRetry={loadReviews}
+        />
       )}
 
+      {/* Non-destructive refreshing bar when switching tabs or searching with existing reviews */}
+      <AdminRefreshingBar active={isLoading && reviews.length > 0} />
+
       {/* List */}
-      {isLoading ? (
-        <div className="py-16 flex flex-col items-center justify-center gap-2 text-slate-400">
-          <Loader2 className="w-6 h-6 animate-spin text-[#0b66f5]" />
-          <span className="text-xs font-medium">Loading reviews...</span>
-        </div>
+      {isLoading && reviews.length === 0 ? (
+        <ReviewListSkeleton count={4} />
       ) : reviews.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 rounded-xl py-16 px-6 text-center">
           <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto mb-3">

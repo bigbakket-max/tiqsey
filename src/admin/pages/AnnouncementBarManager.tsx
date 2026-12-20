@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAdminToast } from '../contexts/AdminToastContext';
+import { FormSkeleton } from '../components/AdminMotion';
 import {
   DEFAULT_ANNOUNCEMENT_BAR_CONFIG,
   DEFAULT_ANNOUNCEMENT_CUSTOM_COLORS,
@@ -459,16 +460,7 @@ export default function AnnouncementBarManager() {
   );
 
   if (loading) {
-    return (
-      <div className="w-full space-y-6">
-        <div className="h-14 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
-        <div className="h-40 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="h-80 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
-          <div className="h-80 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
-        </div>
-      </div>
-    );
+    return <FormSkeleton withHeader withAside />;
   }
 
   return (
