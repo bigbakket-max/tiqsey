@@ -119,7 +119,7 @@ function OrderThumbnail({
       role="img"
       aria-label={`${alt} (${formatBookingStatusLabel(status)})`}
       title={formatBookingStatusLabel(status)}
-      className={`w-12 h-12 shrink-0 rounded-xl flex items-center justify-center transition-colors ${getStatusIconTileClasses(
+      className={`w-12 h-12 shrink-0 rounded-l-xl rounded-r-none flex items-center justify-center transition-colors ${getStatusIconTileClasses(
         status
       )}`}
     >
@@ -2482,9 +2482,9 @@ export default function Bookings() {
               return (
                 <div
                   key={booking.id}
-                  className="flex items-start sm:items-center gap-3 sm:gap-3.5"
+                  className="flex items-center gap-0"
                 >
-                  <div className="pt-2 sm:pt-0 shrink-0">
+                  <div className="-mr-px relative z-10 shrink-0">
                     <OrderThumbnail
                       status={booking.status}
                       alt={booking.attractionName}
