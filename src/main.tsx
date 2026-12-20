@@ -107,7 +107,7 @@ function Root() {
           <WishlistProvider>
             <BlogProvider>
               {isAdminRoute ? (
-                <Suspense fallback={<TiqseyAdminSplash label="Loading Tiqsey Admin..." />}>
+                <Suspense fallback={<TiqseyAdminSplash label="Loading..." />}>
                   <AdminApp basename={getAdminBasePath()} />
                 </Suspense>
               ) : (

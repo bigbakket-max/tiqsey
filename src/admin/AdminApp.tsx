@@ -51,7 +51,7 @@ const Support = lazyWithRetry(() => import('./pages/Support'));
 const ApiIntegrations = lazyWithRetry(() => import('./pages/ApiIntegrations'));
 const AdminSettings = lazyWithRetry(() => import('./pages/AdminSettings'));
 
-function AdminFullScreenFallback({ label = 'Loading Tiqsey Admin...' }: { label?: string }) {
+function AdminFullScreenFallback({ label = 'Loading...' }: { label?: string }) {
   return <TiqseyAdminSplash label={label} />;
 }
 
@@ -78,7 +78,7 @@ function RequireAdmin({ children }: { children: React.ReactNode }) {
   const { user, isAuthReady } = useAuth();
 
   if (!isAuthReady) {
-    return <AdminFullScreenFallback label="Restoring admin session..." />;
+    return <AdminFullScreenFallback label="Loading..." />;
   }
 
   const allowedRoles = new Set(['admin', 'super_admin', 'operations', 'content_editor', 'support']);
@@ -92,7 +92,7 @@ function RequireAdmin({ children }: { children: React.ReactNode }) {
 
   if (!isAdmin) {
     return (
-      <Suspense fallback={<AdminFullScreenFallback label="Loading sign in..." />}>
+      <Suspense fallback={<AdminFullScreenFallback label="Loading..." />}>
         <AdminSignInPage />
       </Suspense>
     );

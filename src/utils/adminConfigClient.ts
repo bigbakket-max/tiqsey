@@ -211,24 +211,49 @@ export interface SupportTicket {
   updatedAt: string;
 }
 
+export interface LiveBookingPassenger {
+  name?: string;
+  firstName?: string;
+  lastName?: string;
+  type?: string;
+  email?: string;
+  phone?: string;
+  phoneCode?: string;
+  gender?: string;
+  dob?: string;
+}
+
 export interface LiveBookingRecord {
   id: string;
   bookingRef: string;
   orderId: string;
+  orderNumber?: string;
+  pnrNumber?: string;
   customerName: string;
   customerEmail: string;
   customerPhone: string;
   createdAt: string;
   attractionId: string;
   attractionName: string;
+  attractionImageUrl?: string;
   variant: string;
   totalPrice: number;
   collectedAmount: number;
   travelers: number;
+  childCount?: number;
   bookingDate: string;
+  timeslot?: string;
   status: string;
   city?: string;
   source?: string;
+  passengers?: LiveBookingPassenger[];
+  notes?: string;
+  vendorName?: string;
+  vendorPayable?: number | string;
+  vendorCurrency?: string;
+  assignedAgentId?: string;
+  assignedAgentName?: string;
+  assignedAgentEmail?: string;
   paymentCurrency?: string;
   paymentPrice?: number;
   paymentSymbol?: string;
@@ -1569,25 +1594,65 @@ function normalizeBookingRecord(raw: any): LiveBookingRecord {
   ).trim();
   const travelers =
     Number(raw?.ticketsCount ?? raw?.tickets_count ?? raw?.travelers ?? raw?.guests ?? 1) || 1;
+  const childCountRaw = Number(raw?.childCount ?? raw?.child_count ?? raw?.children ?? 0);
+  const childCount = Number.isFinite(childCountRaw) && childCountRaw > 0 ? childCountRaw : 0;
+
+  let passengers: LiveBookingPassenger[] | undefined;
+  try {
+    const rawPax = raw?.passengers ?? raw?.passengers_json ?? guest?.passengers;
+    const parsedPax = typeof rawPax === 'string' ? JSON.parse(rawPax) : rawPax;
+    if (Array.isArray(parsedPax) && parsedPax.length > 0) {
+      passengers = parsedPax.map((p: any) => ({
+        name: p?.name ? String(p.name) : undefined,
+        firstName: p?.firstName || p?.first_name ? String(p.firstName || p.first_name) : undefined,
+        lastName: p?.lastName || p?.last_name ? String(p.lastName || p.last_name) : undefined,
+        type: p?.type ? String(p.type) : undefined,
+        email: p?.email ? String(p.email) : undefined,
+        phone: p?.phone ? String(p.phone) : undefined,
+        phoneCode: p?.phoneCode || p?.phone_code ? String(p.phoneCode || p.phone_code) : undefined,
+        gender: p?.gender ? String(p.gender) : undefined,
+        dob: p?.dob ? String(p.dob) : undefined,
+      }));
+    }
+  } catch {
+    // Ignore malformed passengers JSON
+  }
+
+  const orderNumber = raw?.order_number || raw?.orderId ? String(raw.order_number || raw.orderId) : undefined;
+  const pnrNumber = raw?.pnr_number || raw?.bookingRef || raw?.booking_ref ? String(raw.pnr_number || raw.bookingRef || raw.booking_ref) : undefined;
+  const vendorPayableRaw = raw?.vendorPayable ?? raw?.vendor_payable;
 
   return {
     id: String(raw?.id || raw?.bookingRef || raw?.booking_ref || Math.random().toString(36).slice(2)),
     bookingRef: String(raw?.bookingRef || raw?.booking_ref || raw?.pnr_number || raw?.orderId || 'N/A'),
     orderId: String(raw?.orderId || raw?.order_number || raw?.bookingRef || raw?.id || 'N/A'),
+    orderNumber,
+    pnrNumber,
     customerName,
     customerEmail,
     customerPhone,
     createdAt: String(raw?.createdAt || raw?.created_at || new Date().toISOString()),
     attractionId: String(raw?.attractionId || raw?.attraction_id || ''),
     attractionName: String(raw?.attractionName || raw?.attraction_name || raw?.title || 'Tiqsey Experience'),
+    attractionImageUrl: raw?.attractionImageUrl || raw?.attraction_image_url ? String(raw.attractionImageUrl || raw.attraction_image_url) : undefined,
     variant: String(raw?.variant || raw?.optionName || 'Standard Admission'),
     totalPrice,
     collectedAmount,
     travelers,
+    childCount,
     bookingDate: String(raw?.bookingDate || raw?.booking_date || raw?.date || ''),
+    timeslot: raw?.timeslot ? String(raw.timeslot) : undefined,
     status: String(raw?.status || 'confirmed').toLowerCase(),
     city: raw?.city ? String(raw.city) : undefined,
     source: raw?.source ? String(raw.source) : 'Direct Website',
+    passengers,
+    notes: raw?.notes ? String(raw.notes) : undefined,
+    vendorName: raw?.vendorName || raw?.vendor_name ? String(raw.vendorName || raw.vendor_name) : undefined,
+    vendorPayable: vendorPayableRaw !== null && vendorPayableRaw !== undefined && vendorPayableRaw !== '' ? vendorPayableRaw : undefined,
+    vendorCurrency: raw?.vendorCurrency || raw?.vendor_currency ? String(raw.vendorCurrency || raw.vendor_currency) : undefined,
+    assignedAgentId: raw?.assignedAgentId || raw?.assigned_agent_id ? String(raw.assignedAgentId || raw.assigned_agent_id) : undefined,
+    assignedAgentName: raw?.assignedAgentName || raw?.assigned_agent_name ? String(raw.assignedAgentName || raw.assigned_agent_name) : undefined,
+    assignedAgentEmail: raw?.assignedAgentEmail || raw?.assigned_agent_email ? String(raw.assignedAgentEmail || raw.assigned_agent_email) : undefined,
     paymentCurrency: raw?.paymentCurrency || raw?.payment_currency || 'EUR',
     paymentPrice: Number(raw?.paymentPrice ?? raw?.payment_price ?? totalPrice) || totalPrice,
     paymentSymbol: raw?.paymentSymbol || raw?.payment_symbol || '€',

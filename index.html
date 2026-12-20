@@ -94,7 +94,8 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 16px;
+        gap: 14px;
+        animation: tiqsey-boot-content-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
       }
       .tiqsey-boot-icon {
         width: 44px;
@@ -124,64 +125,49 @@
       #tiqsey-boot-label {
         margin: 0;
         font-size: 12px;
+        font-weight: 500;
         line-height: 1.25;
         color: #64748b;
       }
       html.dark #tiqsey-boot-label {
         color: #94a3b8;
       }
-      .tiqsey-boot-track {
-        position: relative;
-        width: 144px;
-        height: 3px;
+      .tiqsey-boot-spinner {
+        width: 22px;
+        height: 22px;
+        margin-top: 2px;
         border-radius: 9999px;
-        background-color: rgba(226, 232, 240, 0.9);
-        overflow: hidden;
-      }
-      html.dark .tiqsey-boot-track {
-        background-color: #1e293b;
-      }
-      .tiqsey-boot-bar-1,
-      .tiqsey-boot-bar-2 {
-        position: absolute;
-        inset: 0;
-        border-radius: 9999px;
-        background-color: #0b66f5;
-        transform-origin: left center;
+        border: 2.25px solid rgba(11, 102, 245, 0.16);
+        border-top-color: #0b66f5;
+        animation: tiqsey-boot-spin 0.78s linear infinite;
         will-change: transform;
       }
-      html.dark .tiqsey-boot-bar-1,
-      html.dark .tiqsey-boot-bar-2 {
-        background-color: #60a5fa;
+      html.dark .tiqsey-boot-spinner {
+        border-color: rgba(96, 165, 250, 0.2);
+        border-top-color: #60a5fa;
       }
-      .tiqsey-boot-bar-1 {
-        animation: tiqsey-boot-bar-primary 1.55s cubic-bezier(0.65, 0.05, 0.36, 1) infinite;
+      @keyframes tiqsey-boot-spin {
+        to { transform: rotate(360deg); }
       }
-      .tiqsey-boot-bar-2 {
-        animation: tiqsey-boot-bar-secondary 1.55s cubic-bezier(0.65, 0.05, 0.36, 1) infinite;
-      }
-      @keyframes tiqsey-boot-bar-primary {
-        0% { transform: translate3d(-10%, 0, 0) scaleX(0.08); }
-        32% { transform: translate3d(18%, 0, 0) scaleX(0.48); }
-        64% { transform: translate3d(78%, 0, 0) scaleX(0.42); }
-        100% { transform: translate3d(110%, 0, 0) scaleX(0.18); }
-      }
-      @keyframes tiqsey-boot-bar-secondary {
-        0%, 42% { transform: translate3d(-35%, 0, 0) scaleX(0.12); }
-        70% { transform: translate3d(22%, 0, 0) scaleX(0.36); }
-        100% { transform: translate3d(115%, 0, 0) scaleX(0.2); }
+      @keyframes tiqsey-boot-content-in {
+        from { opacity: 0.92; transform: translate3d(0, 4px, 0); }
+        to { opacity: 1; transform: translate3d(0, 0, 0); }
       }
       @media (prefers-reduced-motion: reduce) {
         #tiqsey-boot-splash {
           transition: opacity 150ms linear, visibility 150ms linear;
         }
-        .tiqsey-boot-bar-1 {
+        .tiqsey-boot-inner {
           animation: none;
-          transform: translate3d(0, 0, 0) scaleX(0.6);
-          opacity: 0.8;
         }
-        .tiqsey-boot-bar-2 {
-          display: none;
+        .tiqsey-boot-spinner {
+          animation: none;
+          border-color: rgba(11, 102, 245, 0.28);
+          border-top-color: #0b66f5;
+        }
+        html.dark .tiqsey-boot-spinner {
+          border-color: rgba(96, 165, 250, 0.28);
+          border-top-color: #60a5fa;
         }
       }
     </style>
@@ -204,7 +190,7 @@
     <meta name="p:domain_verify" content="d3f19f2e5a72ecf2bc9d0d99659197ca" />
   </head>
   <body>
-    <div id="tiqsey-boot-splash" role="status" aria-label="Loading Tiqsey Admin...">
+    <div id="tiqsey-boot-splash" role="status" aria-live="polite" aria-label="Loading Tiqsey Admin">
       <div class="tiqsey-boot-inner">
         <div class="tiqsey-boot-icon" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -216,12 +202,9 @@
         </div>
         <div class="tiqsey-boot-copy">
           <p class="tiqsey-boot-title">Tiqsey Admin</p>
-          <p id="tiqsey-boot-label">Loading Tiqsey Admin...</p>
+          <p id="tiqsey-boot-label">Loading...</p>
         </div>
-        <div class="tiqsey-boot-track" aria-hidden="true">
-          <div class="tiqsey-boot-bar-1"></div>
-          <div class="tiqsey-boot-bar-2"></div>
-        </div>
+        <div class="tiqsey-boot-spinner" aria-hidden="true"></div>
       </div>
     </div>
     <div id="root"></div>
