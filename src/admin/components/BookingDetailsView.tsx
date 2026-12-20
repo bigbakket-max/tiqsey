@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   ArrowLeft, Copy, MoreVertical, AlertTriangle, User, Layers, Wallet, Receipt, Mail, Phone, MapPin, 
   Calendar, Clock, ChevronDown, ChevronUp, Plus, Ticket, Edit, CheckCircle2, 
@@ -173,6 +174,7 @@ export default function BookingDetailsView({
   onAssignAgent,
 }: BookingDetailsViewProps) {
   const { user: currentUser } = useAuth();
+  const navigate = useNavigate();
   const {
     isSuperAdmin,
     canEdit: canEditBookings,
@@ -3077,7 +3079,13 @@ export default function BookingDetailsView({
               </h3>
               <button
                 type="button"
-                onClick={() => setShowManageAllotmentModal(true)}
+                onClick={() =>
+                  navigate(
+                    `/bookings/${encodeURIComponent(
+                      normalizeOrderId(booking.order_number || booking.orderId, booking.id)
+                    )}/allotment`
+                  )
+                }
                 className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-semibold shadow-2xs inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
               >
                 Manage Allotment
@@ -3114,7 +3122,13 @@ export default function BookingDetailsView({
               <div className="flex items-center gap-3 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => setShowManageAllotmentModal(true)}
+                  onClick={() =>
+                    navigate(
+                      `/bookings/${encodeURIComponent(
+                        normalizeOrderId(booking.order_number || booking.orderId, booking.id)
+                      )}/allotment`
+                    )
+                  }
                   className="px-3 py-1.5 rounded-md border border-[#7fb3d5] dark:border-sky-500/50 bg-[#edf5fb] dark:bg-sky-950/35 text-[#0f3d5e] dark:text-sky-200 text-xs font-medium cursor-pointer hover:bg-[#e1eff9] dark:hover:bg-sky-950/55 transition-colors"
                 >
                   Activities
