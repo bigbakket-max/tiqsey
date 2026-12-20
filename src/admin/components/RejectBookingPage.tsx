@@ -229,7 +229,7 @@ export default function RejectBookingPage({
   };
 
   return (
-    <div className="w-full max-w-[1440px] mx-auto pb-24 md:pb-16 px-1 sm:px-4 md:px-6 font-sans text-slate-800 dark:text-slate-100">
+    <div className="w-full min-w-0 pb-24 md:pb-16 px-1 sm:px-4 md:px-6 font-sans text-slate-800 dark:text-slate-100">
       {/* Page Title Bar */}
       <div className="flex items-center justify-between gap-3 mb-5">
         <div className="flex items-center gap-3">

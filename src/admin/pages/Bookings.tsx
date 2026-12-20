@@ -1966,7 +1966,7 @@ export default function Bookings() {
 
   return (
     <div
-      className={`w-full max-w-[1440px] mx-auto flex-1 flex flex-col space-y-5 font-sans ${
+      className={`w-full min-w-0 flex-1 flex flex-col space-y-5 font-sans ${
         paginatedBookings.length === 0 && !(isRefreshing && bookings.length === 0)
           ? 'pb-4 md:pb-2'
           : 'pb-20 md:pb-10'

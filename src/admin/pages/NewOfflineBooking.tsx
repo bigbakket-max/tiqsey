@@ -709,7 +709,7 @@ export default function NewOfflineBooking() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="w-full max-w-[1440px] mx-auto pb-16 space-y-4 font-sans"
+      className="w-full min-w-0 pb-16 space-y-4 font-sans"
     >
       {/* Breadcrumb & Header */}
       <div className="space-y-1.5">

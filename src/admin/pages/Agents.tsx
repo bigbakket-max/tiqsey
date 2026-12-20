@@ -801,7 +801,7 @@ export default function Agents() {
   );
 
   return (
-    <div className="space-y-5 max-w-[1440px] mx-auto">
+    <div className="w-full min-w-0 space-y-5">
       {/* Page Header */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="min-w-0">

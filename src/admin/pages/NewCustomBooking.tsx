@@ -670,7 +670,7 @@ export default function NewCustomBooking() {
   };
 
   return (
-    <div className="w-full max-w-[1440px] mx-auto pb-16 space-y-4 font-sans">
+    <div className="w-full min-w-0 pb-16 space-y-4 font-sans">
       {/* Breadcrumb & Header */}
       <div className="space-y-1.5">
         <nav
