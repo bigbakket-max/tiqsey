@@ -2908,10 +2908,13 @@ export default function BookingDetailsView({
         );
       })()}
 
-      {/* 10. VENDOR INFORMATION CARD */}
+      {/* 10. VENDOR INFORMATION & VOUCHERS (MERGED CARD) */}
       {(() => {
         const fallbackCurr = booking.vendorCurrency || booking.paymentCurrency || 'USD';
-        const rawPayable = booking.vendorPayable && booking.vendorPayable !== '--' ? String(booking.vendorPayable).trim() : '';
+        const rawPayable =
+          booking.vendorPayable && booking.vendorPayable !== '--'
+            ? String(booking.vendorPayable).trim()
+            : '';
         let formattedVendorPayable = `${fallbackCurr} 0.00`;
         if (rawPayable) {
           const match = rawPayable.match(/^([A-Za-z]{3})?\s*(-?[\d,]+(?:\.\d+)?)$/);
@@ -2919,7 +2922,10 @@ export default function BookingDetailsView({
             const curr = (match[1] || fallbackCurr).toUpperCase();
             const num = parseFloat(match[2].replace(/,/g, ''));
             formattedVendorPayable = Number.isFinite(num)
-              ? `${curr} ${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+              ? `${curr} ${num.toLocaleString('en-US', {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}`
               : rawPayable;
           } else {
             formattedVendorPayable = rawPayable;
@@ -2927,97 +2933,10 @@ export default function BookingDetailsView({
         }
         const hasVendor = Boolean(booking.vendorName);
 
-        return (
-          <section
-            aria-label="Vendor information"
-            className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
-          >
-            <div className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-[18px] h-[18px]" />
-                </span>
-                <div className="min-w-0">
-                  <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
-                    Vendor Information
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-1.5">
-                    <span>Total payable:</span>
-                    <span className="font-mono tabular-nums font-medium text-slate-700 dark:text-slate-300">
-                      {formattedVendorPayable}
-                    </span>
-                  </p>
-                </div>
-              </div>
-
-              {allowEdit && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllocateVendorModal(true)}
-                  className={
-                    hasVendor
-                      ? 'h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0'
-                      : 'h-9 px-3.5 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0'
-                  }
-                >
-                  {!hasVendor && <Plus className="w-3.5 h-3.5" />}
-                  {hasVendor ? 'Update Vendor' : 'Allocate Vendor'}
-                </button>
-              )}
-            </div>
-
-            {hasVendor ? (
-              <dl className="grid grid-cols-1 sm:grid-cols-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30">
-                <div className="px-5 sm:px-6 py-4 min-w-0">
-                  <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    Allocated Vendor
-                  </dt>
-                  <dd className="mt-1 text-sm font-semibold text-slate-900 dark:text-white truncate">
-                    {booking.vendorName}
-                  </dd>
-                </div>
-                <div className="px-5 sm:px-6 py-4 border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 min-w-0">
-                  <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    Payable Amount
-                  </dt>
-                  <dd className="mt-1 text-sm font-semibold font-mono tabular-nums text-slate-900 dark:text-white">
-                    {formattedVendorPayable}
-                  </dd>
-                </div>
-                <div className="px-5 sm:px-6 py-4 border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 min-w-0">
-                  <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    Allocation Status
-                  </dt>
-                  <dd className="mt-1">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Assigned
-                    </span>
-                  </dd>
-                </div>
-              </dl>
-            ) : (
-              <div className="px-5 sm:px-6 py-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                    No vendor allocated yet
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Assign a vendor to track fulfillment and payable amounts for this booking.
-                  </p>
-                </div>
-                <span className="text-xs font-medium text-slate-400 dark:text-slate-500 shrink-0">
-                  Unassigned
-                </span>
-              </div>
-            )}
-          </section>
+        const requiredTravelers = Math.max(
+          1,
+          booking.travelers || booking.passengers?.length || 1
         );
-      })()}
-
-      {/* 11. VOUCHERS & MANAGE ALLOTMENT CARD */}
-      {(() => {
-        const requiredTravelers = Math.max(1, booking.travelers || booking.passengers?.length || 1);
         const hasGroupVoucher = allottedVouchers.some((v) =>
           v.assignedTo.toLowerCase().includes('all travelers')
         );
@@ -3029,98 +2948,173 @@ export default function BookingDetailsView({
             : Math.min(100, Math.round((allottedVouchers.length / requiredTravelers) * 100));
         const isAllotmentDone = allotmentPct >= 100;
         const completedEvents = isAllotmentDone ? 1 : 0;
+        const allotmentPath = `/bookings/${encodeURIComponent(
+          normalizeOrderId(booking.order_number || booking.orderId, booking.id)
+        )}/allotment`;
 
         return (
           <section
-            aria-label="Vouchers and allotment"
+            aria-label="Vendor information and vouchers"
             className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
           >
-            {/* Header Row */}
-            <div className="px-5 sm:px-6 pt-5 pb-4 flex items-center justify-between gap-3">
-              <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
-                Vouchers
-              </h3>
-              <button
-                type="button"
-                onClick={() =>
-                  navigate(
-                    `/bookings/${encodeURIComponent(
-                      normalizeOrderId(booking.order_number || booking.orderId, booking.id)
-                    )}/allotment`
-                  )
-                }
-                className="h-9 px-3.5 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] active:scale-[0.98] text-white text-xs font-semibold shadow-xs inline-flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40"
-              >
-                Manage Allotment
-              </button>
-            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 dark:divide-slate-800">
+              {/* Left Pane: Vendor Information */}
+              <div className="flex flex-col min-w-0">
+                <div className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                      <ShieldCheck className="w-[18px] h-[18px]" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                        Vendor Information
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                        <span>Total payable:</span>
+                        <span className="font-mono tabular-nums font-medium text-slate-700 dark:text-slate-300">
+                          {formattedVendorPayable}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
 
-            {/* Circular Progress & Status Row */}
-            <div className="px-5 sm:px-6 pb-5 flex items-center gap-3.5">
-              <AllotmentProgressRing percentage={allotmentPct} size={46} strokeWidth={4.2} />
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-slate-900 dark:text-white leading-tight">
-                  {completedEvents} {completedEvents === 1 ? 'Event' : 'Events'} Completed
-                </p>
-                <p
-                  className={`text-xs font-medium mt-0.5 leading-tight ${
-                    isAllotmentDone
-                      ? 'text-[#00b074]'
-                      : allottedVouchers.length > 0
-                      ? 'text-[#0b66f5] dark:text-blue-400'
-                      : 'text-amber-600 dark:text-amber-400'
-                  }`}
-                >
-                  {isAllotmentDone
-                    ? 'Allotment Completed!'
-                    : allottedVouchers.length > 0
-                    ? `${allottedVouchers.length} of ${requiredTravelers} allotted`
-                    : 'Allotment Pending'}
-                </p>
+                  {allowEdit && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllocateVendorModal(true)}
+                      className={
+                        hasVendor
+                          ? 'h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0'
+                          : 'h-9 px-3.5 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0'
+                      }
+                    >
+                      {!hasVendor && <Plus className="w-3.5 h-3.5" />}
+                      {hasVendor ? 'Update Vendor' : 'Allocate Vendor'}
+                    </button>
+                  )}
+                </div>
+
+                {hasVendor ? (
+                  <dl className="flex-1 grid grid-cols-1 sm:grid-cols-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30">
+                    <div className="px-5 sm:px-6 py-4 min-w-0">
+                      <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Allocated Vendor
+                      </dt>
+                      <dd className="mt-1 text-sm font-semibold text-slate-900 dark:text-white truncate">
+                        {booking.vendorName}
+                      </dd>
+                    </div>
+                    <div className="px-5 sm:px-6 py-4 border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 min-w-0">
+                      <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Payable Amount
+                      </dt>
+                      <dd className="mt-1 text-sm font-semibold font-mono tabular-nums text-slate-900 dark:text-white">
+                        {formattedVendorPayable}
+                      </dd>
+                    </div>
+                    <div className="px-5 sm:px-6 py-4 border-t sm:border-t-0 sm:border-l border-slate-200/70 dark:border-slate-800 min-w-0">
+                      <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Allocation Status
+                      </dt>
+                      <dd className="mt-1">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Assigned
+                        </span>
+                      </dd>
+                    </div>
+                  </dl>
+                ) : (
+                  <div className="flex-1 px-5 sm:px-6 py-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                        No vendor allocated yet
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Assign a vendor to track fulfillment and payable amounts for this booking.
+                      </p>
+                    </div>
+                    <span className="text-xs font-medium text-slate-400 dark:text-slate-500 shrink-0">
+                      Unassigned
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Right Pane: Vouchers & Allotment */}
+              <div className="flex flex-col min-w-0">
+                <div className="px-5 sm:px-6 py-4 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <AllotmentProgressRing percentage={allotmentPct} size={38} strokeWidth={3.8} />
+                    <div className="min-w-0">
+                      <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                        Vouchers
+                      </h3>
+                      <p
+                        className={`text-xs font-medium mt-0.5 leading-tight ${
+                          isAllotmentDone
+                            ? 'text-[#00b074]'
+                            : allottedVouchers.length > 0
+                            ? 'text-[#0b66f5] dark:text-blue-400'
+                            : 'text-amber-600 dark:text-amber-400'
+                        }`}
+                      >
+                        {completedEvents} {completedEvents === 1 ? 'Event' : 'Events'} Completed ·{' '}
+                        {isAllotmentDone
+                          ? 'Allotment Completed!'
+                          : allottedVouchers.length > 0
+                          ? `${allottedVouchers.length} of ${requiredTravelers} allotted`
+                          : 'Allotment Pending'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate(allotmentPath)}
+                    className="h-9 px-3.5 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] active:scale-[0.98] text-white text-xs font-semibold shadow-xs inline-flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40"
+                  >
+                    Manage Allotment
+                  </button>
+                </div>
+
+                <div className="flex-1 px-5 sm:px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30 flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => navigate(allotmentPath)}
+                      className="px-3 py-1.5 rounded-md border border-[#7fb3d5] dark:border-sky-500/50 bg-[#edf5fb] dark:bg-sky-950/35 text-[#0f3d5e] dark:text-sky-200 text-xs font-medium cursor-pointer hover:bg-[#e1eff9] dark:hover:bg-sky-950/55 transition-colors"
+                    >
+                      Activities
+                    </button>
+                    <span
+                      className={`text-xs font-medium ${
+                        isAllotmentDone
+                          ? 'text-[#00b074]'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {isAllotmentDone
+                        ? 'All Events Completed'
+                        : allottedVouchers.length > 0
+                        ? `${allottedVouchers.length} voucher${
+                            allottedVouchers.length === 1 ? '' : 's'
+                          } assigned`
+                        : 'No vouchers allotted yet'}
+                    </span>
+                  </div>
+
+                  {allottedVouchers.length > 0 && (
+                    <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                      {allottedVouchers.length} allotted
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
-            {/* Category Tab & Summary Row */}
-            <div className="px-5 sm:px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-3 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate(
-                      `/bookings/${encodeURIComponent(
-                        normalizeOrderId(booking.order_number || booking.orderId, booking.id)
-                      )}/allotment`
-                    )
-                  }
-                  className="px-3 py-1.5 rounded-md border border-[#7fb3d5] dark:border-sky-500/50 bg-[#edf5fb] dark:bg-sky-950/35 text-[#0f3d5e] dark:text-sky-200 text-xs font-medium cursor-pointer hover:bg-[#e1eff9] dark:hover:bg-sky-950/55 transition-colors"
-                >
-                  Activities
-                </button>
-                <span
-                  className={`text-xs font-medium ${
-                    isAllotmentDone
-                      ? 'text-[#00b074]'
-                      : 'text-slate-500 dark:text-slate-400'
-                  }`}
-                >
-                  {isAllotmentDone
-                    ? 'All Events Completed'
-                    : allottedVouchers.length > 0
-                    ? `${allottedVouchers.length} voucher${allottedVouchers.length === 1 ? '' : 's'} assigned`
-                    : 'No vouchers allotted yet'}
-                </span>
-              </div>
-
-              {allottedVouchers.length > 0 && (
-                <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
-                  {allottedVouchers.length} allotted
-                </span>
-              )}
-            </div>
-
-            {/* Compact List of Allotted Vouchers */}
+            {/* Full-Width Compact List of Allotted Vouchers */}
             {allottedVouchers.length > 0 && (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-950/20">
                 {allottedVouchers.map((voucher) => (
                   <div
                     key={voucher.id}
