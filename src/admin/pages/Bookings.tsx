@@ -1700,6 +1700,56 @@ export default function Bookings() {
     return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700';
   };
 
+  const getStatusBarClasses = (rawStatus: string): { track: string; fill: string } => {
+    const norm = normalizeBookingStatus(rawStatus);
+    if (rawStatus === 'payment_due' || norm === 'pending') {
+      return {
+        track: 'bg-amber-100/90 dark:bg-amber-500/20',
+        fill: 'bg-amber-500 dark:bg-amber-400',
+      };
+    }
+    if (norm === 'confirmed') {
+      return {
+        track: 'bg-emerald-100/90 dark:bg-emerald-500/20',
+        fill: 'bg-emerald-500 dark:bg-emerald-400',
+      };
+    }
+    if (norm === 'completed') {
+      return {
+        track: 'bg-sky-100/90 dark:bg-sky-500/20',
+        fill: 'bg-sky-500 dark:bg-sky-400',
+      };
+    }
+    if (norm === 'voucher_sent') {
+      return {
+        track: 'bg-indigo-100/90 dark:bg-indigo-500/20',
+        fill: 'bg-indigo-500 dark:bg-indigo-400',
+      };
+    }
+    if (norm === 'refunded') {
+      return {
+        track: 'bg-purple-100/90 dark:bg-purple-500/20',
+        fill: 'bg-purple-500 dark:bg-purple-400',
+      };
+    }
+    if (norm === 'cancelled') {
+      return {
+        track: 'bg-red-100/90 dark:bg-red-500/20',
+        fill: 'bg-red-500 dark:bg-red-400',
+      };
+    }
+    if (norm === 'rejected') {
+      return {
+        track: 'bg-orange-100/90 dark:bg-orange-500/20',
+        fill: 'bg-orange-500 dark:bg-orange-400',
+      };
+    }
+    return {
+      track: 'bg-slate-200/80 dark:bg-slate-800',
+      fill: 'bg-slate-500 dark:bg-slate-400',
+    };
+  };
+
   const formatDisplayStatus = (rawStatus: string) => {
     if (rawStatus === 'payment_due') return 'Payment Due';
     if (rawStatus === 'partial_paid') return 'Partial Paid';
@@ -2553,25 +2603,26 @@ export default function Bookings() {
                           </span>
                         </div>
 
-                        <div
-                          className="h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden"
-                          role="progressbar"
-                          aria-valuenow={paidPercent}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          aria-label="Payment progress"
-                        >
-                          <div
-                            className={`h-full rounded-full transition-all duration-300 ${
-                              paidPercent >= 100
-                                ? 'bg-emerald-600'
-                                : paidPercent > 0
-                                ? 'bg-amber-500'
-                                : 'bg-transparent'
-                            }`}
-                            style={{ width: `${paidPercent}%` }}
-                          />
-                        </div>
+                        {(() => {
+                          const statusBar = getStatusBarClasses(booking.status);
+                          return (
+                            <div
+                              className={`h-1.5 w-full rounded-full overflow-hidden ${statusBar.track}`}
+                              role="progressbar"
+                              aria-valuenow={paidPercent}
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                              aria-label="Payment progress"
+                            >
+                              <div
+                                className={`h-full rounded-full transition-all duration-300 ${
+                                  paidPercent > 0 ? statusBar.fill : 'bg-transparent'
+                                }`}
+                                style={{ width: `${paidPercent}%` }}
+                              />
+                            </div>
+                          );
+                        })()}
 
                         <div className="flex items-center justify-between text-[11px] font-medium">
                           <span className="text-slate-400 dark:text-slate-500">Paid</span>
