@@ -50,6 +50,7 @@ const VendorsPage = lazyWithRetry(() => import('./pages/VendorsPage'));
 const VendorFormPage = lazyWithRetry(() => import('./pages/VendorFormPage'));
 const CouponsManager = lazyWithRetry(() => import('./pages/CouponsManager'));
 const WebsiteSettings = lazyWithRetry(() => import('./pages/WebsiteSettings'));
+const WebsiteModulePage = lazyWithRetry(() => import('./pages/WebsiteModulePage'));
 const ThemeSettings = lazyWithRetry(() => import('./pages/ThemeSettings'));
 const MenusManager = lazyWithRetry(() => import('./pages/MenusManager'));
 const Payments = lazyWithRetry(() => import('./pages/Payments'));
@@ -259,6 +260,17 @@ export default function AdminApp({ basename }: AdminAppProps = {}) {
                   <Route path="blog/new" element={<RequirePermission moduleId="content"><LazyPage variant="form"><BlogPostForm /></LazyPage></RequirePermission>} />
                   <Route path="blog/:id" element={<RequirePermission moduleId="content"><LazyPage variant="form"><BlogPostForm /></LazyPage></RequirePermission>} />
                   <Route path="storage" element={<RequirePermission moduleId="content"><LazyPage variant="media"><StorageManager /></LazyPage></RequirePermission>} />
+                  <Route path="website/builder" element={<RequirePermission moduleId="appearance"><LazyPage variant="table"><WebsiteModulePage moduleKey="builder" /></LazyPage></RequirePermission>} />
+                  <Route path="website/attractions" element={<RequirePermission moduleId="appearance"><LazyPage variant="table"><WebsiteModulePage moduleKey="attractions" /></LazyPage></RequirePermission>} />
+                  <Route path="website/attractions-page" element={<RequirePermission moduleId="appearance"><LazyPage variant="table"><WebsiteModulePage moduleKey="attractions-page" /></LazyPage></RequirePermission>} />
+                  <Route path="website/collections" element={<RequirePermission moduleId="appearance"><LazyPage variant="table"><WebsiteModulePage moduleKey="collections" /></LazyPage></RequirePermission>} />
+                  <Route path="website/destinations" element={<RequirePermission moduleId="appearance"><LazyPage variant="table"><WebsiteModulePage moduleKey="destinations" /></LazyPage></RequirePermission>} />
+                  <Route path="website/destination-pages" element={<RequirePermission moduleId="appearance"><LazyPage variant="table"><WebsiteModulePage moduleKey="destination-pages" /></LazyPage></RequirePermission>} />
+                  <Route path="website/dynamic-landing-pages" element={<RequirePermission moduleId="appearance"><LazyPage variant="table"><WebsiteModulePage moduleKey="dynamic-landing-pages" /></LazyPage></RequirePermission>} />
+                  <Route path="website/categories" element={<RequirePermission moduleId="appearance"><LazyPage variant="table"><WebsiteModulePage moduleKey="category" /></LazyPage></RequirePermission>} />
+                  <Route path="website/category" element={<Navigate to="/website/categories" replace />} />
+                  <Route path="website/review-pages" element={<RequirePermission moduleId="appearance"><LazyPage variant="table"><WebsiteModulePage moduleKey="review-pages" /></LazyPage></RequirePermission>} />
+                  <Route path="website/facebook-enquiries" element={<RequirePermission moduleId="appearance"><LazyPage variant="table"><WebsiteModulePage moduleKey="facebook-enquiries" /></LazyPage></RequirePermission>} />
                   <Route path="appearance/website" element={<RequirePermission moduleId="appearance"><LazyPage variant="form"><WebsiteSettings /></LazyPage></RequirePermission>} />
                   <Route path="favicon" element={<RequirePermission moduleId="appearance"><LazyPage variant="form"><FaviconManagement /></LazyPage></RequirePermission>} />
                   <Route path="appearance/theme" element={<RequirePermission moduleId="appearance"><LazyPage variant="form"><ThemeSettings /></LazyPage></RequirePermission>} />
