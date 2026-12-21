@@ -866,6 +866,12 @@ export function resolveAdminBreadcrumbs(
           } else if (normalized.endsWith('/new')) {
             crumbs.push({ name: 'New Activity', path: normalized });
           }
+        } else if (matchedChild.id === 'accounts-vendors') {
+          if (normalized.endsWith('/new')) {
+            crumbs.push({ name: 'New Vendor', path: normalized });
+          } else if (normalized.endsWith('/edit')) {
+            crumbs.push({ name: 'Edit Vendor', path: normalized });
+          }
         } else if (matchedChild.id === 'bookings-orders') {
           if (normalized.endsWith('/new-offline')) {
             crumbs.push({ name: 'New Offline Booking', path: normalized });

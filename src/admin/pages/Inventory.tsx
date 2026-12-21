@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { useAdminLoader } from "../contexts/AdminLoaderContext";
 import { useAdminPermission } from "../hooks/useAdminPermission";
 import { resolveApiUrl, buildLiveSiteUrl } from "../../utils/appConfig";
+import { exportRowsToCsv } from "../../utils/adminConfigClient";
 import { WysiwygEditor, TabbedWysiwygEditor } from "../components/WysiwygEditor";
 import { AdminPagination } from "../components/AdminPagination";
 import {
@@ -52,7 +53,8 @@ import {
   RefreshCw,
   ArrowUpRight,
   Film,
-  FolderOpen
+  FolderOpen,
+  Download
 } from "lucide-react";
 import { POPULAR_ATTRACTIONS, syncCustomAttractions, deduplicateAttractions, refreshAttractionsFromServer } from "../../data/mockData";
 import { uploadAndOptimizeImage, uploadMediaFile, uploadMultipleMediaFiles } from "../../utils/imageUpload";
@@ -2024,38 +2026,106 @@ export default function Inventory() {
     }).catch(() => {});
   };
 
+  const handleExportProductsCsv = () => {
+    if (filteredAndSortedAttractions.length === 0) {
+      triggerInventoryToast("No products match the current filters to export.", "error");
+      return;
+    }
+    const headers = [
+      "Product ID",
+      "Name",
+      "City",
+      "Region",
+      "Category",
+      "Booking Mode",
+      "Currency",
+      "Base Price",
+      "Discount Price",
+      "Rating",
+      "Status",
+      "Live URL",
+    ];
+    const rows = filteredAndSortedAttractions.map((attr) => {
+      const vars = (attr.variants || []).filter(Boolean);
+      const hasAffiliate = vars.length > 0
+        ? vars.some((v) => v?.bookingMode === "affiliate")
+        : attr.bookingMode === "affiliate";
+      const hasManual = vars.length > 0
+        ? vars.some((v) => v?.bookingMode !== "affiliate")
+        : attr.bookingMode !== "affiliate";
+      const modeLabel = hasAffiliate && hasManual ? "Mixed" : hasAffiliate ? "Affiliate" : "Manual";
+      return [
+        getDisplayProductId(attr),
+        attr.name,
+        attr.city,
+        attr.region,
+        attr.category,
+        modeLabel,
+        (attr.currency || "EUR").toUpperCase(),
+        attr.price.toFixed(2),
+        attr.discountPrice && attr.discountPrice > 0 ? attr.discountPrice.toFixed(2) : "",
+        String(attr.rating || 4.8),
+        attr.isAvailable !== false ? "Active" : "Paused",
+        buildLiveSiteUrl(`/attraction/${encodeURIComponent(attr.customSlug || attr.id)}`),
+      ];
+    });
+    exportRowsToCsv("products-catalog.csv", headers, rows);
+    triggerInventoryToast(`Exported ${rows.length} product(s) to CSV.`, "success");
+  };
+
+  const hasActiveFilters =
+    selectedCategory !== "All" ||
+    selectedRegion !== "All" ||
+    selectedLocation !== "All" ||
+    bookingModeFilter !== "all" ||
+    statusTab !== "all" ||
+    Boolean(searchQuery);
+
+  const handleResetAllFilters = () => {
+    setSelectedCategory("All");
+    setSelectedRegion("All");
+    setSelectedLocation("All");
+    setBookingModeFilter("all");
+    setStatusTab("all");
+    setSearchQuery("");
+  };
+
   const inventoryTable = useMemo(() => {
     const isAllSelected = paginatedAttractions.length > 0 && paginatedAttractions.every(a => selectedProductIds.includes(a.id));
     const isSomeSelected = selectedProductIds.length > 0;
+    const currentSortValue = `${sortBy}:${sortOrder}`;
 
     return (
       <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs relative">
-        {/* Status Tabs Bar */}
-        <div className="px-3 sm:px-6 pt-4 sm:pt-5 pb-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+        {/* Status Underline Tabs Bar */}
+        <div className="px-4 sm:px-6 border-b border-slate-200/80 dark:border-slate-800">
+          <div className="flex items-center gap-5 sm:gap-6 overflow-x-auto no-scrollbar">
             {[
               { id: 'all', label: 'All Products', count: stats.total },
               { id: 'active', label: 'Active', count: stats.activeCount },
-              { id: 'unavailable', label: 'Unavailable', count: stats.unavailableCount },
+              { id: 'unavailable', label: 'Paused', count: stats.unavailableCount },
               { id: 'deals', label: 'Hot Deals', count: stats.promotions },
-              { id: 'manual', label: 'Manual Checkout', count: stats.manualCount },
-              { id: 'affiliate', label: 'Affiliate Partner', count: stats.affiliateCount }
+              { id: 'manual', label: 'Manual', count: stats.manualCount },
+              { id: 'affiliate', label: 'Affiliate', count: stats.affiliateCount }
             ].map(tab => {
               const isActive = statusTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setStatusTab(tab.id as any)}
-                  className={`flex items-center gap-2 px-3 py-2 sm:py-1.5 min-h-[36px] rounded-xl text-xs font-bold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
-                    isActive 
-                      ? 'bg-blue-600 text-white shadow-xs' 
-                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200/80 dark:border-slate-800'
+                  onClick={() => {
+                    setStatusTab(tab.id as any);
+                    if (bookingModeFilter !== "all") setBookingModeFilter("all");
+                  }}
+                  className={`relative flex items-center gap-1.5 py-3.5 text-xs sm:text-[13px] transition-colors cursor-pointer whitespace-nowrap shrink-0 border-b-2 -mb-px ${
+                    isActive
+                      ? 'border-[#0b66f5] text-[#0b66f5] dark:border-sky-400 dark:text-sky-400 font-semibold'
+                      : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
                   }`}
                 >
                   <span>{tab.label}</span>
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums ${
-                    isActive ? 'bg-white/20 text-white font-black' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                  <span className={`text-[11px] font-mono tabular-nums ${
+                    isActive ? 'text-[#0b66f5]/80 dark:text-sky-400/80 font-semibold' : 'text-slate-400 dark:text-slate-500'
                   }`}>
                     {tab.count}
                   </span>
@@ -2065,31 +2135,32 @@ export default function Inventory() {
           </div>
         </div>
 
-        {/* Filter and Search Bar */}
-        <div className="p-3 sm:p-5 border-b border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+        {/* Filter, Search & Sort Toolbar */}
+        <div className="p-3.5 sm:px-6 sm:py-4 border-b border-slate-100 dark:border-slate-800/80 flex flex-col xl:flex-row gap-2.5 items-stretch xl:items-center justify-between">
           {/* Search Input with Clear Button */}
-          <div className="relative flex-1 lg:max-w-md">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+          <div className="relative flex-1 xl:max-w-sm">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
             <input
               type="text"
-              placeholder="Search product name, ID, city, or category..."
+              placeholder="Search name, ID, city, or category..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-xl pl-10 pr-9 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-slate-800 dark:text-slate-200 placeholder-slate-400"
+              className="w-full h-9 bg-slate-50/80 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg pl-9 pr-8 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#0b66f5]/15 focus:border-[#0b66f5] transition-all text-slate-800 dark:text-slate-200 placeholder-slate-400"
             />
             {searchQuery && (
-              <button 
+              <button
                 type="button"
                 onClick={() => setSearchQuery("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1.5 rounded-full cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-md cursor-pointer"
+                aria-label="Clear search"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
 
-          {/* Geography & Category Filters */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex items-center gap-2">
+          {/* Geography, Category & Sort Controls */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 xl:flex items-center gap-2">
             <select
               value={selectedRegion}
               onChange={(e) => {
@@ -2103,7 +2174,8 @@ export default function Inventory() {
                   setSelectedLocation("All");
                 }
               }}
-              className="w-full lg:w-auto min-h-[40px] sm:min-h-[36px] bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold px-3 py-1.5 rounded-xl focus:outline-none focus:border-blue-500 cursor-pointer"
+              aria-label="Filter by region"
+              className="w-full xl:w-auto h-9 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium px-2.5 rounded-lg focus:outline-none focus:border-[#0b66f5] cursor-pointer"
             >
               <option value="All">All Regions</option>
               {regions.filter(r => r !== "All").map((reg) => (
@@ -2114,7 +2186,8 @@ export default function Inventory() {
             <select
               value={selectedLocation}
               onChange={(e) => setSelectedLocation(e.target.value)}
-              className="w-full lg:w-auto min-h-[40px] sm:min-h-[36px] bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold px-3 py-1.5 rounded-xl focus:outline-none focus:border-blue-500 cursor-pointer"
+              aria-label="Filter by city"
+              className="w-full xl:w-auto h-9 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium px-2.5 rounded-lg focus:outline-none focus:border-[#0b66f5] cursor-pointer"
             >
               <option value="All">All Cities</option>
               {locations.filter(l => l !== "All").map((loc) => (
@@ -2125,7 +2198,8 @@ export default function Inventory() {
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
-              className="w-full lg:w-auto min-h-[40px] sm:min-h-[36px] bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold px-3 py-1.5 rounded-xl focus:outline-none focus:border-blue-500 cursor-pointer"
+              aria-label="Filter by category"
+              className="w-full xl:w-auto h-9 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium px-2.5 rounded-lg focus:outline-none focus:border-[#0b66f5] cursor-pointer"
             >
               <option value="All">All Categories</option>
               {categories.filter(c => c !== "All").map((cat) => (
@@ -2133,19 +2207,31 @@ export default function Inventory() {
               ))}
             </select>
 
-            {(selectedCategory !== "All" || selectedRegion !== "All" || selectedLocation !== "All" || statusTab !== "all" || searchQuery) && (
+            <select
+              value={currentSortValue}
+              onChange={(e) => {
+                const [field, order] = e.target.value.split(":") as ["name" | "price" | "capacity" | "rating", "asc" | "desc"];
+                setSortBy(field);
+                setSortOrder(order);
+              }}
+              aria-label="Sort products"
+              className="w-full xl:w-auto h-9 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium px-2.5 rounded-lg focus:outline-none focus:border-[#0b66f5] cursor-pointer"
+            >
+              <option value="name:asc">Sort: Name (A–Z)</option>
+              <option value="name:desc">Sort: Name (Z–A)</option>
+              <option value="price:asc">Sort: Price (Low–High)</option>
+              <option value="price:desc">Sort: Price (High–Low)</option>
+              <option value="rating:desc">Sort: Rating (High–Low)</option>
+              <option value="capacity:asc">Sort: Capacity (Low–High)</option>
+            </select>
+
+            {hasActiveFilters && (
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedCategory("All");
-                  setSelectedRegion("All");
-                  setSelectedLocation("All");
-                  setStatusTab("all");
-                  setSearchQuery("");
-                }}
-                className="sm:col-span-3 lg:col-span-1 min-h-[36px] text-xs font-bold text-blue-600 hover:text-blue-700 dark:text-sky-400 px-3 py-1.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 lg:bg-transparent transition-colors cursor-pointer shrink-0 text-center"
+                onClick={handleResetAllFilters}
+                className="col-span-2 sm:col-span-4 xl:col-span-1 h-9 text-xs font-semibold text-[#0b66f5] hover:text-[#0955cf] dark:text-sky-400 px-2.5 rounded-lg hover:bg-blue-50/70 dark:hover:bg-blue-950/30 transition-colors cursor-pointer shrink-0 text-center whitespace-nowrap"
               >
-                Clear Filters
+                Reset
               </button>
             )}
           </div>
@@ -2154,12 +2240,37 @@ export default function Inventory() {
       {/* Mobile Stacked Cards Catalogue (< lg) */}
       <div className="lg:hidden">
         {filteredAndSortedAttractions.length === 0 ? (
-          <div className="text-center py-14 px-4 bg-slate-50/20 dark:bg-slate-950/10">
-            <Compass className="w-11 h-11 text-slate-300 dark:text-slate-700 mx-auto mb-3" />
-            <p className="text-base font-black text-slate-800 dark:text-white">No Activities Match Filters</p>
-            <p className="text-xs text-slate-400 mt-1">
-              Try relaxing your search query or switching tabs to review other operational inventory items.
+          <div className="text-center py-14 px-4">
+            <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-3">
+              <Compass className="w-5 h-5 text-slate-400 dark:text-slate-500" />
+            </div>
+            <p className="text-sm font-semibold text-slate-900 dark:text-white">No products found</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs mx-auto">
+              {hasActiveFilters
+                ? "Try adjusting your search or filter selections."
+                : "Add your first product to start managing pricing and availability."}
             </p>
+            <div className="mt-4 flex items-center justify-center gap-2">
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleResetAllFilters}
+                  className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Clear Filters
+                </button>
+              )}
+              {allowCreateActivity && (
+                <button
+                  type="button"
+                  onClick={handleAddClick}
+                  className="h-9 px-3.5 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Product</span>
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <>
@@ -2232,7 +2343,7 @@ export default function Inventory() {
                         className="mt-1 w-5 h-5 rounded text-blue-600 focus:ring-blue-500 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer shrink-0"
                         aria-label={`Select ${attr.name}`}
                       />
-                      <div className="relative w-14 h-14 rounded-lg overflow-hidden bg-slate-100 border border-slate-200 dark:border-slate-800 shrink-0">
+                      <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 shrink-0">
                         <img
                           src={attr.imageUrl}
                           alt={attr.name}
@@ -2240,21 +2351,31 @@ export default function Inventory() {
                           referrerPolicy="no-referrer"
                         />
                         {hasDiscount && (
-                          <div className="absolute top-0 left-0 bg-emerald-500 text-white font-black text-[8px] px-1 py-0.5 rounded-br-md">
+                          <div className="absolute top-0 left-0 bg-emerald-600 text-white font-bold text-[8px] px-1 py-0.5 rounded-br-md">
                             DEAL
                           </div>
                         )}
                       </div>
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex items-start justify-between gap-2">
-                          <p className="text-slate-900 dark:text-white font-bold text-sm leading-snug line-clamp-2">
-                            {attr.name}
-                          </p>
+                          {allowEditActivity ? (
+                            <button
+                              type="button"
+                              onClick={() => handleEditClick(attr)}
+                              className="text-left text-slate-900 dark:text-white hover:text-[#0b66f5] dark:hover:text-sky-400 font-semibold text-sm leading-snug line-clamp-2 transition-colors cursor-pointer"
+                            >
+                              {attr.name}
+                            </button>
+                          ) : (
+                            <p className="text-slate-900 dark:text-white font-semibold text-sm leading-snug line-clamp-2">
+                              {attr.name}
+                            </p>
+                          )}
                           <a
                             href={liveUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-sky-400 shrink-0"
+                            className="p-1 text-slate-400 hover:text-[#0b66f5] dark:hover:text-sky-400 shrink-0"
                             title="View Live Product in new tab"
                           >
                             <ExternalLink className="w-4 h-4" />
@@ -2267,9 +2388,9 @@ export default function Inventory() {
                             className="inline-flex items-center gap-1 font-mono text-[10px] text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded cursor-pointer"
                           >
                             {isCopied ? <Check className="w-2.5 h-2.5 text-emerald-600" /> : <Copy className="w-2.5 h-2.5" />}
-                            <span>ID: {displayId}</span>
+                            <span>{displayId}</span>
                           </button>
-                          <span className="flex items-center text-[11px] text-amber-500 font-bold gap-0.5 tabular-nums">
+                          <span className="flex items-center text-[11px] text-amber-500 font-semibold gap-0.5 tabular-nums">
                             <Star className="w-3 h-3 fill-amber-500 stroke-amber-500" />
                             {attr.rating || 4.8}
                           </span>
@@ -2279,33 +2400,33 @@ export default function Inventory() {
 
                     {/* Meta Badges: City, Category, Booking Mode */}
                     <div className="flex flex-wrap items-center gap-1.5 pl-8">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
                         <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                         {attr.city}
                       </span>
-                      <span className="bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-sky-300 text-[11px] font-bold px-2 py-0.5 rounded-md border border-blue-100 dark:border-blue-900/40">
+                      <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-medium px-2 py-0.5 rounded-md">
                         {attr.category}
                       </span>
                       {vars.length > 0 ? (
                         affiliateVars.length > 0 && manualVars.length > 0 ? (
-                          <span className="inline-flex items-center gap-1 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[10px] font-extrabold px-2 py-0.5 rounded border border-indigo-200/60 dark:border-indigo-800/40">
+                          <span className="inline-flex items-center gap-1 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[10px] font-semibold px-2 py-0.5 rounded border border-indigo-200/60 dark:border-indigo-800/40">
                             Mixed ({manualVars.length}M / {affiliateVars.length}A)
                           </span>
                         ) : affiliateVars.length > 0 ? (
-                          <span className="inline-flex items-center gap-1 bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 text-[10px] font-extrabold px-2 py-0.5 rounded border border-purple-200/60 dark:border-purple-800/40">
+                          <span className="inline-flex items-center gap-1 bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 text-[10px] font-semibold px-2 py-0.5 rounded border border-purple-200/60 dark:border-purple-800/40">
                             {affiliateVars[0].affiliateConfig?.vendorName || "Affiliate"}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 text-[10px] font-extrabold px-2 py-0.5 rounded border border-blue-200/60 dark:border-blue-800/40">
+                          <span className="inline-flex items-center gap-1 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-sky-300 text-[10px] font-semibold px-2 py-0.5 rounded border border-blue-200/60 dark:border-blue-800/40">
                             Manual ({manualVars.length})
                           </span>
                         )
                       ) : attr.bookingMode === 'affiliate' ? (
-                        <span className="inline-flex items-center gap-1 bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 text-[10px] font-extrabold px-2 py-0.5 rounded border border-purple-200/60 dark:border-purple-800/40">
+                        <span className="inline-flex items-center gap-1 bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 text-[10px] font-semibold px-2 py-0.5 rounded border border-purple-200/60 dark:border-purple-800/40">
                           {attr.affiliateConfig?.vendorName || "Affiliate"}
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 text-[10px] font-extrabold px-2 py-0.5 rounded border border-blue-200/60 dark:border-blue-800/40">
+                        <span className="inline-flex items-center gap-1 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-sky-300 text-[10px] font-semibold px-2 py-0.5 rounded border border-blue-200/60 dark:border-blue-800/40">
                           Manual
                         </span>
                       )}
@@ -2316,10 +2437,10 @@ export default function Inventory() {
                       <div className="flex items-center gap-3 flex-wrap">
                         {hasDiscount ? (
                           <div className="flex items-baseline gap-1.5">
-                            <span className="text-emerald-600 dark:text-emerald-400 font-black text-sm font-mono tabular-nums">
+                            <span className="text-emerald-600 dark:text-emerald-400 font-bold text-sm font-mono tabular-nums">
                               {(attr.currency || "EUR").toUpperCase()} {attr.discountPrice?.toFixed(2)}
                             </span>
-                            <span className="bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 text-[10px] font-black px-1.5 py-0.5 rounded tabular-nums">
+                            <span className="bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 text-[10px] font-semibold px-1.5 py-0.5 rounded tabular-nums">
                               -{discountPercent}%
                             </span>
                             <span className="text-slate-400 text-[10px] line-through font-mono tabular-nums">
@@ -2327,7 +2448,7 @@ export default function Inventory() {
                             </span>
                           </div>
                         ) : (
-                          <span className="text-slate-900 dark:text-white font-black text-sm font-mono tabular-nums">
+                          <span className="text-slate-900 dark:text-white font-bold text-sm font-mono tabular-nums">
                             {(attr.currency || "EUR").toUpperCase()} {attr.price.toFixed(2)}
                           </span>
                         )}
@@ -2356,7 +2477,7 @@ export default function Inventory() {
                           <button
                             type="button"
                             onClick={() => handleOpenQuickHighlights(attr)}
-                            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-amber-600 dark:text-amber-400 bg-amber-50/70 dark:bg-amber-950/30 rounded-lg transition-colors cursor-pointer"
+                            className="min-w-[36px] min-h-[36px] flex items-center justify-center text-amber-600 dark:text-amber-400 bg-amber-50/80 dark:bg-amber-950/30 rounded-lg transition-colors cursor-pointer"
                             title="Edit Highlights"
                           >
                             <Sparkles className="w-4 h-4" />
@@ -2366,8 +2487,8 @@ export default function Inventory() {
                           <button
                             type="button"
                             onClick={() => handleDuplicateFromTable(attr)}
-                            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-                            title="Duplicate Activity"
+                            className="min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                            title="Duplicate Product"
                           >
                             <Copy className="w-4 h-4" />
                           </button>
@@ -2376,8 +2497,8 @@ export default function Inventory() {
                           <button
                             type="button"
                             onClick={() => handleEditClick(attr)}
-                            className="min-h-[40px] px-3 flex items-center gap-1.5 text-white bg-blue-600 hover:bg-blue-700 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                            title="Edit Activity"
+                            className="min-h-[36px] px-3 flex items-center gap-1.5 text-white bg-[#0b66f5] hover:bg-[#0955cf] rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                            title="Edit Product"
                           >
                             <Edit className="w-3.5 h-3.5" />
                             <span>Edit</span>
@@ -2387,8 +2508,8 @@ export default function Inventory() {
                           <button
                             type="button"
                             onClick={() => handleDeleteClick(attr.id)}
-                            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-red-500 dark:text-red-400 bg-red-50 dark:bg-red-950/30 rounded-lg transition-colors cursor-pointer"
-                            title="Delete Activity"
+                            className="min-w-[36px] min-h-[36px] flex items-center justify-center text-red-500 dark:text-red-400 bg-red-50 dark:bg-red-950/30 rounded-lg transition-colors cursor-pointer"
+                            title="Delete Product"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -2405,55 +2526,90 @@ export default function Inventory() {
 
       {/* Responsive Real-Time High-Density Catalogue Table (Desktop lg+) */}
       <div className="hidden lg:block overflow-x-auto">
-        <table className="w-full text-left text-sm min-w-[1050px] table-fixed">
+        <table className="w-full text-left text-sm min-w-[1020px] table-fixed">
           <colgroup>
-            <col className="w-[4%]" />
-            <col className="w-[30%]" />
+            <col className="w-[44px]" />
+            <col className="w-[31%]" />
+            <col className="w-[12%]" />
+            <col className="w-[14%]" />
+            <col className="w-[14%]" />
             <col className="w-[12%]" />
             <col className="w-[13%]" />
-            <col className="w-[14%]" />
-            <col className="w-[13%]" />
-            <col className="w-[14%]" />
           </colgroup>
-          <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-400 text-xs font-bold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
+          <thead className="bg-slate-50/80 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 text-[11px] font-semibold uppercase tracking-wider border-b border-slate-200/80 dark:border-slate-800">
             <tr>
-              <th className="px-4 py-3.5 text-center">
+              <th className="px-4 py-3 text-center">
                 <input
                   type="checkbox"
                   checked={isAllSelected}
                   onChange={(e) => handleSelectAll(e.target.checked)}
-                  className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer"
+                  className="w-4 h-4 rounded text-[#0b66f5] focus:ring-[#0b66f5] border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer"
                   title="Select all on this page"
                 />
               </th>
-              <th className="px-4 py-3.5 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors" onClick={() => handleSort("name")}>
+              <th
+                className={`px-4 py-3 cursor-pointer hover:bg-slate-100/80 dark:hover:bg-slate-900 transition-colors select-none ${
+                  sortBy === "name" ? "text-slate-900 dark:text-white" : ""
+                }`}
+                onClick={() => handleSort("name")}
+              >
                 <div className="flex items-center gap-1.5">
-                  Activity & ID
-                  <ArrowUpDown className="w-3.5 h-3.5" />
+                  <span>Product</span>
+                  <ArrowUpDown className={`w-3.5 h-3.5 ${sortBy === "name" ? "text-[#0b66f5] dark:text-sky-400" : "opacity-60"}`} />
                 </div>
               </th>
-              <th className="px-4 py-3.5">Location</th>
-              <th className="px-4 py-3.5">Category & Type</th>
-              <th className="px-4 py-3.5 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors" onClick={() => handleSort("price")}>
+              <th className="px-4 py-3">Location</th>
+              <th className="px-4 py-3">Category & Mode</th>
+              <th
+                className={`px-4 py-3 cursor-pointer hover:bg-slate-100/80 dark:hover:bg-slate-900 transition-colors select-none ${
+                  sortBy === "price" ? "text-slate-900 dark:text-white" : ""
+                }`}
+                onClick={() => handleSort("price")}
+              >
                 <div className="flex items-center gap-1.5">
-                  Price Configuration
-                  <ArrowUpDown className="w-3.5 h-3.5" />
+                  <span>Price</span>
+                  <ArrowUpDown className={`w-3.5 h-3.5 ${sortBy === "price" ? "text-[#0b66f5] dark:text-sky-400" : "opacity-60"}`} />
                 </div>
               </th>
-              <th className="px-4 py-3.5">Live Availability</th>
-              <th className="px-4 py-3.5 text-right">Actions</th>
+              <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium text-slate-700 dark:text-slate-300">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-slate-700 dark:text-slate-300">
             {filteredAndSortedAttractions.length === 0 ? (
               <tr>
-                <td colSpan={7} className="text-center py-20 bg-slate-50/20 dark:bg-slate-950/10">
-                  <div className="max-w-md mx-auto space-y-3">
-                    <Compass className="w-12 h-12 text-slate-300 dark:text-slate-700 mx-auto animate-bounce" />
-                    <p className="text-base font-black text-slate-800 dark:text-white">No Activities Match Filters</p>
-                    <p className="text-xs text-slate-400">
-                      Try relaxing your search query or switching tabs to review other operational inventory items.
+                <td colSpan={7} className="text-center py-20 px-6">
+                  <div className="max-w-sm mx-auto">
+                    <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-3.5">
+                      <Compass className="w-6 h-6 text-slate-400 dark:text-slate-500" />
+                    </div>
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">No products found</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                      {hasActiveFilters
+                        ? "Try relaxing your search query or clearing your active filters."
+                        : "Add your first product to start managing pricing, deals, and availability."}
                     </p>
+                    <div className="mt-4 flex items-center justify-center gap-2.5">
+                      {hasActiveFilters && (
+                        <button
+                          type="button"
+                          onClick={handleResetAllFilters}
+                          className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          Clear Filters
+                        </button>
+                      )}
+                      {allowCreateActivity && (
+                        <button
+                          type="button"
+                          onClick={handleAddClick}
+                          className="h-9 px-4 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>Add Product</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </td>
               </tr>
@@ -2469,50 +2625,61 @@ export default function Inventory() {
                 const liveUrl = buildLiveSiteUrl(`/attraction/${encodeURIComponent(attr.customSlug || attr.id)}`);
 
                 return (
-                  <tr 
-                    key={attr.id} 
+                  <tr
+                    key={attr.id}
                     className={`transition-colors duration-150 ${
-                      isSelected 
-                        ? "bg-blue-50/50 dark:bg-blue-950/25" 
-                        : "hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
+                      isSelected
+                        ? "bg-blue-50/50 dark:bg-blue-950/25"
+                        : "hover:bg-slate-50/80 dark:hover:bg-slate-800/35"
                     }`}
                   >
                     {/* Checkbox */}
-                    <td className="px-4 py-3 text-center">
+                    <td className="px-4 py-3.5 text-center">
                       <input
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => handleToggleRowSelection(attr.id)}
-                        className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer"
+                        className="w-4 h-4 rounded text-[#0b66f5] focus:ring-[#0b66f5] border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer"
                       />
                     </td>
 
-                    {/* Activity & ID & Image */}
-                    <td className="px-4 py-3">
+                    {/* Product & ID & Image */}
+                    <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
-                        <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-slate-100 border border-slate-200 dark:border-slate-800 shrink-0 group">
+                        <div className="relative w-12 h-12 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 shrink-0 group">
                           <img
                             src={attr.imageUrl}
                             alt={attr.name}
-                            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-200"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                             referrerPolicy="no-referrer"
                           />
                           {hasDiscount && (
-                            <div className="absolute top-0 left-0 bg-emerald-500 text-white font-black text-[8px] px-1 py-0.5 rounded-br-md">
+                            <div className="absolute top-0 left-0 bg-emerald-600 text-white font-bold text-[8px] px-1 py-0.5 rounded-br-md tracking-wide">
                               DEAL
                             </div>
                           )}
                         </div>
                         <div className="min-w-0 space-y-1">
-                          <div className="flex items-center gap-1.5">
-                            <p className="text-slate-900 dark:text-white font-bold text-sm truncate max-w-[280px]" title={attr.name}>
-                              {attr.name}
-                            </p>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {allowEditActivity ? (
+                              <button
+                                type="button"
+                                onClick={() => handleEditClick(attr)}
+                                className="text-left text-slate-900 dark:text-white hover:text-[#0b66f5] dark:hover:text-sky-400 font-semibold text-sm truncate transition-colors cursor-pointer"
+                                title={attr.name}
+                              >
+                                {attr.name}
+                              </button>
+                            ) : (
+                              <p className="text-slate-900 dark:text-white font-semibold text-sm truncate" title={attr.name}>
+                                {attr.name}
+                              </p>
+                            )}
                             <a
                               href={liveUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-slate-400 hover:text-blue-600 dark:hover:text-sky-400 transition-colors shrink-0"
+                              className="text-slate-400 hover:text-[#0b66f5] dark:hover:text-sky-400 transition-colors shrink-0"
                               title="View Live Product in new tab"
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
@@ -2530,9 +2697,9 @@ export default function Inventory() {
                               ) : (
                                 <Copy className="w-2.5 h-2.5" />
                               )}
-                              <span>ID: {displayId}</span>
+                              <span>{displayId}</span>
                             </button>
-                            <span className="flex items-center text-[10px] text-amber-500 font-bold gap-0.5">
+                            <span className="flex items-center text-[11px] text-amber-500 font-semibold gap-0.5 tabular-nums">
                               <Star className="w-3 h-3 fill-amber-500 stroke-amber-500" />
                               {attr.rating || 4.8}
                             </span>
@@ -2542,19 +2709,19 @@ export default function Inventory() {
                     </td>
 
                     {/* Location details */}
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3.5">
                       <div className="text-xs space-y-0.5">
-                        <p className="text-slate-900 dark:text-slate-200 font-bold truncate">{attr.city}</p>
-                        <p className="text-slate-400 font-medium truncate text-[11px]">{attr.region}</p>
+                        <p className="text-slate-900 dark:text-slate-200 font-semibold truncate">{attr.city}</p>
+                        <p className="text-slate-400 dark:text-slate-500 font-normal truncate text-[11px]">{attr.region}</p>
                       </div>
                     </td>
 
                     {/* Category & Booking Mode */}
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3.5">
                       <div className="space-y-1.5">
-                        <span className="inline-block whitespace-nowrap bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-sky-300 text-[11px] font-bold px-2.5 py-0.5 rounded-md border border-blue-100 dark:border-blue-900/40">
+                        <p className="text-xs font-medium text-slate-700 dark:text-slate-200 truncate" title={attr.category}>
                           {attr.category}
-                        </span>
+                        </p>
                         <div>
                           {(() => {
                             const vars = (attr.variants || []).filter(Boolean);
@@ -2565,11 +2732,11 @@ export default function Inventory() {
                             if (vars.length > 0) {
                               if (affiliateVars.length > 0 && manualVars.length > 0) {
                                 return (
-                                  <span className="inline-flex items-center gap-1 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[10px] font-extrabold px-2 py-0.5 rounded border border-indigo-200/60 dark:border-indigo-800/40" title={`${manualVars.length} Manual variants, ${affiliateVars.length} Affiliate variants`}>
+                                  <span className="inline-flex items-center gap-1 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[10px] font-semibold px-2 py-0.5 rounded-md border border-indigo-200/60 dark:border-indigo-800/40" title={`${manualVars.length} Manual variants, ${affiliateVars.length} Affiliate variants`}>
                                     <Activity className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                                     <span>Mixed ({manualVars.length}M / {affiliateVars.length}A)</span>
                                     {totalClicks > 0 && (
-                                      <span className="ml-0.5 px-1 py-0.2 bg-indigo-200/70 dark:bg-indigo-900/70 text-indigo-800 dark:text-indigo-200 rounded font-mono text-[9px]">
+                                      <span className="ml-0.5 px-1 py-0.5 bg-indigo-200/70 dark:bg-indigo-900/70 text-indigo-800 dark:text-indigo-200 rounded font-mono text-[9px] tabular-nums">
                                         {totalClicks}c
                                       </span>
                                     )}
@@ -2579,11 +2746,11 @@ export default function Inventory() {
                               if (affiliateVars.length > 0) {
                                 const vendor = affiliateVars[0].affiliateConfig?.vendorName || attr.affiliateConfig?.vendorName || "Affiliate";
                                 return (
-                                  <span className="inline-flex items-center gap-1 bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 text-[10px] font-extrabold px-2 py-0.5 rounded border border-purple-200/60 dark:border-purple-800/40" title={`All variants Affiliate (${vendor})`}>
+                                  <span className="inline-flex items-center gap-1 bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 text-[10px] font-semibold px-2 py-0.5 rounded-md border border-purple-200/60 dark:border-purple-800/40" title={`All variants Affiliate (${vendor})`}>
                                     <ExternalLink className="w-2.5 h-2.5 text-purple-600 dark:text-purple-400 shrink-0" />
                                     <span className="truncate max-w-[90px]">{vendor}</span>
                                     {totalClicks > 0 && (
-                                      <span className="ml-0.5 px-1 py-0.2 bg-purple-200/70 dark:bg-purple-900/70 text-purple-800 dark:text-purple-200 rounded font-mono text-[9px]">
+                                      <span className="ml-0.5 px-1 py-0.5 bg-purple-200/70 dark:bg-purple-900/70 text-purple-800 dark:text-purple-200 rounded font-mono text-[9px] tabular-nums">
                                         {totalClicks}c
                                       </span>
                                     )}
@@ -2591,22 +2758,22 @@ export default function Inventory() {
                                 );
                               }
                               return (
-                                <span className="inline-flex items-center gap-1 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 text-[10px] font-extrabold px-2 py-0.5 rounded border border-blue-200/60 dark:border-blue-800/40" title="All variants Manual checkout">
-                                  <Calendar className="w-2.5 h-2.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                                <span className="inline-flex items-center gap-1 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-sky-300 text-[10px] font-semibold px-2 py-0.5 rounded-md border border-blue-200/60 dark:border-blue-800/40" title="All variants Manual checkout">
+                                  <Calendar className="w-2.5 h-2.5 text-blue-600 dark:text-sky-400 shrink-0" />
                                   <span>Manual ({manualVars.length})</span>
                                 </span>
                               );
                             }
 
                             return attr.bookingMode === 'affiliate' ? (
-                              <span className="inline-flex items-center gap-1 bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 text-[10px] font-extrabold px-2 py-0.5 rounded border border-purple-200/60 dark:border-purple-800/40">
+                              <span className="inline-flex items-center gap-1 bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 text-[10px] font-semibold px-2 py-0.5 rounded-md border border-purple-200/60 dark:border-purple-800/40">
                                 <ExternalLink className="w-2.5 h-2.5 text-purple-600 dark:text-purple-400 shrink-0" />
                                 <span className="truncate max-w-[90px]">{attr.affiliateConfig?.vendorName || "Affiliate"}</span>
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 text-[10px] font-extrabold px-2 py-0.5 rounded border border-blue-200/60 dark:border-blue-800/40">
-                                <Calendar className="w-2.5 h-2.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                                Manual
+                              <span className="inline-flex items-center gap-1 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-sky-300 text-[10px] font-semibold px-2 py-0.5 rounded-md border border-blue-200/60 dark:border-blue-800/40">
+                                <Calendar className="w-2.5 h-2.5 text-blue-600 dark:text-sky-400 shrink-0" />
+                                <span>Manual</span>
                               </span>
                             );
                           })()}
@@ -2614,39 +2781,37 @@ export default function Inventory() {
                       </div>
                     </td>
 
-                    {/* Price configurations with smart badges */}
-                    <td className="px-4 py-3">
-                      <div className="space-y-0.5">
-                        {hasDiscount ? (
-                          <div className="space-y-0.5">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-emerald-600 dark:text-emerald-400 font-black text-sm font-mono">
-                                {(attr.currency || "EUR").toUpperCase()} {attr.discountPrice?.toFixed(2)}
-                              </span>
-                              <span className="bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 text-[10px] font-black px-1.5 py-0.5 rounded">
-                                -{discountPercent}%
-                              </span>
-                            </div>
-                            <p className="text-slate-400 text-[10px] font-medium line-through font-mono">
-                              Reg: {(attr.currency || "EUR").toUpperCase()} {attr.price.toFixed(2)}
-                            </p>
+                    {/* Price configurations (ISO currency codes only) */}
+                    <td className="px-4 py-3.5">
+                      {hasDiscount ? (
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-emerald-600 dark:text-emerald-400 font-bold text-sm font-mono tabular-nums">
+                              {(attr.currency || "EUR").toUpperCase()} {attr.discountPrice?.toFixed(2)}
+                            </span>
+                            <span className="bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 text-[10px] font-semibold px-1.5 py-0.5 rounded tabular-nums">
+                              -{discountPercent}%
+                            </span>
                           </div>
-                        ) : (
-                          <p className="text-slate-900 dark:text-white font-black text-sm font-mono">
+                          <p className="text-slate-400 text-[11px] font-normal line-through font-mono tabular-nums">
                             {(attr.currency || "EUR").toUpperCase()} {attr.price.toFixed(2)}
                           </p>
-                        )}
-                      </div>
+                        </div>
+                      ) : (
+                        <p className="text-slate-900 dark:text-white font-bold text-sm font-mono tabular-nums">
+                          {(attr.currency || "EUR").toUpperCase()} {attr.price.toFixed(2)}
+                        </p>
+                      )}
                     </td>
 
                     {/* Live Availability toggle switch */}
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3.5">
                       <div className="flex items-center gap-2 select-none">
                         <button
                           type="button"
                           disabled={!allowEditActivity}
                           onClick={() => allowEditActivity && handleToggleAvailability(attr.id)}
-                          className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 ${
+                          className={`relative inline-flex h-5 w-9 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 ${
                             allowEditActivity ? "cursor-pointer" : "cursor-not-allowed"
                           } ${
                             attr.isAvailable !== false
@@ -2656,54 +2821,58 @@ export default function Inventory() {
                           aria-label={`Toggle availability for ${attr.name}`}
                         >
                           <span
-                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                              attr.isAvailable !== false ? "translate-x-5" : "translate-x-0"
+                            className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                              attr.isAvailable !== false ? "translate-x-4" : "translate-x-0"
                             }`}
                           />
                         </button>
-                        <span className={`text-[11px] font-black uppercase tracking-wider ${attr.isAvailable !== false ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400"}`}>
-                          {attr.isAvailable !== false ? "ACTIVE" : "PAUSED"}
+                        <span className={`text-xs font-semibold ${attr.isAvailable !== false ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500"}`}>
+                          {attr.isAvailable !== false ? "Active" : "Paused"}
                         </span>
                       </div>
                     </td>
 
                     {/* Action Tools */}
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1">
+                    <td className="px-4 py-3.5 text-right">
+                      <div className="flex items-center justify-end gap-0.5">
                         {allowEditActivity && (
                           <button
+                            type="button"
                             onClick={() => handleOpenQuickHighlights(attr)}
-                            className="p-1.5 text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg transition-colors group cursor-pointer"
+                            className="p-2 text-slate-500 hover:text-amber-600 dark:text-slate-400 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg transition-colors cursor-pointer"
                             title="Edit Highlights"
                           >
-                            <Sparkles className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                            <Sparkles className="w-4 h-4" />
                           </button>
                         )}
                         {allowCreateActivity && (
                           <button
+                            type="button"
                             onClick={() => handleDuplicateFromTable(attr)}
-                            className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors group cursor-pointer"
-                            title="Duplicate Activity"
+                            className="p-2 text-slate-500 dark:text-slate-400 hover:text-[#0b66f5] dark:hover:text-sky-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                            title="Duplicate Product"
                           >
-                            <Copy className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                            <Copy className="w-4 h-4" />
                           </button>
                         )}
                         {allowEditActivity && (
                           <button
+                            type="button"
                             onClick={() => handleEditClick(attr)}
-                            className="p-1.5 text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-lg transition-colors group cursor-pointer"
-                            title="Edit Activity"
+                            className="p-2 text-[#0b66f5] dark:text-sky-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-lg transition-colors cursor-pointer"
+                            title="Edit Product"
                           >
-                            <Edit className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                            <Edit className="w-4 h-4" />
                           </button>
                         )}
                         {allowDeleteActivity && (
                           <button
+                            type="button"
                             onClick={() => handleDeleteClick(attr.id)}
-                            className="p-1.5 text-red-500 dark:text-red-400 hover:text-red-600 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-colors group cursor-pointer"
-                            title="Delete Activity"
+                            className="p-2 text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                            title="Delete Product"
                           >
-                            <Trash2 className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         )}
                       </div>
@@ -2724,14 +2893,14 @@ export default function Inventory() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 15 }}
             transition={{ duration: 0.18 }}
-            className="m-3 sm:m-4 p-3 sm:p-4 bg-slate-900 dark:bg-slate-950 text-white rounded-xl shadow-xl border border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4"
+            className="m-3 sm:m-4 p-3 sm:px-4 bg-slate-900 dark:bg-slate-950 text-white rounded-xl shadow-xl border border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4"
           >
             <div className="flex items-center gap-2.5">
-              <span className="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold tabular-nums shrink-0">
+              <span className="w-6 h-6 rounded-full bg-[#0b66f5] text-white flex items-center justify-center text-xs font-bold tabular-nums shrink-0">
                 {selectedProductIds.length}
               </span>
-              <span className="text-xs font-semibold text-slate-200">
-                items selected on this page
+              <span className="text-xs font-medium text-slate-200">
+                selected on this page
               </span>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -2740,16 +2909,16 @@ export default function Inventory() {
                   <button
                     type="button"
                     onClick={() => handleBulkSetAvailability(true)}
-                    className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    className="h-9 px-3 text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Check className="w-3.5 h-3.5" /> Mark Active
+                    <Check className="w-3.5 h-3.5" /> Set Active
                   </button>
                   <button
                     type="button"
                     onClick={() => handleBulkSetAvailability(false)}
-                    className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    className="h-9 px-3 text-xs font-semibold bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
                   >
-                    Mark Paused
+                    Pause
                   </button>
                 </>
               )}
@@ -2757,17 +2926,17 @@ export default function Inventory() {
                 <button
                   type="button"
                   onClick={handleBulkDelete}
-                  className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-red-600 hover:bg-red-500 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  className="h-9 px-3 text-xs font-semibold bg-red-600 hover:bg-red-500 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5" /> Delete Selected
+                  <Trash2 className="w-3.5 h-3.5" /> Delete
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setSelectedProductIds([])}
-                className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer"
+                className="h-9 px-3 text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer"
               >
-                Deselect All
+                Deselect
               </button>
             </div>
           </motion.div>
@@ -2782,7 +2951,7 @@ export default function Inventory() {
           itemsPerPage={itemsPerPage}
           onPageChange={setCurrentPage}
           onItemsPerPageChange={setItemsPerPage}
-          itemUnitName="items"
+          itemUnitName="products"
         />
       )}
     </div>
@@ -4729,167 +4898,147 @@ export default function Inventory() {
     <div className="space-y-6 sm:space-y-8 w-full mx-auto pb-24 md:pb-12">
       {!isModalOpen ? (
         <>
-          {/* Top Header Panel */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-gradient-to-r from-slate-900 via-[#102738] to-slate-900 p-4 sm:p-6 rounded-lg text-white shadow-xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-[#5fa6d9]/10 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none"></div>
-        <div className="z-10">
-          <div className="flex items-center flex-wrap gap-2">
-            <span className="bg-[#5fa6d9] text-white text-[10px] font-black tracking-widest px-2.5 py-1 rounded-md uppercase">
-              Operational Catalogue
-            </span>
-            <span className="flex h-2 w-2 relative">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-            </span>
-            <span className="text-[10px] text-slate-300 font-bold">Auto-sync Active</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight mt-2">Inventory Control Center</h1>
-          <p className="text-slate-300 text-xs sm:text-sm mt-1 max-w-2xl">
-            Add, update, or remove activity details, custom pricing, discount vouchers, and daily capacities. All modifications synchronize instantly across user search fields.
-          </p>
-        </div>
-        {allowCreateActivity && (
-          <button
-            onClick={handleAddClick}
-            className="z-10 w-full sm:w-auto min-h-[42px] flex items-center justify-center gap-2 bg-[#5fa6d9] text-white px-6 py-3 rounded-lg font-black hover:bg-[#4b95cc] active:scale-95 transition-all shadow-lg hover:shadow-[#5fa6d9]/20 text-sm cursor-pointer shrink-0"
-          >
-            <Plus className="w-5 h-5" />
-            Add Activity
-          </button>
-        )}
-      </div>
-
-      {/* Modern Dashboard Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        {/* Card 1 */}
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between hover:shadow-md transition-all group">
-          <div className="space-y-1">
-            <p className="text-xs text-slate-400 font-bold tracking-wider uppercase">Listed Attractions</p>
-            <p className="text-3xl font-black text-slate-900 dark:text-white group-hover:text-[#5fa6d9] transition-colors">
-              {stats.total}
-            </p>
-            <p className="text-[11px] text-slate-500 font-medium">Across global regions</p>
-          </div>
-          <div className="p-3 bg-slate-50 dark:bg-slate-950 text-[#5fa6d9] rounded-md group-hover:bg-[#f0f7fc] dark:group-hover:bg-[#102738]/40 transition-colors">
-            <Compass className="w-6 h-6" />
-          </div>
-        </div>
-
-        {/* Card 2 */}
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between hover:shadow-md transition-all group">
-          <div className="space-y-1">
-            <p className="text-xs text-slate-400 font-bold tracking-wider uppercase">Active Promotions</p>
-            <p className="text-3xl font-black text-emerald-600 dark:text-emerald-400">
-              {stats.promotions}
-            </p>
-            <p className="text-[11px] text-emerald-500 font-medium flex items-center gap-1">
-              <Percent className="w-3 h-3" /> Hot Deals displayed live
-            </p>
-          </div>
-          <div className="p-3 bg-slate-50 dark:bg-slate-950 text-emerald-500 rounded-md group-hover:bg-emerald-50 dark:group-hover:bg-emerald-950/40 transition-colors">
-            <Sparkles className="w-6 h-6" />
-          </div>
-        </div>
-
-        {/* Card 3 */}
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between hover:shadow-md transition-all group">
-          <div className="space-y-1">
-            <p className="text-xs text-slate-400 font-bold tracking-wider uppercase">Average Original Price</p>
-            <p className="text-3xl font-black text-slate-900 dark:text-white font-mono">
-              EUR {stats.avgPrice.toFixed(1)}
-            </p>
-            <p className="text-[11px] text-slate-500 font-medium">Weighted mean price</p>
-          </div>
-          <div className="p-3 bg-slate-50 dark:bg-slate-950 text-sky-500 rounded-md group-hover:bg-sky-50 dark:group-hover:bg-sky-950/40 transition-colors">
-            <Coins className="w-6 h-6" />
-          </div>
-        </div>
-
-        {/* Card 4 */}
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between hover:shadow-md transition-all group">
-          <div className="space-y-1">
-            <p className="text-xs text-slate-400 font-bold tracking-wider uppercase">Low Stock Alerts</p>
-            <p className="text-3xl font-black text-amber-500">
-              {stats.lowCapacity}
-            </p>
-            <p className="text-[11px] text-amber-500 font-medium flex items-center gap-1">
-              <AlertCircle className="w-3 h-3" /> Under 150 bookings limit
-            </p>
-          </div>
-          <div className="p-3 bg-slate-50 dark:bg-slate-950 text-amber-500 rounded-md group-hover:bg-amber-50 dark:group-hover:bg-amber-950/40 transition-colors">
-            <Users className="w-6 h-6" />
-          </div>
-        </div>
-      </div>
-
-      {/* Booking Mode Status Breakdown Filter Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <button
-          type="button"
-          onClick={() => setBookingModeFilter('all')}
-          className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between shadow-sm ${
-            bookingModeFilter === 'all'
-              ? 'bg-[#5fa6d9]/10 border-[#5fa6d9] ring-2 ring-[#5fa6d9]/20'
-              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-          }`}
-        >
-          <div className="flex items-center gap-3">
-            <div className={`p-2.5 rounded-lg ${bookingModeFilter === 'all' ? 'bg-[#5fa6d9] text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>
-              <Layers className="w-5 h-5" />
-            </div>
+          {/* Clean Header Row */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">All Activities</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">Entire Tiqsey Catalog</p>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                Products
+              </h1>
+              <nav
+                aria-label="Breadcrumb"
+                className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400"
+              >
+                <button
+                  type="button"
+                  onClick={() => navigate("/")}
+                  className="hover:text-[#0b66f5] dark:hover:text-sky-400 transition-colors cursor-pointer"
+                >
+                  Home
+                </button>
+                <span aria-hidden="true">/</span>
+                <span>Activities</span>
+                <span aria-hidden="true">/</span>
+                <span className="font-medium text-slate-700 dark:text-slate-200">Products</span>
+              </nav>
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleExportProductsCsv}
+                className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export CSV</span>
+              </button>
+              {allowCreateActivity && (
+                <button
+                  type="button"
+                  onClick={handleAddClick}
+                  className="h-9 px-4 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] active:bg-[#0849b3] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" strokeWidth={2.4} />
+                  <span>Add Product</span>
+                </button>
+              )}
             </div>
           </div>
-          <span className="text-2xl font-black font-mono text-slate-900 dark:text-white">{stats.total}</span>
-        </button>
 
-        <button
-          type="button"
-          onClick={() => setBookingModeFilter(bookingModeFilter === 'manual' ? 'all' : 'manual')}
-          className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between shadow-sm ${
-            bookingModeFilter === 'manual'
-              ? 'bg-blue-500/10 border-blue-500 ring-2 ring-blue-500/20'
-              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-          }`}
-        >
-          <div className="flex items-center gap-3">
-            <div className={`p-2.5 rounded-lg ${bookingModeFilter === 'manual' ? 'bg-blue-500 text-white' : 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400'}`}>
-              <Calendar className="w-5 h-5" />
+          {/* Clean KPI Summary Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                setStatusTab("all");
+                setBookingModeFilter("all");
+              }}
+              className={`bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border text-left transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                statusTab === "all" && bookingModeFilter === "all"
+                  ? "border-[#0b66f5]/50 dark:border-sky-500/40 ring-2 ring-[#0b66f5]/10"
+                  : "border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+              }`}
+            >
+              <div className="space-y-1 min-w-0">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Total Products
+                </p>
+                <p className="text-2xl font-bold text-slate-900 dark:text-white font-mono tabular-nums leading-tight">
+                  {stats.total}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  {stats.activeCount} active · {stats.unavailableCount} paused
+                </p>
+              </div>
+              <div className="p-2.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl shrink-0">
+                <Compass className="w-4 h-4 sm:w-5 sm:h-5" />
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setStatusTab(statusTab === "deals" ? "all" : "deals");
+                setBookingModeFilter("all");
+              }}
+              className={`bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border text-left transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                statusTab === "deals"
+                  ? "border-emerald-500/50 dark:border-emerald-500/40 ring-2 ring-emerald-500/10"
+                  : "border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+              }`}
+            >
+              <div className="space-y-1 min-w-0">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Active Deals
+                </p>
+                <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 font-mono tabular-nums leading-tight">
+                  {stats.promotions}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  Live discounted offers
+                </p>
+              </div>
+              <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 rounded-xl shrink-0">
+                <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" />
+              </div>
+            </button>
+
+            <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 flex items-start justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Avg. Base Price
+                </p>
+                <p className="text-2xl font-bold text-slate-900 dark:text-white font-mono tabular-nums leading-tight">
+                  EUR {stats.avgPrice.toFixed(1)}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  Catalog mean price
+                </p>
+              </div>
+              <div className="p-2.5 bg-blue-50 dark:bg-blue-950/40 text-[#0b66f5] dark:text-sky-400 rounded-xl shrink-0">
+                <Coins className="w-4 h-4 sm:w-5 sm:h-5" />
+              </div>
             </div>
-            <div>
-              <p className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">Manual Mode</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">Internal Tiqsey Checkout</p>
+
+            <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 flex items-start justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Low Capacity
+                </p>
+                <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 font-mono tabular-nums leading-tight">
+                  {stats.lowCapacity}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  Under 150 group limit
+                </p>
+              </div>
+              <div className="p-2.5 bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 rounded-xl shrink-0">
+                <Users className="w-4 h-4 sm:w-5 sm:h-5" />
+              </div>
             </div>
           </div>
-          <span className="text-2xl font-black font-mono text-blue-600 dark:text-blue-400">{stats.manualCount}</span>
-        </button>
 
-        <button
-          type="button"
-          onClick={() => setBookingModeFilter(bookingModeFilter === 'affiliate' ? 'all' : 'affiliate')}
-          className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between shadow-sm ${
-            bookingModeFilter === 'affiliate'
-              ? 'bg-purple-500/10 border-purple-500 ring-2 ring-purple-500/20'
-              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-          }`}
-        >
-          <div className="flex items-center gap-3">
-            <div className={`p-2.5 rounded-lg ${bookingModeFilter === 'affiliate' ? 'bg-purple-600 text-white' : 'bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400'}`}>
-              <ExternalLink className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">Affiliate Mode</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">{stats.totalAffiliateClicks} Partner Outbound Clicks</p>
-            </div>
-          </div>
-          <span className="text-2xl font-black font-mono text-purple-600 dark:text-purple-400">{stats.affiliateCount}</span>
-        </button>
-      </div>
-
-      {/* Search, Filter Tabs and Table Container */}
-      {inventoryTable}
+          {/* Search, Filter Tabs and Table Container */}
+          {inventoryTable}
         </>
       ) : (
         <div className="animate-in slide-in-from-bottom-4 duration-300">

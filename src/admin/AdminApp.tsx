@@ -46,6 +46,8 @@ const Customers = lazyWithRetry(() => import('./pages/Customers'));
 const OrbitCrmModulePage = lazyWithRetry(() => import('./pages/OrbitCrmModulePage'));
 const Agents = lazyWithRetry(() => import('./pages/Agents'));
 const AccountsModulePage = lazyWithRetry(() => import('./pages/AccountsModulePage'));
+const VendorsPage = lazyWithRetry(() => import('./pages/VendorsPage'));
+const VendorFormPage = lazyWithRetry(() => import('./pages/VendorFormPage'));
 const CouponsManager = lazyWithRetry(() => import('./pages/CouponsManager'));
 const WebsiteSettings = lazyWithRetry(() => import('./pages/WebsiteSettings'));
 const ThemeSettings = lazyWithRetry(() => import('./pages/ThemeSettings'));
@@ -240,7 +242,9 @@ export default function AdminApp({ basename }: AdminAppProps = {}) {
                   <Route path="reviews" element={<RequirePermission moduleId="bookings"><LazyPage variant="cards"><Reviews /></LazyPage></RequirePermission>} />
                   <Route path="agents" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><Agents /></LazyPage></RequirePermission>} />
                   <Route path="accounts/agents" element={<Navigate to="/agents" replace />} />
-                  <Route path="accounts/vendors" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><AccountsModulePage moduleKey="vendors" /></LazyPage></RequirePermission>} />
+                  <Route path="accounts/vendors" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><VendorsPage /></LazyPage></RequirePermission>} />
+                  <Route path="accounts/vendors/new" element={<RequirePermission moduleId="agents"><LazyPage variant="form"><VendorFormPage /></LazyPage></RequirePermission>} />
+                  <Route path="accounts/vendors/:id/edit" element={<RequirePermission moduleId="agents"><LazyPage variant="form"><VendorFormPage /></LazyPage></RequirePermission>} />
                   <Route path="accounts/users" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><AccountsModulePage moduleKey="users" /></LazyPage></RequirePermission>} />
                   <Route path="accounts/access" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><AccountsModulePage moduleKey="access" /></LazyPage></RequirePermission>} />
                   <Route path="accounts/seller-monthly-goals" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><AccountsModulePage moduleKey="seller-monthly-goals" /></LazyPage></RequirePermission>} />
