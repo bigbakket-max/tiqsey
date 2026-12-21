@@ -49,6 +49,7 @@ const WebsiteSettings = lazyWithRetry(() => import('./pages/WebsiteSettings'));
 const ThemeSettings = lazyWithRetry(() => import('./pages/ThemeSettings'));
 const MenusManager = lazyWithRetry(() => import('./pages/MenusManager'));
 const Payments = lazyWithRetry(() => import('./pages/Payments'));
+const FinanceModulePage = lazyWithRetry(() => import('./pages/FinanceModulePage'));
 const Reports = lazyWithRetry(() => import('./pages/Reports'));
 const Support = lazyWithRetry(() => import('./pages/Support'));
 const ApiIntegrations = lazyWithRetry(() => import('./pages/ApiIntegrations'));
@@ -247,6 +248,11 @@ export default function AdminApp({ basename }: AdminAppProps = {}) {
                   <Route path="appearance/theme" element={<RequirePermission moduleId="appearance"><LazyPage variant="form"><ThemeSettings /></LazyPage></RequirePermission>} />
                   <Route path="appearance/menus" element={<RequirePermission moduleId="appearance"><LazyPage variant="form"><MenusManager /></LazyPage></RequirePermission>} />
                   <Route path="payments" element={<RequirePermission moduleId="payments"><LazyPage variant="table"><Payments /></LazyPage></RequirePermission>} />
+                  <Route path="finance/settlements" element={<RequirePermission moduleId="payments"><LazyPage variant="table"><FinanceModulePage moduleKey="settlements" /></LazyPage></RequirePermission>} />
+                  <Route path="finance/invoices" element={<RequirePermission moduleId="payments"><LazyPage variant="table"><FinanceModulePage moduleKey="invoices" /></LazyPage></RequirePermission>} />
+                  <Route path="finance/wallet-requests" element={<RequirePermission moduleId="payments"><LazyPage variant="table"><FinanceModulePage moduleKey="wallet-requests" /></LazyPage></RequirePermission>} />
+                  <Route path="finance/offline-payment-requests" element={<RequirePermission moduleId="payments"><LazyPage variant="table"><FinanceModulePage moduleKey="offline-payment-requests" /></LazyPage></RequirePermission>} />
+                  <Route path="finance/vendor-disputes" element={<RequirePermission moduleId="payments"><LazyPage variant="table"><FinanceModulePage moduleKey="vendor-disputes" /></LazyPage></RequirePermission>} />
                   <Route path="reports" element={<RequirePermission moduleId="reports"><LazyPage variant="dashboard"><Reports /></LazyPage></RequirePermission>} />
                   <Route path="analytics" element={<RequirePermission moduleId="reports"><LazyPage variant="dashboard"><Analytics /></LazyPage></RequirePermission>} />
                   <Route path="support" element={<RequirePermission moduleId="support"><LazyPage variant="table"><Support /></LazyPage></RequirePermission>} />

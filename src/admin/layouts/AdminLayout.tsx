@@ -55,6 +55,7 @@ function readInitialExpandedMenus(pathname: string): Record<string, boolean> {
   const defaults: Record<string, boolean> = {
     activities: false,
     accounts: false,
+    finance: false,
     marketing: false,
     content: false,
     appearance: false,
@@ -485,7 +486,10 @@ export default function AdminLayout() {
                         }`}
                         strokeWidth={1.85}
                       />
-                      <span className="relative z-10 whitespace-nowrap leading-none">
+                      <span
+                        title={child.label}
+                        className="relative z-10 min-w-0 truncate whitespace-nowrap leading-none"
+                      >
                         {child.label}
                       </span>
                     </NavLink>
