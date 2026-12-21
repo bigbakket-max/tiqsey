@@ -29,6 +29,17 @@ import {
   ShieldCheck,
   Bell,
   KeyRound,
+  Package,
+  BedDouble,
+  ScrollText,
+  Landmark,
+  Receipt,
+  Heart,
+  BadgePercent,
+  Flag,
+  Siren,
+  Type,
+  ListChecks,
 } from 'lucide-react';
 import {
   hasModulePermission,
@@ -112,11 +123,115 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   {
     id: 'activities',
     label: 'Activities',
-    path: '/inventory',
     icon: Ticket,
-    prefixPaths: ['/inventory', '/activities', '/products'],
     allowedRoles: ['super_admin', 'admin', 'operations', 'content_editor'],
     moduleId: 'activities',
+    children: [
+      {
+        id: 'activities-products',
+        label: 'Products',
+        path: '/inventory',
+        icon: Package,
+        prefixPaths: ['/inventory', '/activities/products', '/products'],
+        moduleId: 'activities',
+      },
+      {
+        id: 'activities-hotel',
+        label: 'Hotel',
+        path: '/activities/hotels',
+        icon: BedDouble,
+        prefixPaths: ['/activities/hotels', '/activities/hotel'],
+        moduleId: 'activities',
+      },
+      {
+        id: 'activities-rentals',
+        label: 'Rentals',
+        path: '/activities/rentals',
+        icon: KeyRound,
+        prefixPaths: ['/activities/rentals'],
+        moduleId: 'activities',
+      },
+      {
+        id: 'activities-policies',
+        label: 'Policies',
+        path: '/activities/policies',
+        icon: ScrollText,
+        prefixPaths: ['/activities/policies'],
+        moduleId: 'activities',
+      },
+      {
+        id: 'activities-taxes',
+        label: 'Taxes',
+        path: '/activities/taxes',
+        icon: Landmark,
+        prefixPaths: ['/activities/taxes'],
+        moduleId: 'activities',
+      },
+      {
+        id: 'activities-fees',
+        label: 'Fees',
+        path: '/activities/fees',
+        icon: Receipt,
+        prefixPaths: ['/activities/fees'],
+        moduleId: 'activities',
+      },
+      {
+        id: 'activities-stories',
+        label: 'Stories',
+        path: '/activities/stories',
+        icon: Heart,
+        prefixPaths: ['/activities/stories'],
+        moduleId: 'activities',
+      },
+      {
+        id: 'activities-discounts',
+        label: 'Discounts',
+        path: '/activities/discounts',
+        icon: BadgePercent,
+        prefixPaths: ['/activities/discounts'],
+        moduleId: 'activities',
+      },
+      {
+        id: 'activities-flags',
+        label: 'Flags',
+        path: '/activities/flags',
+        icon: Flag,
+        prefixPaths: ['/activities/flags'],
+        moduleId: 'activities',
+      },
+      {
+        id: 'activities-alerts',
+        label: 'Alerts',
+        path: '/activities/alerts',
+        icon: Siren,
+        prefixPaths: ['/activities/alerts'],
+        moduleId: 'activities',
+      },
+      {
+        id: 'activities-custom-fields',
+        label: 'Custom Fields',
+        path: '/activities/custom-fields',
+        icon: Type,
+        prefixPaths: ['/activities/custom-fields'],
+        moduleId: 'activities',
+      },
+      {
+        id: 'activities-custom-forms',
+        label: 'Custom Forms',
+        path: '/activities/custom-forms',
+        icon: ListChecks,
+        prefixPaths: ['/activities/custom-forms'],
+        moduleId: 'activities',
+      },
+      {
+        id: 'activities-deals',
+        label: 'Deals',
+        path: '/activities/deals',
+        icon: Tag,
+        prefixPaths: ['/activities/deals'],
+        moduleId: 'activities',
+      },
+    ],
   },
   {
     id: 'customers',
@@ -513,6 +628,12 @@ export function resolveAdminBreadcrumbs(
             crumbs.push({ name: 'New Post', path: normalized });
           } else if (normalized !== '/blog') {
             crumbs.push({ name: 'Edit Post', path: normalized });
+          }
+        } else if (matchedChild.id === 'activities-products') {
+          if (normalized.includes('/edit/')) {
+            crumbs.push({ name: 'Edit Activity', path: normalized });
+          } else if (normalized.endsWith('/new')) {
+            crumbs.push({ name: 'New Activity', path: normalized });
           }
         } else if (normalized.includes('/gemini-logo')) {
           crumbs.push({ name: 'Brand Assets', path: normalized });

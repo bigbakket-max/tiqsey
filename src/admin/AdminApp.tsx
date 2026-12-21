@@ -23,6 +23,7 @@ const Inventory = lazyWithRetry(() => {
   ensureEditorFontsLoaded();
   return import('./pages/Inventory');
 });
+const ActivitiesModulePage = lazyWithRetry(() => import('./pages/ActivitiesModulePage'));
 const Bookings = lazyWithRetry(() => import('./pages/Bookings'));
 const NewOfflineBooking = lazyWithRetry(() => import('./pages/NewOfflineBooking'));
 const NewCustomBooking = lazyWithRetry(() => import('./pages/NewCustomBooking'));
@@ -207,6 +208,20 @@ export default function AdminApp({ basename }: AdminAppProps = {}) {
                   <Route path="inventory" element={<RequirePermission moduleId="activities"><LazyPage variant="table"><Inventory /></LazyPage></RequirePermission>} />
                   <Route path="inventory/edit/:id" element={<RequirePermission moduleId="activities"><LazyPage variant="form"><Inventory /></LazyPage></RequirePermission>} />
                   <Route path="inventory/new" element={<RequirePermission moduleId="activities"><LazyPage variant="form"><Inventory /></LazyPage></RequirePermission>} />
+                  <Route path="activities/products" element={<Navigate to="/inventory" replace />} />
+                  <Route path="activities/hotels" element={<RequirePermission moduleId="activities"><LazyPage variant="table"><ActivitiesModulePage moduleKey="hotels" /></LazyPage></RequirePermission>} />
+                  <Route path="activities/hotel" element={<Navigate to="/activities/hotels" replace />} />
+                  <Route path="activities/rentals" element={<RequirePermission moduleId="activities"><LazyPage variant="table"><ActivitiesModulePage moduleKey="rentals" /></LazyPage></RequirePermission>} />
+                  <Route path="activities/policies" element={<RequirePermission moduleId="activities"><LazyPage variant="table"><ActivitiesModulePage moduleKey="policies" /></LazyPage></RequirePermission>} />
+                  <Route path="activities/taxes" element={<RequirePermission moduleId="activities"><LazyPage variant="table"><ActivitiesModulePage moduleKey="taxes" /></LazyPage></RequirePermission>} />
+                  <Route path="activities/fees" element={<RequirePermission moduleId="activities"><LazyPage variant="table"><ActivitiesModulePage moduleKey="fees" /></LazyPage></RequirePermission>} />
+                  <Route path="activities/stories" element={<RequirePermission moduleId="activities"><LazyPage variant="table"><ActivitiesModulePage moduleKey="stories" /></LazyPage></RequirePermission>} />
+                  <Route path="activities/discounts" element={<RequirePermission moduleId="activities"><LazyPage variant="table"><ActivitiesModulePage moduleKey="discounts" /></LazyPage></RequirePermission>} />
+                  <Route path="activities/flags" element={<RequirePermission moduleId="activities"><LazyPage variant="table"><ActivitiesModulePage moduleKey="flags" /></LazyPage></RequirePermission>} />
+                  <Route path="activities/alerts" element={<RequirePermission moduleId="activities"><LazyPage variant="table"><ActivitiesModulePage moduleKey="alerts" /></LazyPage></RequirePermission>} />
+                  <Route path="activities/custom-fields" element={<RequirePermission moduleId="activities"><LazyPage variant="table"><ActivitiesModulePage moduleKey="custom-fields" /></LazyPage></RequirePermission>} />
+                  <Route path="activities/custom-forms" element={<RequirePermission moduleId="activities"><LazyPage variant="table"><ActivitiesModulePage moduleKey="custom-forms" /></LazyPage></RequirePermission>} />
+                  <Route path="activities/deals" element={<RequirePermission moduleId="activities"><LazyPage variant="table"><ActivitiesModulePage moduleKey="deals" /></LazyPage></RequirePermission>} />
                   <Route path="customers" element={<RequirePermission moduleId="customers"><LazyPage variant="table"><Customers /></LazyPage></RequirePermission>} />
                   <Route path="reviews" element={<RequirePermission moduleId="bookings"><LazyPage variant="cards"><Reviews /></LazyPage></RequirePermission>} />
                   <Route path="agents" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><Agents /></LazyPage></RequirePermission>} />

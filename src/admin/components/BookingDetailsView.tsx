@@ -2958,7 +2958,110 @@ export default function BookingDetailsView({
             className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden"
           >
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {/* Left Pane: Vendor Information */}
+              {/* Top Section: Vouchers & Allotment */}
+              <div className="flex flex-col min-w-0">
+                <div className="px-5 sm:px-6 py-4 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <AllotmentProgressRing percentage={allotmentPct} size={38} strokeWidth={3.8} />
+                    <div className="min-w-0">
+                      <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                        Vouchers
+                      </h3>
+                      <p
+                        className={`text-xs font-medium mt-0.5 leading-tight ${
+                          isAllotmentDone
+                            ? 'text-[#00b074]'
+                            : allottedVouchers.length > 0
+                            ? 'text-[#0b66f5] dark:text-blue-400'
+                            : 'text-amber-600 dark:text-amber-400'
+                        }`}
+                      >
+                        {completedEvents} {completedEvents === 1 ? 'Event' : 'Events'} Completed ·{' '}
+                        {isAllotmentDone
+                          ? 'Allotment Completed!'
+                          : allottedVouchers.length > 0
+                          ? `${allottedVouchers.length} of ${requiredTravelers} allotted`
+                          : 'Allotment Pending'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate(allotmentPath)}
+                    className="h-9 px-3.5 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] active:scale-[0.98] text-white text-xs font-semibold shadow-xs inline-flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40"
+                  >
+                    Manage Allotment
+                  </button>
+                </div>
+
+                <div className="flex-1 px-5 sm:px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30 flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => navigate(allotmentPath)}
+                      className="px-3 py-1.5 rounded-md border border-[#7fb3d5] dark:border-sky-500/50 bg-[#edf5fb] dark:bg-sky-950/35 text-[#0f3d5e] dark:text-sky-200 text-xs font-medium cursor-pointer hover:bg-[#e1eff9] dark:hover:bg-sky-950/55 transition-colors"
+                    >
+                      Activities
+                    </button>
+                    <span
+                      className={`text-xs font-medium ${
+                        isAllotmentDone
+                          ? 'text-[#00b074]'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {isAllotmentDone
+                        ? 'All Events Completed'
+                        : allottedVouchers.length > 0
+                        ? `${allottedVouchers.length} voucher${
+                            allottedVouchers.length === 1 ? '' : 's'
+                          } assigned`
+                        : 'No vouchers allotted yet'}
+                    </span>
+                  </div>
+
+                  {allottedVouchers.length > 0 && (
+                    <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                      {allottedVouchers.length} allotted
+                    </span>
+                  )}
+                </div>
+
+                {/* Full-Width Compact List of Allotted Vouchers */}
+                {allottedVouchers.length > 0 && (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-950/20">
+                    {allottedVouchers.map((voucher) => (
+                      <div
+                        key={voucher.id}
+                        className="px-5 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+                          <Ticket className="w-3.5 h-3.5 text-[#00b074] shrink-0" />
+                          <span className="font-mono font-bold text-slate-900 dark:text-white">
+                            {voucher.code}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                            {voucher.type}
+                          </span>
+                          <span className="text-slate-500 dark:text-slate-400 truncate">
+                            {voucher.assignedTo}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => copyToClipboard(voucher.code, 'Voucher code')}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0b66f5] dark:text-blue-400 hover:underline cursor-pointer self-start sm:self-center shrink-0"
+                        >
+                          <Copy className="w-3 h-3" />
+                          Copy
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Bottom Section: Vendor Information */}
               <div className="flex flex-col min-w-0">
                 <div className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -3040,110 +3143,7 @@ export default function BookingDetailsView({
                   </div>
                 )}
               </div>
-
-              {/* Right Pane: Vouchers & Allotment */}
-              <div className="flex flex-col min-w-0">
-                <div className="px-5 sm:px-6 py-4 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <AllotmentProgressRing percentage={allotmentPct} size={38} strokeWidth={3.8} />
-                    <div className="min-w-0">
-                      <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
-                        Vouchers
-                      </h3>
-                      <p
-                        className={`text-xs font-medium mt-0.5 leading-tight ${
-                          isAllotmentDone
-                            ? 'text-[#00b074]'
-                            : allottedVouchers.length > 0
-                            ? 'text-[#0b66f5] dark:text-blue-400'
-                            : 'text-amber-600 dark:text-amber-400'
-                        }`}
-                      >
-                        {completedEvents} {completedEvents === 1 ? 'Event' : 'Events'} Completed ·{' '}
-                        {isAllotmentDone
-                          ? 'Allotment Completed!'
-                          : allottedVouchers.length > 0
-                          ? `${allottedVouchers.length} of ${requiredTravelers} allotted`
-                          : 'Allotment Pending'}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => navigate(allotmentPath)}
-                    className="h-9 px-3.5 rounded-lg bg-[#0b66f5] hover:bg-[#0955cf] active:scale-[0.98] text-white text-xs font-semibold shadow-xs inline-flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66f5]/40"
-                  >
-                    Manage Allotment
-                  </button>
-                </div>
-
-                <div className="flex-1 px-5 sm:px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/45 dark:bg-slate-950/30 flex items-center justify-between gap-3 flex-wrap">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => navigate(allotmentPath)}
-                      className="px-3 py-1.5 rounded-md border border-[#7fb3d5] dark:border-sky-500/50 bg-[#edf5fb] dark:bg-sky-950/35 text-[#0f3d5e] dark:text-sky-200 text-xs font-medium cursor-pointer hover:bg-[#e1eff9] dark:hover:bg-sky-950/55 transition-colors"
-                    >
-                      Activities
-                    </button>
-                    <span
-                      className={`text-xs font-medium ${
-                        isAllotmentDone
-                          ? 'text-[#00b074]'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      {isAllotmentDone
-                        ? 'All Events Completed'
-                        : allottedVouchers.length > 0
-                        ? `${allottedVouchers.length} voucher${
-                            allottedVouchers.length === 1 ? '' : 's'
-                          } assigned`
-                        : 'No vouchers allotted yet'}
-                    </span>
-                  </div>
-
-                  {allottedVouchers.length > 0 && (
-                    <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
-                      {allottedVouchers.length} allotted
-                    </span>
-                  )}
-                </div>
-              </div>
             </div>
-
-            {/* Full-Width Compact List of Allotted Vouchers */}
-            {allottedVouchers.length > 0 && (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-950/20">
-                {allottedVouchers.map((voucher) => (
-                  <div
-                    key={voucher.id}
-                    className="px-5 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
-                      <Ticket className="w-3.5 h-3.5 text-[#00b074] shrink-0" />
-                      <span className="font-mono font-bold text-slate-900 dark:text-white">
-                        {voucher.code}
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                        {voucher.type}
-                      </span>
-                      <span className="text-slate-500 dark:text-slate-400 truncate">
-                        {voucher.assignedTo}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard(voucher.code, 'Voucher code')}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0b66f5] dark:text-blue-400 hover:underline cursor-pointer self-start sm:self-center shrink-0"
-                    >
-                      <Copy className="w-3 h-3" />
-                      Copy
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
           </section>
         );
       })()}
