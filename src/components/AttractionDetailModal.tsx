@@ -297,6 +297,7 @@ export default function AttractionDetailModal({
     exchangeRatesTimestamp,
     language,
     t,
+    translateCategory,
     currency,
   } = useSettings();
   const { user, addBooking, setAuthModalOpen, submitReview } = useAuth();
@@ -857,6 +858,7 @@ export default function AttractionDetailModal({
   // New Booking Form states
   const [bookingFormStep, setBookingFormStep] = useState(false);
   const [checkoutStep, setCheckoutStep] = useState<'details' | 'payment'>('details');
+  const [suggestionPage, setSuggestionPage] = useState(0);
   const [specialRequests, setSpecialRequests] = useState('');
   
   const [promoCode, setPromoCode] = useState('');
@@ -887,6 +889,7 @@ export default function AttractionDetailModal({
   useEffect(() => {
     setBookingFormStep(false);
     setCheckoutStep('details');
+    setSuggestionPage(0);
     setBookingSuccess(null);
     setCheckoutError(null);
     setPromoCode('');
@@ -1199,38 +1202,58 @@ export default function AttractionDetailModal({
 
   const mainImage = galleryImages[0] || attraction?.imageUrl || 'https://images.unsplash.com/photo-1541963463532-d68292c34b19?auto=format&fit=crop&q=80&w=800';
 
-  // Find 4 other attractions in the destination "Customers also bought"
+  // Ranked activity suggestions tailored to current attraction (excludes unavailable/draft/paused)
   const customersAlsoBought = useMemo(() => {
     if (!attraction) return [];
-    if (attraction.id === 'ams-canal') {
-      const preferredIds = ['ams-rijksmuseum', 'ams-van-gogh', 'ams-heineken', 'ams-keukenhof'];
-      const preferred = preferredIds.map(id => POPULAR_ATTRACTIONS.find(a => a.id === id)).filter(Boolean) as Attraction[];
-      if (preferred.length === 4) return preferred;
-    }
-    // 1. Get other attractions in the exact same city
-    const sameCity = POPULAR_ATTRACTIONS.filter(
-      a => a.id !== attraction.id && a.city === attraction.city
-    );
-    
-    // 2. If we don't have enough (we need 4), get attractions from the same region
-    let list = [...sameCity];
-    if (list.length < 4) {
-      const sameRegion = POPULAR_ATTRACTIONS.filter(
-        a => a.id !== attraction.id && a.region === attraction.region && !list.some(item => item.id === a.id)
-      );
-      list.push(...sameRegion);
-    }
-    
-    // 3. If we still don't have 4, get other popular attractions
-    if (list.length < 4) {
-      const otherPopular = POPULAR_ATTRACTIONS.filter(
-        a => a.id !== attraction.id && !list.some(item => item.id === a.id)
-      );
-      list.push(...otherPopular);
-    }
-    
-    return list.slice(0, 4);
+    const currentCat = (attraction.category || '').toLowerCase();
+    const currentCity = (attraction.city || '').toLowerCase();
+    const currentRegion = (attraction.region || '').toLowerCase();
+
+    const isEligible = (a: Attraction) =>
+      a.id !== attraction.id &&
+      a.isAvailable !== false &&
+      a.status !== 'paused' &&
+      a.status !== 'draft';
+
+    const curatedIds =
+      attraction.id === 'ams-canal'
+        ? ['ams-rijksmuseum', 'ams-van-gogh', 'ams-heineken', 'ams-keukenhof']
+        : [];
+
+    const scored = POPULAR_ATTRACTIONS.filter(isEligible).map((a) => {
+      const cat = (a.category || '').toLowerCase();
+      const city = (a.city || '').toLowerCase();
+      const region = (a.region || '').toLowerCase();
+
+      let score = 0;
+      if (curatedIds.includes(a.id)) score += 200;
+      if (currentCity && city === currentCity) score += 100;
+      if (currentCat && cat === currentCat) score += 35;
+      if (currentRegion && region === currentRegion) score += 25;
+      if (a.isPopular) score += 12;
+      if (a.fastTrack) score += 5;
+      if (a.discountPrice && a.discountPrice < a.price) score += 6;
+      score += Math.min(5, a.rating || 0) * 3;
+      score += Math.min(10, Math.log10((a.reviewsCount || 0) + 1) * 2);
+
+      return { attr: a, score };
+    });
+
+    return scored
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 8)
+      .map((entry) => entry.attr);
   }, [attraction]);
+
+  const suggestionPageCount = Math.max(1, Math.ceil(customersAlsoBought.length / 4));
+  const safeSuggestionPage = Math.min(suggestionPage, suggestionPageCount - 1);
+  const visibleSuggestions = customersAlsoBought.slice(
+    safeSuggestionPage * 4,
+    safeSuggestionPage * 4 + 4
+  );
+  const sameCityCount = attraction
+    ? customersAlsoBought.filter((a) => a.city === attraction.city).length
+    : 0;
 
   // Calculate highlights for this attraction
   const highlightsList = useMemo(() => {
@@ -3333,40 +3356,77 @@ export default function AttractionDetailModal({
 
             {/* RELATED ATTRACTIONS: "Customers also bought" Section */}
             {customersAlsoBought.length > 0 && (
-              <div id="related-bought-attractions" className="mt-10 pt-8 border-t border-slate-200/70 dark:border-slate-800 space-y-4">
-                <div className="flex items-center gap-2 select-none">
-                  <div className="w-1.5 h-5 bg-[#e3000f] rounded-xs shrink-0" />
-                  <h3 className="text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                    Customers also bought
-                  </h3>
+              <div id="related-bought-attractions" className="mt-10 pt-8 border-t border-slate-200/70 dark:border-slate-800 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 select-none">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <div className="w-1.5 h-5 bg-[#e3000f] rounded-xs shrink-0" />
+                      <h3 className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight">
+                        Customers also bought
+                      </h3>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 pl-3.5">
+                      {sameCityCount > 0 && attraction.city
+                        ? `Top-rated picks in ${attraction.city} and nearby experiences`
+                        : 'Popular experiences travelers pair with this booking'}
+                    </p>
+                  </div>
+
+                  {suggestionPageCount > 1 && (
+                    <div className="flex items-center gap-2 self-start sm:self-auto">
+                      <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 mr-1">
+                        {safeSuggestionPage + 1} / {suggestionPageCount}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Previous suggestions"
+                        disabled={safeSuggestionPage === 0}
+                        onClick={() => setSuggestionPage((p) => Math.max(0, p - 1))}
+                        className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Next suggestions"
+                        disabled={safeSuggestionPage >= suggestionPageCount - 1}
+                        onClick={() => setSuggestionPage((p) => Math.min(suggestionPageCount - 1, p + 1))}
+                        className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
                 </div>
-                
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {customersAlsoBought.map(attr => {
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+                  {visibleSuggestions.map((attr) => {
                     const isWish = isWishlisted(attr.id);
-                    const hasDiscount = attr.discountPrice && attr.discountPrice < attr.price;
+                    const hasDiscount = Boolean(attr.discountPrice && attr.discountPrice < attr.price);
+                    const discountPct = hasDiscount
+                      ? Math.round(((attr.price - attr.discountPrice!) / attr.price) * 100)
+                      : 0;
                     const formattedDiscount = hasDiscount ? formatPrice(attr.discountPrice!, attr.currency || 'EUR') : null;
                     const formattedRegular = formatPrice(attr.price || 0, attr.currency || 'EUR');
-
                     const bookingPortalUrl = buildBookingPortalUrl(attr);
 
                     return (
                       <article
                         id={`related-card-${attr.id}`}
                         key={attr.id}
-                        className="relative bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden shadow-2xs hover:shadow-md transition-all group flex flex-col justify-between"
+                        className="relative bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-2xl overflow-hidden shadow-2xs hover:shadow-md transition-all group flex flex-col h-full"
                       >
-                        {/* Heart Wishlist Button (sibling of anchor to prevent nested interactive elements) */}
+                        {/* Wishlist button (sibling of anchor) */}
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             toggleWishlist(attr);
                           }}
-                          className="absolute top-2.5 end-2.5 z-20 w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-white/95 dark:bg-slate-900/90 backdrop-blur-xs flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-red-500 dark:hover:text-red-400 shadow-xs hover:scale-110 active:scale-95 transition-all cursor-pointer"
+                          className="absolute top-2.5 end-2.5 z-20 w-9 h-9 rounded-full bg-white/95 dark:bg-slate-900/90 backdrop-blur-xs flex items-center justify-center text-slate-600 dark:text-slate-200 hover:text-[#e3000f] dark:hover:text-rose-400 shadow-xs transition-colors cursor-pointer"
                           aria-label={t('saveToWishlist', 'Save to Wishlist')}
                         >
-                          <Heart className={`w-4 h-4 ${isWish ? 'fill-red-500 text-red-500' : ''}`} />
+                          <Heart className={`w-4 h-4 ${isWish ? 'fill-[#e3000f] text-[#e3000f]' : ''}`} />
                         </button>
 
                         <a
@@ -3377,49 +3437,97 @@ export default function AttractionDetailModal({
                           className="flex flex-col flex-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#e3000f] rounded-2xl"
                         >
                           {/* Image Banner */}
-                          <div className="relative aspect-[16/10] overflow-hidden bg-slate-100 dark:bg-slate-800">
+                          <div className="relative aspect-[16/10] overflow-hidden bg-slate-100 dark:bg-slate-800 shrink-0">
                             <img
                               src={attr.imageUrl}
                               alt={attr.name}
+                              onError={(e) => {
+                                const target = e.currentTarget;
+                                if (!target.dataset.fallbackApplied) {
+                                  target.dataset.fallbackApplied = '1';
+                                  target.src = 'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&q=80&w=800';
+                                }
+                              }}
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                               loading="lazy"
+                              referrerPolicy="no-referrer"
                             />
+                            {hasDiscount && discountPct > 0 ? (
+                              <span className="absolute top-2.5 start-2.5 z-10 inline-flex items-center px-2 py-0.5 rounded-md bg-[#e3000f] text-white text-[11px] font-bold tabular-nums shadow-xs">
+                                -{discountPct}%
+                              </span>
+                            ) : attr.fastTrack ? (
+                              <span className="absolute top-2.5 start-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900/80 text-white text-[10px] font-semibold backdrop-blur-xs">
+                                <Zap className="w-3 h-3 text-amber-400" />
+                                Skip the line
+                              </span>
+                            ) : null}
                           </div>
 
                           {/* Card Body */}
-                          <div className="p-3.5 flex flex-col justify-between flex-1">
-                            <div className="space-y-1">
-                              {/* Rating */}
-                              <div className="flex items-center gap-1 text-[11px] font-bold text-slate-800 dark:text-slate-200">
+                          <div className="p-4 flex flex-col flex-1">
+                            {/* City · Category */}
+                            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate mb-1">
+                              {attr.city}
+                              {attr.category ? ` · ${translateCategory(attr.category)}` : ''}
+                            </p>
+
+                            {/* Title with consistent 2-line min height */}
+                            <h4 className="text-sm font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug min-h-[2.45rem] group-hover:text-[#e3000f] dark:group-hover:text-rose-400 transition-colors">
+                              {attr.name}
+                            </h4>
+
+                            {/* Duration / Fast Track real metadata */}
+                            {(attr.duration || attr.fastTrack) && (
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                                {attr.duration && (
+                                  <span className="inline-flex items-center gap-1">
+                                    <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                                    <span className="truncate max-w-[120px]">{attr.duration}</span>
+                                  </span>
+                                )}
+                                {attr.fastTrack && (
+                                  <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
+                                    <Zap className="w-3 h-3 shrink-0" />
+                                    <span>Fast Track</span>
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Aligned Bottom Rating + Price Footer */}
+                            <div className="mt-auto pt-3 border-t border-slate-100 dark:border-slate-800 flex items-end justify-between gap-2">
+                              <div className="flex items-center gap-1 text-xs tabular-nums min-w-0">
                                 <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
-                                <span>{attr.rating || 4.5}</span>
-                                <span className="text-slate-400 font-normal">
-                                  ({((attr.reviewsCount || 1200)).toLocaleString(language.locale || language.code)})
+                                <span className="font-bold text-slate-900 dark:text-white">
+                                  {(attr.rating || 0).toFixed(1)}
                                 </span>
+                                {typeof attr.reviewsCount === 'number' && attr.reviewsCount > 0 && (
+                                  <span className="text-[11px] text-slate-400 truncate">
+                                    ({attr.reviewsCount.toLocaleString(language.locale || language.code)})
+                                  </span>
+                                )}
                               </div>
 
-                              {/* Title */}
-                              <h4 className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-[#e3000f] transition-colors">
-                                {attr.name}
-                              </h4>
-                            </div>
-
-                            {/* Price */}
-                            <div className="mt-3 flex items-baseline gap-1.5 pt-0.5 tabular-nums" dir="ltr">
-                              {hasDiscount && formattedDiscount ? (
-                                <>
-                                  <span className="text-sm sm:text-base font-extrabold text-[#e3000f]">
-                                    {formattedDiscount}
-                                  </span>
-                                  <span className="text-xs text-slate-400 line-through font-medium">
+                              <div className="text-end shrink-0 tabular-nums" dir="ltr">
+                                <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 block leading-none mb-0.5">
+                                  {t('fromLabel', 'From')}
+                                </span>
+                                {hasDiscount && formattedDiscount ? (
+                                  <div className="flex items-baseline gap-1.5 leading-none">
+                                    <span className="text-[11px] text-slate-400 line-through">
+                                      {formattedRegular}
+                                    </span>
+                                    <span className="text-sm sm:text-base font-extrabold text-[#e3000f] dark:text-rose-400">
+                                      {formattedDiscount}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-none block">
                                     {formattedRegular}
                                   </span>
-                                </>
-                              ) : (
-                                <span className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                                  {formattedRegular}
-                                </span>
-                              )}
+                                )}
+                              </div>
                             </div>
                           </div>
                         </a>
