@@ -58,12 +58,18 @@ function readInitialExpandedMenus(pathname: string): Record<string, boolean> {
     'orbit-crm': false,
     accounts: false,
     finance: false,
+    reports: false,
     marketing: false,
     content: false,
     appearance: false,
-    reports: false,
     settings: false,
   };
+
+  const activeParent = getActiveParentId(pathname, ADMIN_NAV_ITEMS);
+  if (activeParent) {
+    defaults[activeParent] = true;
+    return defaults;
+  }
 
   if (typeof window !== 'undefined') {
     try {
@@ -71,21 +77,15 @@ function readInitialExpandedMenus(pathname: string): Record<string, boolean> {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          for (const key of Object.keys(defaults)) {
-            if (typeof parsed[key] === 'boolean') {
-              defaults[key] = parsed[key];
-            }
+          const firstOpenKey = Object.keys(defaults).find((key) => parsed[key] === true);
+          if (firstOpenKey) {
+            defaults[firstOpenKey] = true;
           }
         }
       }
     } catch {
       // Ignore malformed localStorage state
     }
-  }
-
-  const activeParent = getActiveParentId(pathname, ADMIN_NAV_ITEMS);
-  if (activeParent) {
-    defaults[activeParent] = true;
   }
 
   return defaults;
@@ -169,7 +169,17 @@ export default function AdminLayout() {
   useEffect(() => {
     const activeParent = getActiveParentId(location.pathname, visibleNavItems);
     if (activeParent) {
-      setExpandedMenus((prev) => (prev[activeParent] ? prev : { ...prev, [activeParent]: true }));
+      setExpandedMenus((prev) => {
+        if (prev[activeParent] && Object.values(prev).filter(Boolean).length === 1) {
+          return prev;
+        }
+        const next: Record<string, boolean> = {};
+        for (const key of Object.keys(prev)) {
+          next[key] = key === activeParent;
+        }
+        next[activeParent] = true;
+        return next;
+      });
     }
     setMobileMenuOpen(false);
   }, [location.pathname, visibleNavItems]);
@@ -294,7 +304,15 @@ export default function AdminLayout() {
   };
 
   const toggleMenu = (key: string) => {
-    setExpandedMenus((prev) => ({ ...prev, [key]: !prev[key] }));
+    setExpandedMenus((prev) => {
+      const willOpen = !prev[key];
+      const next: Record<string, boolean> = {};
+      for (const k of Object.keys(prev)) {
+        next[k] = false;
+      }
+      next[key] = willOpen;
+      return next;
+    });
   };
 
   const liveSiteUrl = getLiveSiteUrl();
@@ -375,7 +393,14 @@ export default function AdminLayout() {
               } catch {
                 // Ignore storage errors
               }
-              setExpandedMenus((prev) => ({ ...prev, [item.id]: true }));
+              setExpandedMenus((prev) => {
+                const next: Record<string, boolean> = {};
+                for (const k of Object.keys(prev)) {
+                  next[k] = false;
+                }
+                next[item.id] = true;
+                return next;
+              });
             } else {
               toggleMenu(item.id);
             }
@@ -505,16 +530,43 @@ export default function AdminLayout() {
     );
   };
 
-  const renderSidebarContent = (collapsed: boolean, isMobile: boolean) => (
-    <div className="flex-1 flex flex-col min-h-0 select-none">
-      <nav
-        aria-label={isMobile ? 'Mobile admin navigation' : 'Primary admin navigation'}
-        className="flex-1 px-2.5 py-3 space-y-1 overflow-y-auto overflow-x-hidden bg-gradient-to-b from-[#0b1120]/40 via-transparent to-[#020617]/50 [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.28)_transparent]"
-      >
-        {visibleNavItems.map((item) => renderPrimaryNavItem(item, collapsed, isMobile))}
-      </nav>
-    </div>
-  );
+  const renderSidebarContent = (collapsed: boolean, isMobile: boolean) => {
+    const groupedSections: Array<{ label: string | null; items: AdminNavItem[] }> = [];
+    for (const item of visibleNavItems) {
+      const sec = item.section || null;
+      const lastGroup = groupedSections[groupedSections.length - 1];
+      if (lastGroup && lastGroup.label === sec) {
+        lastGroup.items.push(item);
+      } else {
+        groupedSections.push({ label: sec, items: [item] });
+      }
+    }
+
+    return (
+      <div className="flex-1 flex flex-col min-h-0 select-none">
+        <nav
+          aria-label={isMobile ? 'Mobile admin navigation' : 'Primary admin navigation'}
+          className="flex-1 px-2.5 py-3 overflow-y-auto overflow-x-hidden bg-gradient-to-b from-[#0b1120]/40 via-transparent to-[#020617]/50 [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.28)_transparent]"
+        >
+          {groupedSections.map((group, groupIndex) => (
+            <div
+              key={group.label || `group-${groupIndex}`}
+              className={groupIndex > 0 ? 'mt-3.5 pt-3 border-t border-slate-800/70' : ''}
+            >
+              {!collapsed && group.label && group.label !== 'Overview' && (
+                <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                  {group.label}
+                </p>
+              )}
+              <div className="space-y-1">
+                {group.items.map((item) => renderPrimaryNavItem(item, collapsed, isMobile))}
+              </div>
+            </div>
+          ))}
+        </nav>
+      </div>
+    );
+  };
 
   return (
     <div className="tiqsey-admin-shell flex flex-col h-[100dvh] bg-[#F8F9FC] dark:bg-slate-950 font-sans antialiased text-slate-900 dark:text-slate-100 overflow-hidden">

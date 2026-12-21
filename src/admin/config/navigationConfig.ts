@@ -102,6 +102,8 @@ export interface AdminNavItem {
   id: string;
   label: string;
   icon: LucideIcon;
+  /** Optional sidebar section group heading for clean visual hierarchy. */
+  section?: 'Overview' | 'Operations' | 'CRM & Accounts' | 'Finance & Analytics' | 'Growth & Website' | 'System';
   /** Direct destination for standalone primary tabs (omitted for expandable parents). */
   path?: string;
   exactPaths?: string[];
@@ -120,13 +122,14 @@ export interface AdminBreadcrumbItem {
 }
 
 /**
- * Single source of truth for the 11-section Tiqsey Admin navigation hierarchy.
- * All existing routes and aliases are preserved with zero duplicate entries.
+ * Single source of truth for the organized Tiqsey Admin navigation hierarchy.
+ * All routes and aliases are preserved with zero duplicate standalone entries.
  */
 export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   {
     id: 'dashboard',
     label: 'Dashboard',
+    section: 'Overview',
     path: '/',
     icon: LayoutDashboard,
     exactPaths: ['/', '/dashboard', ''],
@@ -135,6 +138,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   {
     id: 'bookings',
     label: 'Bookings',
+    section: 'Operations',
     icon: Calendar,
     allowedRoles: ['super_admin', 'admin', 'operations', 'support'],
     moduleId: 'bookings',
@@ -199,6 +203,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   {
     id: 'activities',
     label: 'Activities',
+    section: 'Operations',
     icon: Ticket,
     allowedRoles: ['super_admin', 'admin', 'operations', 'content_editor'],
     moduleId: 'activities',
@@ -310,21 +315,31 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     ],
   },
   {
-    id: 'customers',
-    label: 'Customers',
-    path: '/customers',
-    icon: Users,
-    prefixPaths: ['/customers'],
+    id: 'support',
+    label: 'Support',
+    section: 'Operations',
+    path: '/support',
+    icon: Headphones,
+    prefixPaths: ['/support'],
     allowedRoles: ['super_admin', 'admin', 'operations', 'support'],
-    moduleId: 'customers',
+    moduleId: 'support',
   },
   {
     id: 'orbit-crm',
     label: 'Orbit CRM',
+    section: 'CRM & Accounts',
     icon: Network,
     allowedRoles: ['super_admin', 'admin', 'operations', 'support'],
     moduleId: 'customers',
     children: [
+      {
+        id: 'orbit-crm-customers',
+        label: 'Customers',
+        path: '/customers',
+        icon: Users,
+        prefixPaths: ['/customers'],
+        moduleId: 'customers',
+      },
       {
         id: 'orbit-crm-enquiries',
         label: 'Enquiries',
@@ -370,6 +385,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   {
     id: 'accounts',
     label: 'Accounts',
+    section: 'CRM & Accounts',
     icon: UsersRound,
     allowedRoles: ['super_admin', 'admin'],
     moduleId: 'agents',
@@ -425,125 +441,21 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     ],
   },
   {
-    id: 'marketing',
-    label: 'Marketing',
-    icon: Megaphone,
-    allowedRoles: ['super_admin', 'admin', 'content_editor'],
-    moduleId: 'marketing',
-    children: [
-      {
-        id: 'promotional-banners',
-        label: 'Promotional Banners',
-        path: '/promotional-banners',
-        icon: Sparkles,
-        prefixPaths: ['/promotional-banners'],
-        moduleId: 'marketing',
-        iconAccentClass: 'text-amber-400',
-      },
-      {
-        id: 'announcement-bar',
-        label: 'Announcement Bar',
-        path: '/marketing/announcement-bar',
-        icon: BellRing,
-        prefixPaths: ['/marketing/announcement-bar', '/announcement-bar'],
-        moduleId: 'marketing',
-        iconAccentClass: 'text-amber-400',
-      },
-      {
-        id: 'coupons-promotions',
-        label: 'Coupons & Promotions',
-        path: '/marketing/coupons',
-        icon: Tag,
-        prefixPaths: ['/marketing/coupons'],
-        moduleId: 'marketing',
-        iconAccentClass: 'text-sky-400',
-      },
-    ],
-  },
-  {
-    id: 'content',
-    label: 'Content',
-    icon: FileText,
-    allowedRoles: ['super_admin', 'admin', 'content_editor'],
-    moduleId: 'content',
-    children: [
-      {
-        id: 'blog',
-        label: 'Blog',
-        path: '/blog',
-        icon: BookOpen,
-        prefixPaths: ['/blog'],
-        moduleId: 'content',
-      },
-      {
-        id: 'media-storage',
-        label: 'Media Storage',
-        path: '/storage',
-        icon: HardDrive,
-        prefixPaths: ['/storage'],
-        moduleId: 'content',
-        iconAccentClass: 'text-emerald-400',
-      },
-    ],
-  },
-  {
-    id: 'appearance',
-    label: 'Appearance',
-    icon: Palette,
-    allowedRoles: ['super_admin', 'admin', 'content_editor'],
-    moduleId: 'appearance',
-    children: [
-      {
-        id: 'website-settings',
-        label: 'Website Settings',
-        path: '/appearance/website',
-        icon: Globe,
-        prefixPaths: ['/appearance/website'],
-        moduleId: 'appearance',
-      },
-      {
-        id: 'logo-favicon',
-        label: 'Logo & Favicon',
-        path: '/favicon',
-        icon: ImageIcon,
-        prefixPaths: ['/favicon', '/gemini-logo'],
-        moduleId: 'appearance',
-        iconAccentClass: 'text-sky-400',
-      },
-      {
-        id: 'theme-settings',
-        label: 'Theme Settings',
-        path: '/appearance/theme',
-        icon: SlidersHorizontal,
-        prefixPaths: ['/appearance/theme'],
-        moduleId: 'appearance',
-      },
-      {
-        id: 'navigation-menus',
-        label: 'Navigation Menus',
-        path: '/appearance/menus',
-        icon: ListTree,
-        prefixPaths: ['/appearance/menus'],
-        moduleId: 'appearance',
-      },
-    ],
-  },
-  {
-    id: 'payments',
-    label: 'Payments',
-    path: '/payments',
-    icon: CreditCard,
-    prefixPaths: ['/payments'],
-    allowedRoles: ['super_admin', 'admin', 'operations'],
-    moduleId: 'payments',
-  },
-  {
     id: 'finance',
     label: 'Finance',
+    section: 'Finance & Analytics',
     icon: Landmark,
     allowedRoles: ['super_admin', 'admin', 'operations'],
     moduleId: 'payments',
     children: [
+      {
+        id: 'finance-payments',
+        label: 'Payments',
+        path: '/payments',
+        icon: CreditCard,
+        prefixPaths: ['/payments'],
+        moduleId: 'payments',
+      },
       {
         id: 'finance-settlements',
         label: 'Settlements',
@@ -589,6 +501,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   {
     id: 'reports',
     label: 'Reports',
+    section: 'Finance & Analytics',
     icon: BarChart3,
     moduleId: 'reports',
     children: [
@@ -607,22 +520,115 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         icon: LineChart,
         prefixPaths: ['/analytics'],
         moduleId: 'reports',
-        iconAccentClass: 'text-sky-400',
       },
     ],
   },
   {
-    id: 'support',
-    label: 'Support',
-    path: '/support',
-    icon: Headphones,
-    prefixPaths: ['/support'],
-    allowedRoles: ['super_admin', 'admin', 'operations', 'support'],
-    moduleId: 'support',
+    id: 'marketing',
+    label: 'Marketing',
+    section: 'Growth & Website',
+    icon: Megaphone,
+    allowedRoles: ['super_admin', 'admin', 'content_editor'],
+    moduleId: 'marketing',
+    children: [
+      {
+        id: 'promotional-banners',
+        label: 'Promotional Banners',
+        path: '/promotional-banners',
+        icon: Sparkles,
+        prefixPaths: ['/promotional-banners'],
+        moduleId: 'marketing',
+      },
+      {
+        id: 'announcement-bar',
+        label: 'Announcement Bar',
+        path: '/marketing/announcement-bar',
+        icon: BellRing,
+        prefixPaths: ['/marketing/announcement-bar', '/announcement-bar'],
+        moduleId: 'marketing',
+      },
+      {
+        id: 'coupons-promotions',
+        label: 'Coupons & Promotions',
+        path: '/marketing/coupons',
+        icon: Tag,
+        prefixPaths: ['/marketing/coupons'],
+        moduleId: 'marketing',
+      },
+    ],
+  },
+  {
+    id: 'content',
+    label: 'Content',
+    section: 'Growth & Website',
+    icon: FileText,
+    allowedRoles: ['super_admin', 'admin', 'content_editor'],
+    moduleId: 'content',
+    children: [
+      {
+        id: 'blog',
+        label: 'Blog',
+        path: '/blog',
+        icon: BookOpen,
+        prefixPaths: ['/blog'],
+        moduleId: 'content',
+      },
+      {
+        id: 'media-storage',
+        label: 'Media Storage',
+        path: '/storage',
+        icon: HardDrive,
+        prefixPaths: ['/storage'],
+        moduleId: 'content',
+      },
+    ],
+  },
+  {
+    id: 'appearance',
+    label: 'Appearance',
+    section: 'Growth & Website',
+    icon: Palette,
+    allowedRoles: ['super_admin', 'admin', 'content_editor'],
+    moduleId: 'appearance',
+    children: [
+      {
+        id: 'website-settings',
+        label: 'Website Settings',
+        path: '/appearance/website',
+        icon: Globe,
+        prefixPaths: ['/appearance/website'],
+        moduleId: 'appearance',
+      },
+      {
+        id: 'logo-favicon',
+        label: 'Logo & Favicon',
+        path: '/favicon',
+        icon: ImageIcon,
+        prefixPaths: ['/favicon', '/gemini-logo'],
+        moduleId: 'appearance',
+      },
+      {
+        id: 'theme-settings',
+        label: 'Theme Settings',
+        path: '/appearance/theme',
+        icon: SlidersHorizontal,
+        prefixPaths: ['/appearance/theme'],
+        moduleId: 'appearance',
+      },
+      {
+        id: 'navigation-menus',
+        label: 'Navigation Menus',
+        path: '/appearance/menus',
+        icon: ListTree,
+        prefixPaths: ['/appearance/menus'],
+        moduleId: 'appearance',
+      },
+    ],
   },
   {
     id: 'settings',
     label: 'Settings',
+    section: 'System',
     icon: Settings,
     allowedRoles: ['super_admin', 'admin'],
     moduleId: 'settings',
@@ -651,7 +657,6 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         icon: ShieldCheck,
         prefixPaths: ['/settings/security'],
         moduleId: 'settings',
-        iconAccentClass: 'text-emerald-400',
       },
       {
         id: 'notifications',
@@ -668,7 +673,6 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         icon: KeyRound,
         prefixPaths: ['/integrations', '/settings/integrations', '/api-keys'],
         moduleId: 'settings',
-        iconAccentClass: 'text-sky-400',
       },
     ],
   },
