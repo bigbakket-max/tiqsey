@@ -20,6 +20,7 @@ import {
   Info,
   UserPlus,
   Loader2,
+  Lightbulb,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ReferenceBadge } from '../components/ReferenceBadge';
@@ -123,24 +124,7 @@ function OrderThumbnail({
         status
       )}`}
     >
-      <svg
-        width="24"
-        height="24"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M12 2.75c-3.7 0-6.25 2.65-6.25 6.05 0 3.05 2.35 5.45 4.25 7.45h4c1.9-2 4.25-4.4 4.25-7.45 0-3.4-2.55-6.05-6.25-6.05Z" />
-        <path d="M12 2.75c-1.75 2.2-2.5 5.1-2.5 8.1 0 1.95.3 3.7.85 5.4" />
-        <path d="M12 2.75c1.75 2.2 2.5 5.1 2.5 8.1 0 1.95-.3 3.7-.85 5.4" />
-        <path d="M10.2 16.25v1.65" />
-        <path d="M13.8 16.25v1.65" />
-        <rect x="9.6" y="18.1" width="4.8" height="3.15" rx="0.9" />
-      </svg>
+      <Lightbulb className="w-5 h-5" strokeWidth={2} aria-hidden="true" />
     </div>
   );
 }
