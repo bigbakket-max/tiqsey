@@ -53,7 +53,9 @@ const ROLE_DISPLAY_LABEL: Record<string, string> = {
 
 function readInitialExpandedMenus(pathname: string): Record<string, boolean> {
   const defaults: Record<string, boolean> = {
+    bookings: false,
     activities: false,
+    'orbit-crm': false,
     accounts: false,
     finance: false,
     marketing: false,

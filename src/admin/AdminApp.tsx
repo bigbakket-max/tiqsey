@@ -25,6 +25,7 @@ const Inventory = lazyWithRetry(() => {
 });
 const ActivitiesModulePage = lazyWithRetry(() => import('./pages/ActivitiesModulePage'));
 const Bookings = lazyWithRetry(() => import('./pages/Bookings'));
+const BookingsModulePage = lazyWithRetry(() => import('./pages/BookingsModulePage'));
 const NewOfflineBooking = lazyWithRetry(() => import('./pages/NewOfflineBooking'));
 const NewCustomBooking = lazyWithRetry(() => import('./pages/NewCustomBooking'));
 const ManageAllotmentPage = lazyWithRetry(() => import('./pages/ManageAllotmentPage'));
@@ -42,6 +43,7 @@ const GeminiLogoShowcase = lazyWithRetry(() => import('./pages/GeminiLogoShowcas
 const FaviconManagement = lazyWithRetry(() => import('./pages/FaviconManagement'));
 const StorageManager = lazyWithRetry(() => import('./pages/StorageManager'));
 const Customers = lazyWithRetry(() => import('./pages/Customers'));
+const OrbitCrmModulePage = lazyWithRetry(() => import('./pages/OrbitCrmModulePage'));
 const Agents = lazyWithRetry(() => import('./pages/Agents'));
 const AccountsModulePage = lazyWithRetry(() => import('./pages/AccountsModulePage'));
 const CouponsManager = lazyWithRetry(() => import('./pages/CouponsManager'));
@@ -204,6 +206,11 @@ export default function AdminApp({ basename }: AdminAppProps = {}) {
                 >
                   <Route index element={<RequirePermission moduleId="dashboard"><LazyPage variant="dashboard"><Dashboard /></LazyPage></RequirePermission>} />
                   <Route path="bookings" element={<RequirePermission moduleId="bookings"><LazyPage variant="table"><Bookings /></LazyPage></RequirePermission>} />
+                  <Route path="bookings/tasks" element={<RequirePermission moduleId="bookings"><LazyPage variant="table"><BookingsModulePage moduleKey="tasks" /></LazyPage></RequirePermission>} />
+                  <Route path="bookings/escalation-requests" element={<RequirePermission moduleId="bookings"><LazyPage variant="table"><BookingsModulePage moduleKey="escalation-requests" /></LazyPage></RequirePermission>} />
+                  <Route path="bookings/refund-requests" element={<RequirePermission moduleId="bookings"><LazyPage variant="table"><BookingsModulePage moduleKey="refund-requests" /></LazyPage></RequirePermission>} />
+                  <Route path="bookings/reviews" element={<Navigate to="/reviews" replace />} />
+                  <Route path="bookings/attribution" element={<RequirePermission moduleId="bookings"><LazyPage variant="table"><BookingsModulePage moduleKey="attribution" /></LazyPage></RequirePermission>} />
                   <Route path="bookings/new-offline" element={<RequirePermission moduleId="bookings"><LazyPage variant="form"><NewOfflineBooking /></LazyPage></RequirePermission>} />
                   <Route path="bookings/new-custom" element={<RequirePermission moduleId="bookings"><LazyPage variant="form"><NewCustomBooking /></LazyPage></RequirePermission>} />
                   <Route path="bookings/:orderId/allotment" element={<RequirePermission moduleId="bookings"><LazyPage variant="detail"><ManageAllotmentPage /></LazyPage></RequirePermission>} />
@@ -225,6 +232,11 @@ export default function AdminApp({ basename }: AdminAppProps = {}) {
                   <Route path="activities/custom-forms" element={<RequirePermission moduleId="activities"><LazyPage variant="table"><ActivitiesModulePage moduleKey="custom-forms" /></LazyPage></RequirePermission>} />
                   <Route path="activities/deals" element={<RequirePermission moduleId="activities"><LazyPage variant="table"><ActivitiesModulePage moduleKey="deals" /></LazyPage></RequirePermission>} />
                   <Route path="customers" element={<RequirePermission moduleId="customers"><LazyPage variant="table"><Customers /></LazyPage></RequirePermission>} />
+                  <Route path="orbit-crm/enquiries" element={<RequirePermission moduleId="customers"><LazyPage variant="table"><OrbitCrmModulePage moduleKey="enquiries" /></LazyPage></RequirePermission>} />
+                  <Route path="orbit-crm/shared-items" element={<RequirePermission moduleId="customers"><LazyPage variant="table"><OrbitCrmModulePage moduleKey="shared-items" /></LazyPage></RequirePermission>} />
+                  <Route path="orbit-crm/templates" element={<RequirePermission moduleId="customers"><LazyPage variant="table"><OrbitCrmModulePage moduleKey="templates" /></LazyPage></RequirePermission>} />
+                  <Route path="orbit-crm/feasibility" element={<RequirePermission moduleId="customers"><LazyPage variant="table"><OrbitCrmModulePage moduleKey="feasibility" /></LazyPage></RequirePermission>} />
+                  <Route path="orbit-crm/feasibility-template" element={<RequirePermission moduleId="customers"><LazyPage variant="table"><OrbitCrmModulePage moduleKey="feasibility-template" /></LazyPage></RequirePermission>} />
                   <Route path="reviews" element={<RequirePermission moduleId="bookings"><LazyPage variant="cards"><Reviews /></LazyPage></RequirePermission>} />
                   <Route path="agents" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><Agents /></LazyPage></RequirePermission>} />
                   <Route path="accounts/agents" element={<Navigate to="/agents" replace />} />

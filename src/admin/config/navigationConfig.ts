@@ -49,6 +49,15 @@ import {
   FileCheck2,
   Wallet,
   ClipboardList,
+  Network,
+  CalendarClock,
+  Share2,
+  Files,
+  ClipboardCheck,
+  ShoppingBag,
+  ListTodo,
+  RotateCcw,
+  PieChart,
 } from 'lucide-react';
 import {
   hasModulePermission,
@@ -79,6 +88,8 @@ export interface AdminNavChildItem {
   exactPaths?: string[];
   /** Path prefixes that mark this subtab active (matches exact path or `prefix/...`). */
   prefixPaths?: string[];
+  /** Path prefixes excluded from matching so sibling subtabs don't co-highlight. */
+  excludePaths?: string[];
   /** Roles allowed to view this subtab. Omit to allow all authenticated admins. */
   allowedRoles?: AdminPermissionRole[];
   /** Granular RBAC module permission required to view this subtab. */
@@ -95,6 +106,7 @@ export interface AdminNavItem {
   path?: string;
   exactPaths?: string[];
   prefixPaths?: string[];
+  excludePaths?: string[];
   allowedRoles?: AdminPermissionRole[];
   /** Granular RBAC module permission required to view this section. */
   moduleId?: RbacModuleId;
@@ -123,11 +135,66 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   {
     id: 'bookings',
     label: 'Bookings',
-    path: '/bookings',
     icon: Calendar,
-    prefixPaths: ['/bookings', '/orders'],
     allowedRoles: ['super_admin', 'admin', 'operations', 'support'],
     moduleId: 'bookings',
+    children: [
+      {
+        id: 'bookings-orders',
+        label: 'Orders',
+        path: '/bookings',
+        icon: ShoppingBag,
+        prefixPaths: ['/bookings', '/orders'],
+        excludePaths: [
+          '/bookings/tasks',
+          '/bookings/escalation-requests',
+          '/bookings/refund-requests',
+          '/bookings/reviews',
+          '/bookings/attribution',
+        ],
+        moduleId: 'bookings',
+      },
+      {
+        id: 'bookings-tasks',
+        label: 'Tasks',
+        path: '/bookings/tasks',
+        icon: ListTodo,
+        prefixPaths: ['/bookings/tasks'],
+        moduleId: 'bookings',
+      },
+      {
+        id: 'bookings-escalation-requests',
+        label: 'Escalation Requests',
+        path: '/bookings/escalation-requests',
+        icon: Siren,
+        prefixPaths: ['/bookings/escalation-requests'],
+        moduleId: 'bookings',
+      },
+      {
+        id: 'bookings-refund-requests',
+        label: 'Refund Requests',
+        path: '/bookings/refund-requests',
+        icon: RotateCcw,
+        prefixPaths: ['/bookings/refund-requests'],
+        moduleId: 'bookings',
+      },
+      {
+        id: 'bookings-reviews',
+        label: 'Reviews',
+        path: '/reviews',
+        icon: Star,
+        prefixPaths: ['/reviews', '/bookings/reviews'],
+        moduleId: 'bookings',
+      },
+      {
+        id: 'bookings-attribution',
+        label: 'Attribution',
+        path: '/bookings/attribution',
+        icon: PieChart,
+        prefixPaths: ['/bookings/attribution'],
+        moduleId: 'bookings',
+      },
+    ],
   },
   {
     id: 'activities',
@@ -252,13 +319,53 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     moduleId: 'customers',
   },
   {
-    id: 'reviews',
-    label: 'Reviews',
-    path: '/reviews',
-    icon: Star,
-    prefixPaths: ['/reviews'],
+    id: 'orbit-crm',
+    label: 'Orbit CRM',
+    icon: Network,
     allowedRoles: ['super_admin', 'admin', 'operations', 'support'],
-    moduleId: 'bookings',
+    moduleId: 'customers',
+    children: [
+      {
+        id: 'orbit-crm-enquiries',
+        label: 'Enquiries',
+        path: '/orbit-crm/enquiries',
+        icon: CalendarClock,
+        prefixPaths: ['/orbit-crm/enquiries'],
+        moduleId: 'customers',
+      },
+      {
+        id: 'orbit-crm-shared-items',
+        label: 'Shared Items',
+        path: '/orbit-crm/shared-items',
+        icon: Share2,
+        prefixPaths: ['/orbit-crm/shared-items'],
+        moduleId: 'customers',
+      },
+      {
+        id: 'orbit-crm-templates',
+        label: 'Templates',
+        path: '/orbit-crm/templates',
+        icon: Files,
+        prefixPaths: ['/orbit-crm/templates'],
+        moduleId: 'customers',
+      },
+      {
+        id: 'orbit-crm-feasibility',
+        label: 'Feasibility',
+        path: '/orbit-crm/feasibility',
+        icon: CheckCircle2,
+        prefixPaths: ['/orbit-crm/feasibility'],
+        moduleId: 'customers',
+      },
+      {
+        id: 'orbit-crm-feasibility-template',
+        label: 'Feasibility Template',
+        path: '/orbit-crm/feasibility-template',
+        icon: ClipboardCheck,
+        prefixPaths: ['/orbit-crm/feasibility-template'],
+        moduleId: 'customers',
+      },
+    ],
   },
   {
     id: 'accounts',
@@ -574,9 +681,23 @@ const normalizePath = (raw: string): string => {
 
 export function isNavItemMatch(
   pathname: string,
-  target: { path?: string; exactPaths?: string[]; prefixPaths?: string[] }
+  target: {
+    path?: string;
+    exactPaths?: string[];
+    prefixPaths?: string[];
+    excludePaths?: string[];
+  }
 ): boolean {
   const normalized = normalizePath(pathname);
+
+  if (target.excludePaths && target.excludePaths.length > 0) {
+    for (const excluded of target.excludePaths) {
+      const normEx = normalizePath(excluded);
+      if (normalized === normEx || normalized.startsWith(`${normEx}/`)) {
+        return false;
+      }
+    }
+  }
 
   if (target.exactPaths && target.exactPaths.length > 0) {
     for (const exact of target.exactPaths) {
@@ -740,6 +861,20 @@ export function resolveAdminBreadcrumbs(
             crumbs.push({ name: 'Edit Activity', path: normalized });
           } else if (normalized.endsWith('/new')) {
             crumbs.push({ name: 'New Activity', path: normalized });
+          }
+        } else if (matchedChild.id === 'bookings-orders') {
+          if (normalized.endsWith('/new-offline')) {
+            crumbs.push({ name: 'New Offline Booking', path: normalized });
+          } else if (normalized.endsWith('/new-custom')) {
+            crumbs.push({ name: 'New Custom Booking', path: normalized });
+          } else if (normalized.endsWith('/allotment')) {
+            crumbs.push({ name: 'Manage Allotment', path: normalized });
+          } else {
+            const params = new URLSearchParams(search);
+            const orderId = params.get('orderId');
+            if (orderId) {
+              crumbs.push({ name: orderId, path: `/bookings?orderId=${encodeURIComponent(orderId)}` });
+            }
           }
         } else if (matchedChild.id === 'accounts-agents') {
           const params = new URLSearchParams(search);
