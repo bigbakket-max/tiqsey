@@ -856,6 +856,7 @@ export default function AttractionDetailModal({
 
   // New Booking Form states
   const [bookingFormStep, setBookingFormStep] = useState(false);
+  const [checkoutStep, setCheckoutStep] = useState<'details' | 'payment'>('details');
   const [specialRequests, setSpecialRequests] = useState('');
   
   const [promoCode, setPromoCode] = useState('');
@@ -885,6 +886,7 @@ export default function AttractionDetailModal({
   // Reset booking form step and booking success when attraction details change
   useEffect(() => {
     setBookingFormStep(false);
+    setCheckoutStep('details');
     setBookingSuccess(null);
     setCheckoutError(null);
     setPromoCode('');
@@ -1922,14 +1924,22 @@ export default function AttractionDetailModal({
                   <div className="space-y-1.5">
                     <button
                       type="button"
-                      onClick={() => setBookingFormStep(false)}
+                      onClick={() => {
+                        setCheckoutError(null);
+                        if (checkoutStep === 'payment') {
+                          setCheckoutStep('details');
+                          document.getElementById('booking-form-page')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        } else {
+                          setBookingFormStep(false);
+                        }
+                      }}
                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#e3000f] dark:text-slate-400 dark:hover:text-rose-400 transition-colors cursor-pointer"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>Back to details</span>
+                      <span>{checkoutStep === 'payment' ? 'Back to booking details' : 'Back to details'}</span>
                     </button>
                     <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-                      Booking Details & Payment
+                      {checkoutStep === 'payment' ? 'Payment' : 'Booking Details'}
                     </h2>
                   </div>
 
@@ -1942,16 +1952,47 @@ export default function AttractionDetailModal({
                       Tickets
                     </span>
                     <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
-                    <span className="inline-flex items-center gap-1.5 text-[#e3000f] font-semibold">
-                      <span className="w-4 h-4 rounded-full bg-[#e3000f] text-white flex items-center justify-center text-[10px] font-bold">
-                        2
+                    <span
+                      className={`inline-flex items-center gap-1.5 ${
+                        checkoutStep === 'details'
+                          ? 'text-[#e3000f] font-semibold'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {checkoutStep === 'payment' ? (
+                        <span className="w-4 h-4 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center text-[10px] font-bold">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </span>
+                      ) : (
+                        <span className="w-4 h-4 rounded-full bg-[#e3000f] text-white flex items-center justify-center text-[10px] font-bold">
+                          2
+                        </span>
+                      )}
+                      Details
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
+                    <span
+                      className={`inline-flex items-center gap-1.5 ${
+                        checkoutStep === 'payment'
+                          ? 'text-[#e3000f] font-semibold'
+                          : 'text-slate-400 dark:text-slate-500'
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                          checkoutStep === 'payment'
+                            ? 'bg-[#e3000f] text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        3
                       </span>
-                      Details & Payment
+                      Payment
                     </span>
                     <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
                     <span className="inline-flex items-center gap-1.5 text-slate-400 dark:text-slate-500">
                       <span className="w-4 h-4 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center text-[10px] font-bold">
-                        3
+                        4
                       </span>
                       Confirmation
                     </span>
@@ -1961,8 +2002,10 @@ export default function AttractionDetailModal({
                 {/* Form Split Layout */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-                  {/* Left Column - Form Steps (8 cols) */}
+                  {/* Left Column - Form Steps OR Payment Page (8 cols) */}
                   <div className="lg:col-span-8 space-y-4 order-2 lg:order-1 min-w-0">
+                    {checkoutStep === 'details' ? (
+                    <>
 
                     {/* STEP 1: Select Visit Date */}
                     <div id="visit-date-section" className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-4">
@@ -2549,6 +2592,238 @@ export default function AttractionDetailModal({
                       </div>
                     )}
 
+                    </>
+                    ) : (
+                      /* PAYMENT STEP: Traveler Recap + Payment Methods + Checkout Actions */
+                      <div className="space-y-4">
+                        {/* Traveler & Booking Recap */}
+                        <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-4">
+                          <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                            <div className="flex items-center gap-2.5">
+                              <span className="w-6 h-6 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                                <Check className="w-3.5 h-3.5 stroke-[3]" />
+                              </span>
+                              <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
+                                Traveler & Booking Details
+                              </h3>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCheckoutError(null);
+                                setCheckoutStep('details');
+                                document.getElementById('booking-form-page')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                              }}
+                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0b66f5] dark:text-sky-400 hover:underline cursor-pointer shrink-0"
+                            >
+                              <PenLine className="w-3.5 h-3.5" />
+                              <span>Edit Details</span>
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                            <div className="space-y-1">
+                              <span className="text-slate-500 dark:text-slate-400 block">Primary Traveler</span>
+                              <p className="font-semibold text-slate-900 dark:text-white text-sm">
+                                {travelerFirstName} {travelerLastName}
+                              </p>
+                              <p className="text-slate-600 dark:text-slate-300">{guestEmail}</p>
+                              <p className="text-slate-600 dark:text-slate-300 font-mono tabular-nums">
+                                {travelerCountryCode} {travelerPhoneNumber}
+                              </p>
+                            </div>
+                            <div className="space-y-1">
+                              <span className="text-slate-500 dark:text-slate-400 block">Visit Schedule</span>
+                              <p className="font-semibold text-slate-900 dark:text-white text-sm">
+                                {formattedDate} · {selectedTimeSlot}
+                              </p>
+                              <p className="text-slate-600 dark:text-slate-300">
+                                {guestCount} Adult{guestCount > 1 ? 's' : ''}
+                                {childCount > 0 ? `, ${childCount} Child${childCount > 1 ? 'ren' : ''}` : ''}
+                              </p>
+                              <p className="text-slate-600 dark:text-slate-300">{travelerCountry}</p>
+                            </div>
+                          </div>
+
+                          {additionalPassengers.length > 0 && (
+                            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
+                              <span className="text-slate-500 dark:text-slate-400 block mb-1.5">Additional Travelers</span>
+                              <div className="flex flex-wrap gap-2">
+                                {additionalPassengers.map((p, idx) => (
+                                  <span
+                                    key={`${p.type}-${p.index}-${idx}`}
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium"
+                                  >
+                                    <User className="w-3 h-3 text-slate-400" />
+                                    {p.firstName} {p.lastName} ({p.type})
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {specialRequests.trim() && (
+                            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
+                              <span className="text-slate-500 dark:text-slate-400 block mb-1">Special Requests</span>
+                              <p className="text-slate-700 dark:text-slate-300">{specialRequests}</p>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Payment Methods Card */}
+                        <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-5">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2.5">
+                              <span className="w-6 h-6 rounded-full bg-[#e3000f] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                                <Lock className="w-3.5 h-3.5" />
+                              </span>
+                              <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
+                                Select Payment Method
+                              </h3>
+                            </div>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 pl-8">
+                              Choose how you would like to complete your booking securely.
+                            </p>
+                          </div>
+
+                          <div className="space-y-2.5">
+                            {/* PayPal Option */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCheckoutError(null);
+                                setPaymentMethod('paypal');
+                              }}
+                              className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                                paymentMethod === 'paypal'
+                                  ? 'border-[#0b66f5] bg-sky-50/40 dark:bg-sky-950/25'
+                                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600'
+                              }`}
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <span
+                                  className={`w-4.5 h-4.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                                    paymentMethod === 'paypal'
+                                      ? 'border-[#e3000f]'
+                                      : 'border-slate-300 dark:border-slate-600'
+                                  }`}
+                                >
+                                  {paymentMethod === 'paypal' && (
+                                    <span className="w-2 h-2 rounded-full bg-[#e3000f]" />
+                                  )}
+                                </span>
+                                <span className="text-sm font-black tracking-tight">
+                                  <span className="text-[#003087] dark:text-[#6db3ff]">Pay</span>
+                                  <span className="text-[#009cde] dark:text-[#4cc9ff]">Pal</span>
+                                </span>
+                              </div>
+                              {paypalAvailable && (
+                                <span className="text-[11px] font-semibold text-[#0b66f5] dark:text-sky-400 bg-sky-50 dark:bg-sky-950/50 border border-sky-200/70 dark:border-sky-800/50 px-2 py-0.5 rounded-md">
+                                  Available
+                                </span>
+                              )}
+                            </button>
+
+                            {/* Instant / Direct Booking Option */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCheckoutError(null);
+                                setPaymentMethod('direct');
+                              }}
+                              className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                                paymentMethod === 'direct'
+                                  ? 'border-[#e3000f] bg-rose-50/40 dark:bg-rose-950/20'
+                                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600'
+                              }`}
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <span
+                                  className={`w-4.5 h-4.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                                    paymentMethod === 'direct'
+                                      ? 'border-[#e3000f]'
+                                      : 'border-slate-300 dark:border-slate-600'
+                                  }`}
+                                >
+                                  {paymentMethod === 'direct' && (
+                                    <span className="w-2 h-2 rounded-full bg-[#e3000f]" />
+                                  )}
+                                </span>
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <CreditCard className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
+                                  <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                                    Instant Booking
+                                  </span>
+                                </div>
+                              </div>
+                            </button>
+                          </div>
+
+                          {checkoutError && (
+                            <div className="p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 text-xs font-medium rounded-xl flex items-center gap-2">
+                              <AlertCircle className="w-4 h-4 shrink-0" />
+                              <span className="leading-snug">{checkoutError}</span>
+                            </div>
+                          )}
+
+                          {paymentMethod === 'paypal' ? (
+                            <div className="pt-1">
+                              <PayPalCheckoutButton
+                                amountEur={totalPriceFloat}
+                                attractionId={attraction.id}
+                                attractionName={`${attraction.name} - ${selectedPackage.name}`}
+                                bookingDate={bookingDate}
+                                ticketsCount={guestCount + childCount}
+                                disabled={isSubmitting}
+                                onValidateBeforeOrder={validateCheckoutForm}
+                                onPaymentSuccess={handlePayPalPaymentSuccess}
+                                onPaymentError={(msg) => setCheckoutError(msg)}
+                                onConfigLoaded={(cfg) => {
+                                  const isReady = Boolean(cfg.enabled && cfg.clientId);
+                                  setPaypalAvailable(isReady);
+                                  if (!isReady) {
+                                    setPaymentMethod('direct');
+                                  }
+                                }}
+                              />
+                            </div>
+                          ) : (
+                            <form onSubmit={handleCreateBooking} className="pt-1">
+                              <button
+                                type="submit"
+                                disabled={isSubmitting}
+                                className="w-full bg-[#e3000f] hover:bg-[#c7000d] disabled:bg-slate-400 text-white text-sm font-bold rounded-xl py-3.5 transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed shadow-xs"
+                              >
+                                {isSubmitting ? (
+                                  <>
+                                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin shrink-0" />
+                                    <span>Processing...</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Lock className="w-4 h-4" />
+                                    <span>Complete Secure Payment</span>
+                                    <ArrowRight className="w-4 h-4" />
+                                  </>
+                                )}
+                              </button>
+                            </form>
+                          )}
+
+                          <p className="text-[11px] text-center text-slate-500 dark:text-slate-400 leading-relaxed">
+                            By proceeding, you agree to our{' '}
+                            <span className="font-medium text-slate-700 dark:text-slate-300">
+                              Terms & Conditions
+                            </span>{' '}
+                            and{' '}
+                            <span className="font-medium text-slate-700 dark:text-slate-300">
+                              Privacy Policy
+                            </span>.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
                   </div>
 
                   {/* Right Column - Sticky Booking Summary & Payment (4 cols) */}
@@ -2738,7 +3013,7 @@ export default function AttractionDetailModal({
                         </div>
                       </div>
 
-                      {/* Payment Methods & Submit */}
+                      {/* Step Action CTA (Details Step only; Payment Methods live on Step 3) */}
                       {attraction?.isAvailable === false ? (
                         <div className="space-y-3">
                           <button
@@ -2760,87 +3035,8 @@ export default function AttractionDetailModal({
                             </div>
                           </div>
                         </div>
-                      ) : (
-                        <div className="space-y-4">
-                          <div className="space-y-2">
-                            <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                              Payment Methods
-                            </span>
-
-                            <div className="space-y-2">
-                              {/* PayPal Option */}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCheckoutError(null);
-                                  setPaymentMethod('paypal');
-                                }}
-                                className={`w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border text-left transition-colors cursor-pointer ${
-                                  paymentMethod === 'paypal'
-                                    ? 'border-[#0b66f5] bg-sky-50/40 dark:bg-sky-950/25'
-                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600'
-                                }`}
-                              >
-                                <div className="flex items-center gap-3 min-w-0">
-                                  <span
-                                    className={`w-4.5 h-4.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                                      paymentMethod === 'paypal'
-                                        ? 'border-[#e3000f]'
-                                        : 'border-slate-300 dark:border-slate-600'
-                                    }`}
-                                  >
-                                    {paymentMethod === 'paypal' && (
-                                      <span className="w-2 h-2 rounded-full bg-[#e3000f]" />
-                                    )}
-                                  </span>
-                                  <span className="text-sm font-black tracking-tight">
-                                    <span className="text-[#003087] dark:text-[#6db3ff]">Pay</span>
-                                    <span className="text-[#009cde] dark:text-[#4cc9ff]">Pal</span>
-                                  </span>
-                                </div>
-                                {paypalAvailable && (
-                                  <span className="text-[11px] font-semibold text-[#0b66f5] dark:text-sky-400 bg-sky-50 dark:bg-sky-950/50 border border-sky-200/70 dark:border-sky-800/50 px-2 py-0.5 rounded-md">
-                                    Available
-                                  </span>
-                                )}
-                              </button>
-
-                              {/* Instant / Direct Booking Option */}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCheckoutError(null);
-                                  setPaymentMethod('direct');
-                                }}
-                                className={`w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border text-left transition-colors cursor-pointer ${
-                                  paymentMethod === 'direct'
-                                    ? 'border-[#e3000f] bg-rose-50/40 dark:bg-rose-950/20'
-                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600'
-                                }`}
-                              >
-                                <div className="flex items-center gap-3 min-w-0">
-                                  <span
-                                    className={`w-4.5 h-4.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                                      paymentMethod === 'direct'
-                                        ? 'border-[#e3000f]'
-                                        : 'border-slate-300 dark:border-slate-600'
-                                    }`}
-                                  >
-                                    {paymentMethod === 'direct' && (
-                                      <span className="w-2 h-2 rounded-full bg-[#e3000f]" />
-                                    )}
-                                  </span>
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <CreditCard className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
-                                    <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                                      Instant Booking
-                                    </span>
-                                  </div>
-                                </div>
-                              </button>
-                            </div>
-                          </div>
-
+                      ) : checkoutStep === 'details' ? (
+                        <div className="space-y-3">
                           {checkoutError && (
                             <div className="p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 text-xs font-medium rounded-xl flex items-center gap-2">
                               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -2848,49 +3044,20 @@ export default function AttractionDetailModal({
                             </div>
                           )}
 
-                          {paymentMethod === 'paypal' ? (
-                            <div className="space-y-3">
-                              <PayPalCheckoutButton
-                                amountEur={totalPriceFloat}
-                                attractionId={attraction.id}
-                                attractionName={`${attraction.name} - ${selectedPackage.name}`}
-                                bookingDate={bookingDate}
-                                ticketsCount={guestCount + childCount}
-                                disabled={isSubmitting}
-                                onValidateBeforeOrder={validateCheckoutForm}
-                                onPaymentSuccess={handlePayPalPaymentSuccess}
-                                onPaymentError={(msg) => setCheckoutError(msg)}
-                                onConfigLoaded={(cfg) => {
-                                  const isReady = Boolean(cfg.enabled && cfg.clientId);
-                                  setPaypalAvailable(isReady);
-                                  if (!isReady) {
-                                    setPaymentMethod('direct');
-                                  }
-                                }}
-                              />
-                            </div>
-                          ) : (
-                            <form onSubmit={handleCreateBooking}>
-                              <button
-                                type="submit"
-                                disabled={isSubmitting}
-                                className="w-full bg-[#e3000f] hover:bg-[#c7000d] disabled:bg-slate-400 text-white text-sm font-bold rounded-xl py-3.5 transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed shadow-xs"
-                              >
-                                {isSubmitting ? (
-                                  <>
-                                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin shrink-0" />
-                                    <span>Processing...</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Lock className="w-4 h-4" />
-                                    <span>Proceed to Payment</span>
-                                    <ArrowRight className="w-4 h-4" />
-                                  </>
-                                )}
-                              </button>
-                            </form>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!validateCheckoutForm()) return;
+                              setCheckoutError(null);
+                              setCheckoutStep('payment');
+                              document.getElementById('booking-form-page')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }}
+                            className="w-full bg-[#e3000f] hover:bg-[#c7000d] text-white text-sm font-bold rounded-xl py-3.5 transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                          >
+                            <Lock className="w-4 h-4" />
+                            <span>Proceed to Payment</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </button>
 
                           <p className="text-[11px] text-center text-slate-500 dark:text-slate-400 leading-relaxed">
                             By proceeding, you agree to our{' '}
@@ -2903,7 +3070,7 @@ export default function AttractionDetailModal({
                             </span>.
                           </p>
                         </div>
-                      )}
+                      ) : null}
                     </div>
                   </div>
 
