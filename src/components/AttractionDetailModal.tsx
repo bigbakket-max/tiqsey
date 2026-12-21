@@ -6,7 +6,7 @@ import {
   Globe,
   Phone, ArrowLeft, Image, Smartphone, Zap, BookOpen, Compass, Info, RotateCcw, Map,
   MessageSquare, Plus, ChevronLeft, ChevronRight, ArrowRight, Heart, Share2, Copy, Mail, ExternalLink,
-  Tag, ShieldCheck, Download, Images, LayoutGrid, PenLine
+  Tag, ShieldCheck, Download, Images, LayoutGrid, PenLine, User, Minus, Lock
 } from 'lucide-react';
 import { useSettings, CURRENCIES } from '../contexts/SettingsContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -1916,151 +1916,156 @@ export default function AttractionDetailModal({
         {!bookingSuccess ? (
           <div>
             {bookingFormStep ? (
-              <div id="booking-form-page" className="space-y-8 animate-fade-in">
+              <div id="booking-form-page" className="space-y-6 animate-fade-in">
                 {/* Header Back & Progress bar */}
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-gray-200 dark:border-slate-800">
-                  <div className="space-y-1">
+                <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+                  <div className="space-y-1.5">
                     <button
                       type="button"
                       onClick={() => setBookingFormStep(false)}
-                      className="flex items-center gap-1.5 text-sm font-bold text-slate-500 hover:text-brand dark:text-slate-400 dark:hover:text-brand transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#e3000f] dark:text-slate-400 dark:hover:text-rose-400 transition-colors cursor-pointer"
                     >
-                      <ArrowLeft className="w-4 h-4" />
-                      Back to details
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Back to details</span>
                     </button>
-                    <h2 className="text-2xl md:text-3xl font-serif font-bold text-slate-900 dark:text-white tracking-tight pt-1">
-                      Provide Booking Details
+                    <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+                      Booking Details & Payment
                     </h2>
                   </div>
 
-                  {/* Visual Step Indicator Progress Bar */}
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 select-none text-[10px] sm:text-[11px] font-bold tracking-wider uppercase font-mono bg-slate-100 dark:bg-slate-900 px-3 sm:px-4 py-2 rounded-full border border-gray-200 dark:border-slate-800 self-start sm:self-auto">
-                    <span className="text-slate-400 dark:text-slate-500">1. Tickets</span>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-                    <span className="text-brand">2. Details</span>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-                    <span className="text-slate-400 dark:text-slate-500">3. Confirmation</span>
+                  {/* Step Indicator */}
+                  <div className="flex flex-wrap items-center gap-2 select-none text-xs font-medium bg-white dark:bg-slate-900 px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-800 self-start sm:self-auto">
+                    <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                      <span className="w-4 h-4 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center text-[10px] font-bold">
+                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                      </span>
+                      Tickets
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
+                    <span className="inline-flex items-center gap-1.5 text-[#e3000f] font-semibold">
+                      <span className="w-4 h-4 rounded-full bg-[#e3000f] text-white flex items-center justify-center text-[10px] font-bold">
+                        2
+                      </span>
+                      Details & Payment
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
+                    <span className="inline-flex items-center gap-1.5 text-slate-400 dark:text-slate-500">
+                      <span className="w-4 h-4 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center text-[10px] font-bold">
+                        3
+                      </span>
+                      Confirmation
+                    </span>
                   </div>
                 </div>
 
                 {/* Form Split Layout */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-                  
-                  {/* Left Column - Form Fields (8 cols) */}
-                  <div className="lg:col-span-8 space-y-6 order-2 lg:order-1 min-w-0">
-                    
-                    {/* STEP A: Select Visit Date (High-Fidelity Interactive Calendar) */}
-                    <div id="visit-date-section" className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-[24px] border border-gray-200 dark:border-slate-800 space-y-4 shadow-3xs">
-                      <div className="flex items-center justify-between mb-1 flex-wrap gap-2">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-[6px] h-[22px] bg-[#e3000f] rounded-sm shrink-0" />
-                          <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
-                            1. Select Visit Date<span className="text-[#e3000f] ml-1">*</span>
-                          </h3>
-                        </div>
-                        {/* Visit date header */}
-                      </div>
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-                      {/* Display Selected Date elegantly */}
-                      <div className="p-3 bg-slate-50 dark:bg-slate-950 rounded-xl border border-gray-100 dark:border-slate-850 flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <Calendar className="w-5 h-5 text-[#e3000f] shrink-0" />
-                          <div className="min-w-0">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Selected Travel Date</span>
-                            <span className="text-sm font-extrabold text-slate-800 dark:text-slate-200 truncate block">{formattedDate}</span>
+                  {/* Left Column - Form Steps (8 cols) */}
+                  <div className="lg:col-span-8 space-y-4 order-2 lg:order-1 min-w-0">
+
+                    {/* STEP 1: Select Visit Date */}
+                    <div id="visit-date-section" className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-2.5">
+                            <span className="w-6 h-6 rounded-full bg-[#e3000f] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                              1
+                            </span>
+                            <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
+                              Select Visit Date <span className="text-[#e3000f]">*</span>
+                            </h3>
+                          </div>
+                          <div className="flex items-center gap-2 pl-8 text-sm font-semibold text-slate-700 dark:text-slate-200">
+                            <Calendar className="w-4 h-4 text-[#e3000f] shrink-0" />
+                            <span>{formattedDate}</span>
                           </div>
                         </div>
-                        <span className="text-[11px] sm:text-xs font-bold text-[#00875a] bg-[#00875a]/10 px-2.5 py-1 rounded-md">
-                          Available & Instant Confirmation
+                        <span className="inline-flex items-center gap-1 self-start sm:self-center text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/70 dark:border-emerald-800/60 px-2.5 py-1 rounded-full shrink-0">
+                          <span>Available & Instant Confirmation</span>
+                          <Check className="w-3.5 h-3.5 stroke-[2.5]" />
                         </span>
                       </div>
 
-                      {/* Render Calendar inline so they can see and click */}
-                      <div className="border border-gray-150 dark:border-slate-800 rounded-2xl p-2.5 sm:p-4 max-w-md mx-auto bg-slate-50/50 dark:bg-slate-950/40">
-                        <div className="flex items-center justify-between mb-3 sm:mb-4">
+                      {/* Inline Calendar */}
+                      <div className="border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 sm:p-4 max-w-md mx-auto bg-white dark:bg-slate-950/40">
+                        <div className="flex items-center justify-between mb-3">
                           <button
                             type="button"
                             onClick={handlePrevMonth}
                             aria-label="Previous month"
-                            className="w-10 h-10 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-slate-900 border border-transparent hover:border-gray-200 dark:hover:border-slate-800 transition-colors cursor-pointer"
+                            className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                           >
                             <ChevronLeft className="w-4 h-4" />
                           </button>
-                          <span className="text-sm font-black text-slate-800 dark:text-white tracking-wide">
+                          <span className="text-sm font-bold text-slate-900 dark:text-white">
                             {MONTH_NAMES[calendarMonth]} {calendarYear}
                           </span>
                           <button
                             type="button"
                             onClick={handleNextMonth}
                             aria-label="Next month"
-                            className="w-10 h-10 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-slate-900 border border-transparent hover:border-gray-200 dark:hover:border-slate-800 transition-colors cursor-pointer"
+                            className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                           >
                             <ChevronRight className="w-4 h-4" />
                           </button>
                         </div>
 
-                        {/* Calendar grid */}
-                        <div className="grid grid-cols-7 gap-1 text-center text-[11px] sm:text-xs font-extrabold text-slate-400 dark:text-slate-500 mb-2">
+                        <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-slate-400 dark:text-slate-500 mb-2">
                           <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
                         </div>
 
-                        <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+                        <div className="grid grid-cols-7 gap-1.5">
                           {calendarDays.map((day, i) => {
                             if (day === null) {
-                              return <div key={`empty-${i}`} className="w-full h-12 sm:h-14" />;
+                              return <div key={`empty-${i}`} className="w-full h-11 sm:h-12" />;
                             }
-                            
+
                             const monthStr = String(calendarMonth + 1).padStart(2, '0');
                             const dayStr = String(day).padStart(2, '0');
                             const thisDateStr = `${calendarYear}-${monthStr}-${dayStr}`;
                             const isSelected = bookingDate === thisDateStr;
-                            
-                            // Prevent selecting past dates
+
                             const today = getLocalTodayInTimezone(attraction?.timezone || 'Europe/London');
                             const cellDate = new Date(calendarYear, calendarMonth, day);
                             const isPast = cellDate < today;
                             const dayOfWeek = cellDate.getDay();
-                            
+
                             const isUnavailable = !operatingDays.includes(dayOfWeek);
-                            
-                            // Check lead time for the LAST timeslot (4:30 PM = 16:30)
+
                             let isCutoffPast = false;
                             if (attraction?.leadTimeEnabled && !attraction?.allowLastMinuteBooking) {
-                                const dayDiff = Math.round((cellDate.getTime() - today.getTime()) / (1000 * 3600 * 24));
-                                const { hour: currentHour, minute: currentMinute } = getLocalCurrentTimeInTimezone(attraction.timezone || 'Europe/London');
-                                const totalMinutesDiff = (dayDiff * 24 * 60) + (16 * 60 + 30) - (currentHour * 60 + currentMinute);
-                                
-                                let leadTimeInMinutes = 0;
-                                if (attraction.leadTimeUnit === 'minutes') leadTimeInMinutes = attraction.leadTimeValue || 0;
-                                else if (attraction.leadTimeUnit === 'hours') leadTimeInMinutes = (attraction.leadTimeValue || 0) * 60;
-                                else if (attraction.leadTimeUnit === 'days') leadTimeInMinutes = (attraction.leadTimeValue || 0) * 24 * 60;
-                                
-                                isCutoffPast = totalMinutesDiff < leadTimeInMinutes;
-                            }
-                            
-                            const isDisabled = isPast || isUnavailable || isCutoffPast;
+                              const dayDiff = Math.round((cellDate.getTime() - today.getTime()) / (1000 * 3600 * 24));
+                              const { hour: currentHour, minute: currentMinute } = getLocalCurrentTimeInTimezone(attraction.timezone || 'Europe/London');
+                              const totalMinutesDiff = (dayDiff * 24 * 60) + (16 * 60 + 30) - (currentHour * 60 + currentMinute);
 
-                            // Filling fast on Fridays and Saturdays (weekend rush)
+                              let leadTimeInMinutes = 0;
+                              if (attraction.leadTimeUnit === 'minutes') leadTimeInMinutes = attraction.leadTimeValue || 0;
+                              else if (attraction.leadTimeUnit === 'hours') leadTimeInMinutes = (attraction.leadTimeValue || 0) * 60;
+                              else if (attraction.leadTimeUnit === 'days') leadTimeInMinutes = (attraction.leadTimeValue || 0) * 24 * 60;
+
+                              isCutoffPast = totalMinutesDiff < leadTimeInMinutes;
+                            }
+
+                            const isDisabled = isPast || isUnavailable || isCutoffPast;
                             const isFillingFast = !isDisabled && (dayOfWeek === 5 || dayOfWeek === 6);
 
-                            // Calculate day-specific pricing
                             let dayPrice = pricePerItem;
                             if (dayOfWeek >= 2 && dayOfWeek <= 4) {
-                              dayPrice = pricePerItem * 0.75; // 25% weekday discount
+                              dayPrice = pricePerItem * 0.75;
                             }
                             const formattedCellPrice = formatPrice(dayPrice, 'EUR');
 
-                            let btnClasses = "w-full h-12 sm:h-14 rounded-xl flex flex-col justify-center items-center transition-all cursor-pointer text-center select-none border shadow-3xs px-0.5 overflow-hidden";
-                            
+                            let btnClasses = "w-full h-11 sm:h-12 rounded-lg flex flex-col justify-center items-center transition-colors cursor-pointer text-center select-none px-0.5 overflow-hidden";
+
                             if (isSelected) {
-                              btnClasses += " bg-[#e3000f] text-white border-[#e3000f] hover:bg-[#c93022]";
+                              btnClasses += " bg-[#e3000f] text-white shadow-xs";
                             } else if (isDisabled) {
-                              btnClasses += " text-slate-300 dark:text-slate-700 bg-transparent border-transparent cursor-not-allowed pointer-events-none";
+                              btnClasses += " text-slate-300 dark:text-slate-600 bg-transparent cursor-not-allowed pointer-events-none";
                             } else if (isFillingFast) {
-                              btnClasses += " bg-[#ffe0b2] text-[#7f4f24] border-transparent hover:bg-[#ffd180] hover:scale-[1.02] dark:bg-amber-950/30 dark:text-amber-200 dark:border-amber-900/40";
+                              btnClasses += " bg-amber-100/80 text-amber-900 hover:bg-amber-200/80 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-900/50";
                             } else {
-                              // Available
-                              btnClasses += " bg-[#c2f0d0] text-[#1b4332] border-transparent hover:bg-[#b0e8c0] hover:scale-[1.02] dark:bg-emerald-950/30 dark:text-emerald-200 dark:border-emerald-900/40";
+                              btnClasses += " bg-emerald-100/75 text-emerald-900 hover:bg-emerald-200/75 dark:bg-emerald-950/40 dark:text-emerald-200 dark:hover:bg-emerald-900/50";
                             }
 
                             return (
@@ -2071,11 +2076,11 @@ export default function AttractionDetailModal({
                                 onClick={() => handleSelectDay(day)}
                                 className={btnClasses}
                               >
-                                <span className={`text-xs sm:text-sm font-extrabold tabular-nums ${isSelected ? 'text-white' : isDisabled ? 'text-slate-300 dark:text-slate-700' : 'text-slate-850 dark:text-white'}`}>
+                                <span className={`text-xs sm:text-sm font-bold tabular-nums leading-none ${isSelected ? 'text-white' : isDisabled ? 'text-slate-300 dark:text-slate-600' : ''}`}>
                                   {day}
                                 </span>
                                 {!isDisabled && (
-                                  <span className={`text-[7.5px] sm:text-[8.5px] font-bold tracking-tight mt-0.5 tabular-nums truncate max-w-full ${isSelected ? 'text-white/90' : isFillingFast ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
+                                  <span className={`text-[8.5px] font-semibold tabular-nums leading-none mt-1 truncate max-w-full ${isSelected ? 'text-white/90' : isFillingFast ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`}>
                                     {formattedCellPrice}
                                   </span>
                                 )}
@@ -2084,48 +2089,43 @@ export default function AttractionDetailModal({
                           })}
                         </div>
 
-                        {/* Legend matching screenshot */}
-                        <div className="flex items-center justify-center gap-6 mt-4 pt-4 border-t border-gray-150 dark:border-slate-800 text-xs font-bold text-slate-500 dark:text-slate-400">
-                          <div className="flex items-center gap-2">
-                            <span className="w-3.5 h-3.5 rounded-full bg-[#c2f0d0] dark:bg-emerald-950/50 border border-green-200 dark:border-emerald-900/50" />
+                        <div className="flex items-center justify-center gap-5 mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 dark:bg-emerald-500" />
                             <span>Available</span>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <span className="w-3.5 h-3.5 rounded-full bg-[#ffe0b2] dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900/50" />
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 dark:bg-amber-500" />
                             <span>Filling Fast</span>
                           </div>
                         </div>
                       </div>
                     </div>
 
-                    {/* STEP B: Select Time Slot */}
-                    <div className={`bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-[24px] border border-gray-200 dark:border-slate-800 space-y-4 shadow-3xs transition-opacity duration-300 ${!bookingDate ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
-                      <div 
-                        className="flex items-center justify-between flex-wrap gap-2 cursor-pointer select-none min-h-[40px]"
+                    {/* STEP 2: Select Entry Time Slot */}
+                    <div className={`bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs transition-opacity duration-200 ${!bookingDate ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
+                      <div
+                        className="flex items-center justify-between gap-2 cursor-pointer select-none"
                         onClick={() => {
                           if (bookingDate) setIsTimeSlotExpanded(!isTimeSlotExpanded);
                         }}
                       >
                         <div className="flex items-center gap-2.5">
-                          <div className="w-[6px] h-[22px] bg-[#e3000f] rounded-sm shrink-0" />
-                          <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
-                            2. Select Entry Time Slot
+                          <span className="w-6 h-6 rounded-full bg-[#e3000f] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                            2
+                          </span>
+                          <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
+                            Select Entry Time Slot <span className="text-[#e3000f]">*</span>
                           </h3>
                         </div>
-                        <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-300 ${isTimeSlotExpanded ? 'rotate-180' : ''}`} />
+                        <ChevronDown className={`w-4.5 h-4.5 text-slate-400 transition-transform duration-200 ${isTimeSlotExpanded ? 'rotate-180' : ''}`} />
                       </div>
-                      
-                      <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out ${isTimeSlotExpanded && bookingDate ? 'grid-rows-[1fr] opacity-100 mt-4' : 'grid-rows-[0fr] opacity-0 mt-0'}`}>
-                        <div className="overflow-hidden space-y-4">
-                          <p className="text-xs text-slate-500 dark:text-slate-400 leading-normal">
-                            Please choose a preferred admission window. Keeping to your scheduled time ensures quick skip-the-line check-in.
-                          </p>
 
+                      <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-in-out ${isTimeSlotExpanded && bookingDate ? 'grid-rows-[1fr] opacity-100 mt-4' : 'grid-rows-[0fr] opacity-0 mt-0'}`}>
+                        <div className="overflow-hidden">
                           {(() => {
                             const timezone = attraction?.timezone || 'Europe/London';
                             const todayLocal = getLocalTodayInTimezone(timezone);
-                            const todayLocalStr = `${todayLocal.getFullYear()}-${String(todayLocal.getMonth() + 1).padStart(2, '0')}-${String(todayLocal.getDate()).padStart(2, '0')}`;
-                            const isTodaySelected = bookingDate === todayLocalStr;
                             const { hour: currentHour, minute: currentMinute } = getLocalCurrentTimeInTimezone(timezone);
 
                             const dynamicSlots = (() => {
@@ -2154,44 +2154,40 @@ export default function AttractionDetailModal({
                               : (dynamicSlots[0] || '11:00 AM');
 
                             return (
-                              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
+                              <div className="flex flex-wrap gap-2.5">
                                 {dynamicSlots.map((time) => {
                                   const isSelected = selectedTimeSlot === time || (activeTimeSlot === time && !dynamicSlots.includes(selectedTimeSlot));
                                   const slotTimeObj = parseTimeSlot(time);
-                                  
+
                                   const slotYear = parseInt(bookingDate.split('-')[0], 10);
                                   const slotMonth = parseInt(bookingDate.split('-')[1], 10) - 1;
                                   const slotDay = parseInt(bookingDate.split('-')[2], 10);
-                                  
+
                                   const slotDateObj = new Date(slotYear, slotMonth, slotDay);
                                   const currentLocalDay = new Date(todayLocal.getFullYear(), todayLocal.getMonth(), todayLocal.getDate());
                                   const dayDiff = Math.round((slotDateObj.getTime() - currentLocalDay.getTime()) / (1000 * 3600 * 24));
-                                  
+
                                   const totalMinutesDiff = (dayDiff * 24 * 60) + (slotTimeObj.hour * 60 + slotTimeObj.minute) - (currentHour * 60 + currentMinute);
-                                  
+
                                   let leadTimeInMinutes = 0;
                                   if (attraction?.leadTimeEnabled && !attraction?.allowLastMinuteBooking) {
                                     if (attraction.leadTimeUnit === 'minutes') leadTimeInMinutes = attraction.leadTimeValue || 0;
                                     else if (attraction.leadTimeUnit === 'hours') leadTimeInMinutes = (attraction.leadTimeValue || 0) * 60;
                                     else if (attraction.leadTimeUnit === 'days') leadTimeInMinutes = (attraction.leadTimeValue || 0) * 24 * 60;
                                   }
-                                  
-                                  const isCutoffPast = totalMinutesDiff < leadTimeInMinutes;
-                                  const isSlotPast = isCutoffPast;
 
-                                  // Determine capacity and sold-out status
+                                  const isSlotPast = totalMinutesDiff < leadTimeInMinutes;
+
                                   const activePkg = attraction?.variants?.find(v => v.id === selectedPackageId) || attraction?.variants?.[0];
                                   let isSoldOut = false;
                                   let remainingInventory = -1;
-                                  
+
                                   if (activePkg && bookingDate) {
                                     const capacity = getSlotCapacityLimit(activePkg, bookingDate, time);
                                     if (capacity !== -1) {
                                       const booked = getBookedTicketsCount(activePkg.name, bookingDate, time);
                                       remainingInventory = Math.max(0, capacity - booked);
-                                      if (remainingInventory <= 0) {
-                                        isSoldOut = true;
-                                      }
+                                      if (remainingInventory <= 0) isSoldOut = true;
                                     }
                                   }
 
@@ -2201,30 +2197,25 @@ export default function AttractionDetailModal({
                                       type="button"
                                       disabled={isSlotPast || isSoldOut}
                                       onClick={() => setSelectedTimeSlot(time)}
-                                      className={`py-3 px-3 sm:px-4 min-h-[52px] rounded-xl border-2 text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+                                      className={`min-h-[42px] px-4 py-2 rounded-lg border text-sm transition-colors cursor-pointer flex flex-col items-center justify-center ${
                                         isSlotPast || isSoldOut
-                                          ? 'border-slate-100 dark:border-slate-900 bg-slate-50/50 dark:bg-slate-950/25 opacity-40 cursor-not-allowed pointer-events-none'
+                                          ? 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/30 text-slate-400 dark:text-slate-600 line-through opacity-60 cursor-not-allowed pointer-events-none'
                                           : isSelected
-                                            ? 'border-[#e3000f] bg-red-50/20 dark:bg-red-950/10 shadow-sm'
-                                            : 'border-slate-250 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700'
+                                          ? 'border-[#e3000f] bg-[#e3000f] text-white font-semibold shadow-xs'
+                                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 font-medium'
                                       }`}
                                     >
-                                      <span className={`text-sm font-black tabular-nums ${(isSlotPast || isSoldOut) ? 'text-slate-400 dark:text-slate-600 line-through font-normal' : isSelected ? 'text-[#e3000f]' : 'text-slate-850 dark:text-slate-100'}`}>
+                                      <span className="inline-flex items-center gap-1.5 tabular-nums whitespace-nowrap">
+                                        {isSelected && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
                                         {time}
                                       </span>
-                                      {isSlotPast ? (
-                                        <span className="text-[9px] font-bold text-slate-400 dark:text-slate-600 uppercase tracking-wider flex items-center gap-0.5">
-                                          Booking Closed
+                                      {!isSlotPast && isSoldOut ? (
+                                        <span className="text-[10px] font-medium text-rose-500 leading-none mt-0.5">Sold out</span>
+                                      ) : !isSlotPast && remainingInventory !== -1 ? (
+                                        <span className={`text-[10px] font-medium leading-none mt-0.5 tabular-nums ${isSelected ? 'text-white/85' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                                          {remainingInventory} left
                                         </span>
-                                      ) : isSoldOut ? (
-                                        <span className="text-[9px] font-bold text-red-600 dark:text-red-400 uppercase tracking-wider flex items-center gap-0.5">
-                                          <span className="w-1.5 h-1.5 rounded-full bg-red-500 inline-block shrink-0" /> Sold Out
-                                        </span>
-                                      ) : (
-                                        <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-0.5 tabular-nums">
-                                          <span className="w-1 h-1 rounded-full bg-emerald-500 inline-block" /> {remainingInventory !== -1 ? `${remainingInventory} Left` : 'Available'}
-                                        </span>
-                                      )}
+                                      ) : null}
                                     </button>
                                   );
                                 })}
@@ -2235,35 +2226,35 @@ export default function AttractionDetailModal({
                       </div>
                     </div>
 
-                    {/* STEP C: Number of Travelers */}
-                    <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-[24px] border border-gray-200 dark:border-slate-800 space-y-4 shadow-3xs">
+                    {/* STEP 3: Number of Travelers */}
+                    <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-4">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-[6px] h-[22px] bg-[#e3000f] rounded-sm shrink-0" />
-                        <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
-                          3. Number of Travelers<span className="text-[#e3000f] ml-1">*</span>
+                        <span className="w-6 h-6 rounded-full bg-[#e3000f] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                          3
+                        </span>
+                        <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
+                          Number of Travelers <span className="text-[#e3000f]">*</span>
                         </h3>
                       </div>
 
-                      <div className="space-y-3.5">
+                      <div className="space-y-2.5">
                         {/* Adult Ticket */}
-                        <div className="flex items-center justify-between gap-3 p-3.5 sm:p-4 bg-slate-50/50 dark:bg-slate-950/40 rounded-2xl border border-gray-150 dark:border-slate-850">
-                          <div className="space-y-0.5 min-w-0">
-                            <span className="text-sm font-extrabold text-slate-850 dark:text-white block">Adult Ticket</span>
-                            <span className="text-xs text-slate-400 block">Age 13–99 years</span>
+                        <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-950/30">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-slate-900 dark:text-white">Adult Ticket</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">Age 13–99 years</p>
                           </div>
-                          
-                          {/* Stepper block */}
-                          <div className="flex items-center gap-2 sm:gap-3 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-xl p-1.5 shadow-3xs select-none shrink-0">
+                          <div className="inline-flex items-center border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 select-none shrink-0">
                             <button
                               type="button"
                               aria-label="Decrease adult tickets"
                               disabled={guestCount <= 1}
                               onClick={() => setGuestCount(prev => Math.max(1, prev - 1))}
-                              className="w-10 h-10 sm:w-9 sm:h-9 rounded-lg border border-gray-150 flex items-center justify-center font-black text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                              className="w-9 h-9 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-l-lg disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                             >
-                              -
+                              <Minus className="w-3.5 h-3.5" />
                             </button>
-                            <span className="w-6 text-center font-black text-slate-850 dark:text-white text-base tabular-nums">
+                            <span className="w-9 text-center font-semibold text-sm text-slate-900 dark:text-white tabular-nums">
                               {guestCount}
                             </span>
                             <button
@@ -2271,32 +2262,30 @@ export default function AttractionDetailModal({
                               aria-label="Increase adult tickets"
                               disabled={guestCount >= 10}
                               onClick={() => setGuestCount(prev => Math.min(10, prev + 1))}
-                              className="w-10 h-10 sm:w-9 sm:h-9 rounded-lg border border-gray-150 flex items-center justify-center font-black text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                              className="w-9 h-9 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-r-lg disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                             >
-                              +
+                              <Plus className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </div>
 
                         {/* Child Ticket */}
-                        <div className="flex items-center justify-between gap-3 p-3.5 sm:p-4 bg-slate-50/50 dark:bg-slate-950/40 rounded-2xl border border-gray-150 dark:border-slate-850">
-                          <div className="space-y-0.5 min-w-0">
-                            <span className="text-sm font-extrabold text-slate-850 dark:text-white block">Child Ticket</span>
-                            <span className="text-xs text-slate-400 block">Age 4–12 years (40% off)</span>
+                        <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-950/30">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-slate-900 dark:text-white">Child Ticket</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">Age 4–12 years (40% off)</p>
                           </div>
-                          
-                          {/* Stepper block */}
-                          <div className="flex items-center gap-2 sm:gap-3 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-xl p-1.5 shadow-3xs select-none shrink-0">
+                          <div className="inline-flex items-center border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 select-none shrink-0">
                             <button
                               type="button"
                               aria-label="Decrease child tickets"
                               disabled={childCount <= 0}
                               onClick={() => setChildCount(prev => Math.max(0, prev - 1))}
-                              className="w-10 h-10 sm:w-9 sm:h-9 rounded-lg border border-gray-150 flex items-center justify-center font-black text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                              className="w-9 h-9 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-l-lg disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                             >
-                              -
+                              <Minus className="w-3.5 h-3.5" />
                             </button>
-                            <span className="w-6 text-center font-black text-slate-850 dark:text-white text-base tabular-nums">
+                            <span className="w-9 text-center font-semibold text-sm text-slate-900 dark:text-white tabular-nums">
                               {childCount}
                             </span>
                             <button
@@ -2304,108 +2293,123 @@ export default function AttractionDetailModal({
                               aria-label="Increase child tickets"
                               disabled={childCount >= 10}
                               onClick={() => setChildCount(prev => Math.min(10, prev + 1))}
-                              className="w-10 h-10 sm:w-9 sm:h-9 rounded-lg border border-gray-150 flex items-center justify-center font-black text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                              className="w-9 h-9 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-r-lg disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                             >
-                              +
+                              <Plus className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </div>
                       </div>
                     </div>
 
-                    {/* STEP D: Required Traveler Details */}
-                    <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-[24px] border border-gray-200 dark:border-slate-800 space-y-5 shadow-3xs">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-[6px] h-[22px] bg-[#e3000f] rounded-sm shrink-0" />
-                        <h3 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
-                          4. Required Booking Details <span className="text-[#e3000f] font-bold">(Primary Traveler)</span><span className="text-[#e3000f] ml-1">*</span>
-                        </h3>
+                    {/* STEP 4: Required Booking Details (Primary Traveler) */}
+                    <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-4">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2.5">
+                          <span className="w-6 h-6 rounded-full bg-[#e3000f] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                            4
+                          </span>
+                          <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
+                            Required Booking Details (Primary Traveler) <span className="text-[#e3000f]">*</span>
+                          </h3>
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 pl-8">
+                          Please provide the details of the traveler who will receive the ticket and voucher.
+                        </p>
                       </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 leading-normal">
-                        Your electronic skip-the-line barcode passes will be generated and registered to the traveler specified below.
-                      </p>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-1.5">
-                          <label className="text-xs font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
-                            First Name*
+                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                            First Name <span className="text-[#e3000f]">*</span>
                           </label>
-                          <input
-                            type="text"
-                            required
-                            value={travelerFirstName}
-                            onChange={(e) => setTravelerFirstName(e.target.value)}
-                            placeholder="e.g. John"
-                            className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-[#e3000f] focus:ring-1 focus:ring-[#e3000f] rounded-xl px-4 py-3 text-sm text-slate-850 dark:text-white outline-hidden transition-all font-medium"
-                          />
+                          <div className="relative">
+                            <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              type="text"
+                              required
+                              value={travelerFirstName}
+                              onChange={(e) => setTravelerFirstName(e.target.value)}
+                              placeholder="Enter first name"
+                              className="w-full h-10 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 focus:border-[#e3000f] focus:ring-2 focus:ring-[#e3000f]/15 rounded-lg pl-9 pr-3 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 outline-none transition-colors"
+                            />
+                          </div>
                         </div>
 
                         <div className="space-y-1.5">
-                          <label className="text-xs font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
-                            Last Name*
+                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                            Last Name <span className="text-[#e3000f]">*</span>
                           </label>
-                          <input
-                            type="text"
-                            required
-                            value={travelerLastName}
-                            onChange={(e) => setTravelerLastName(e.target.value)}
-                            placeholder="e.g. Doe"
-                            className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-[#e3000f] focus:ring-1 focus:ring-[#e3000f] rounded-xl px-4 py-3 text-sm text-slate-850 dark:text-white outline-hidden transition-all font-medium"
-                          />
-                        </div>
-
-                        <div className="space-y-1.5 sm:col-span-2">
-                          <label className="text-xs font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
-                            Email Address*
-                          </label>
-                          <input
-                            type="email"
-                            required
-                            value={guestEmail}
-                            onChange={(e) => setGuestEmail(e.target.value)}
-                            placeholder="e.g. john@example.com"
-                            className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-[#e3000f] focus:ring-1 focus:ring-[#e3000f] rounded-xl px-4 py-3 text-sm text-slate-850 dark:text-white outline-hidden transition-all font-medium"
-                          />
-                        </div>
-
-                        <div className="space-y-1.5 sm:col-span-2">
-                          <label className="text-xs font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
-                            Select Your Country*
-                          </label>
-                          <select
-                            required
-                            value={travelerCountry}
-                            onChange={(e) => {
-                              const countryVal = e.target.value;
-                              setTravelerCountry(countryVal);
-                              const found = COUNTRIES.find(c => c.name === countryVal);
-                              if (found) {
-                                setTravelerCountryCode(found.dial);
-                              }
-                            }}
-                            className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-[#e3000f] focus:ring-1 focus:ring-[#e3000f] rounded-xl px-4 py-3 text-sm text-slate-850 dark:text-white outline-hidden transition-all font-medium cursor-pointer"
-                          >
-                            <option value="">Select Country</option>
-                            {COUNTRIES.map((c) => (
-                              <option key={c.name} value={c.name}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="relative">
+                            <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              type="text"
+                              required
+                              value={travelerLastName}
+                              onChange={(e) => setTravelerLastName(e.target.value)}
+                              placeholder="Enter last name"
+                              className="w-full h-10 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 focus:border-[#e3000f] focus:ring-2 focus:ring-[#e3000f]/15 rounded-lg pl-9 pr-3 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 outline-none transition-colors"
+                            />
+                          </div>
                         </div>
 
                         <div className="space-y-1.5">
-                          <label className="text-xs font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
-                            Select Your Country Code*
+                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                            Email Address <span className="text-[#e3000f]">*</span>
+                          </label>
+                          <div className="relative">
+                            <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              type="email"
+                              required
+                              value={guestEmail}
+                              onChange={(e) => setGuestEmail(e.target.value)}
+                              placeholder="you@example.com"
+                              className="w-full h-10 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 focus:border-[#e3000f] focus:ring-2 focus:ring-[#e3000f]/15 rounded-lg pl-9 pr-3 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 outline-none transition-colors"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                            Select Your Country <span className="text-[#e3000f]">*</span>
+                          </label>
+                          <div className="relative">
+                            <Globe className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <select
+                              required
+                              value={travelerCountry}
+                              onChange={(e) => {
+                                const countryVal = e.target.value;
+                                setTravelerCountry(countryVal);
+                                const found = COUNTRIES.find(c => c.name === countryVal);
+                                if (found) {
+                                  setTravelerCountryCode(found.dial);
+                                }
+                              }}
+                              className="w-full h-10 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 focus:border-[#e3000f] focus:ring-2 focus:ring-[#e3000f]/15 rounded-lg pl-9 pr-3 text-sm text-slate-900 dark:text-white outline-none transition-colors cursor-pointer"
+                            >
+                              <option value="">Select Country</option>
+                              {COUNTRIES.map((c) => (
+                                <option key={c.name} value={c.name}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                            Country Code <span className="text-[#e3000f]">*</span>
                           </label>
                           <select
                             required
                             value={travelerCountryCode}
                             onChange={(e) => setTravelerCountryCode(e.target.value)}
-                            className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-[#e3000f] focus:ring-1 focus:ring-[#e3000f] rounded-xl px-4 py-3 text-sm text-slate-850 dark:text-white outline-hidden transition-all font-medium cursor-pointer"
+                            className="w-full h-10 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 focus:border-[#e3000f] focus:ring-2 focus:ring-[#e3000f]/15 rounded-lg px-3 text-sm text-slate-900 dark:text-white outline-none transition-colors cursor-pointer"
                           >
                             <option value="">Select Code</option>
-                            {/* De-duplicate country codes list and sort */}
                             {Array.from(new Set(COUNTRIES.map(c => c.dial)))
                               .sort((a, b) => parseInt(a.replace('+', '')) - parseInt(b.replace('+', '')))
                               .map((dial) => {
@@ -2421,105 +2425,123 @@ export default function AttractionDetailModal({
                         </div>
 
                         <div className="space-y-1.5">
-                          <label className="text-xs font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
-                            Enter Your Phone Number*
+                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                            Phone Number <span className="text-[#e3000f]">*</span>
                           </label>
-                          <input
-                            type="tel"
-                            required
-                            value={travelerPhoneNumber}
-                            onChange={(e) => setTravelerPhoneNumber(e.target.value)}
-                            placeholder="e.g. 6 12345678"
-                            className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-[#e3000f] focus:ring-1 focus:ring-[#e3000f] rounded-xl px-4 py-3 text-sm text-slate-850 dark:text-white outline-hidden transition-all font-medium"
-                          />
+                          <div className="relative">
+                            <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              type="tel"
+                              required
+                              value={travelerPhoneNumber}
+                              onChange={(e) => setTravelerPhoneNumber(e.target.value)}
+                              placeholder="Enter phone number"
+                              className="w-full h-10 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 focus:border-[#e3000f] focus:ring-2 focus:ring-[#e3000f]/15 rounded-lg pl-9 pr-3 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 outline-none transition-colors"
+                            />
+                          </div>
                         </div>
 
                         <div className="space-y-1.5 sm:col-span-2">
-                          <label className="text-xs font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
+                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
                             Special Requests (Optional)
                           </label>
                           <textarea
                             value={specialRequests}
-                            onChange={(e) => setSpecialRequests(e.target.value)}
-                            placeholder="Any specific assistance requirements or general requests..."
+                            onChange={(e) => setSpecialRequests(e.target.value.slice(0, 500))}
+                            placeholder="Any specific requests or requirements for our team (optional)..."
+                            maxLength={500}
                             rows={3}
-                            className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-[#e3000f] focus:ring-1 focus:ring-[#e3000f] rounded-xl px-4 py-3 text-sm text-slate-850 dark:text-white outline-hidden transition-all font-medium resize-none"
+                            className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 focus:border-[#e3000f] focus:ring-2 focus:ring-[#e3000f]/15 rounded-lg px-3 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 outline-none transition-colors resize-none"
                           />
+                          <div className="text-right text-[11px] font-mono tabular-nums text-slate-400">
+                            {specialRequests.length}/500
+                          </div>
                         </div>
                       </div>
                     </div>
 
-                    {/* STEP E: Additional Passengers Details (Split as requested) */}
+                    {/* STEP 5: Additional Passengers Details */}
                     {additionalPassengers.length > 0 && (
-                      <div className="bg-white dark:bg-slate-900 p-6 rounded-[24px] border border-gray-200 dark:border-slate-800 space-y-5 shadow-3xs">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-[6px] h-[22px] bg-[#e3000f] rounded-sm shrink-0" />
-                          <h3 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
-                            5. Additional Passengers Details<span className="text-[#e3000f] ml-1">*</span>
-                          </h3>
+                      <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-4">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2.5">
+                            <span className="w-6 h-6 rounded-full bg-[#e3000f] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                              5
+                            </span>
+                            <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
+                              Additional Passengers Details <span className="text-[#e3000f]">*</span>
+                            </h3>
+                          </div>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 pl-8">
+                            Please provide the full names of other travelers as printed on their passport or ID.
+                          </p>
                         </div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 leading-normal">
-                          Please provide the full names of the other travelers as printed on their passport or government ID.
-                        </p>
 
-                        <div className="space-y-3.5">
+                        <div className="space-y-3">
                           {additionalPassengers.map((p, idx) => (
-                            <div key={`${p.type}-${p.index}`} className="p-4 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-gray-150 dark:border-slate-850/80 space-y-3">
-                              <div className="flex items-center justify-between">
-                                <span className="text-xs font-extrabold text-[#e3000f] uppercase tracking-wider">
-                                  Traveler #{idx + 2} ({p.type} Ticket)
-                                </span>
+                            <div
+                              key={`${p.type}-${p.index}`}
+                              className="p-4 rounded-xl border border-rose-100 dark:border-slate-800 bg-rose-50/40 dark:bg-slate-950/50 flex flex-col sm:flex-row gap-3.5 items-start"
+                            >
+                              <div className="w-9 h-9 rounded-full bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                                <User className="w-4.5 h-4.5" />
                               </div>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                                <div className="space-y-1">
-                                  <label className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                                    First Name*
-                                  </label>
-                                  <input
-                                    type="text"
-                                    required
-                                    value={p.firstName}
-                                    onChange={(e) => {
-                                      const val = e.target.value;
-                                      setAdditionalPassengers(prev => prev.map((item, i) => i === idx ? { ...item, firstName: val } : item));
-                                    }}
-                                    placeholder="e.g. Marie"
-                                    className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-[#e3000f] focus:ring-1 focus:ring-[#e3000f] rounded-xl px-3 py-2 text-sm text-slate-850 dark:text-white outline-hidden transition-all font-medium"
-                                  />
-                                </div>
-                                <div className="space-y-1">
-                                  <label className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                                    Last Name*
-                                  </label>
-                                  <input
-                                    type="text"
-                                    required
-                                    value={p.lastName}
-                                    onChange={(e) => {
-                                      const val = e.target.value;
-                                      setAdditionalPassengers(prev => prev.map((item, i) => i === idx ? { ...item, lastName: val } : item));
-                                    }}
-                                    placeholder="e.g. Curie"
-                                    className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-[#e3000f] focus:ring-1 focus:ring-[#e3000f] rounded-xl px-3 py-2 text-sm text-slate-850 dark:text-white outline-hidden transition-all font-medium"
-                                  />
-                                </div>
-                                {p.type === 'Child' && (
-                                  <div className="space-y-1 sm:col-span-2">
-                                    <label className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                                      Date of Birth* <span className="text-[10px] font-normal text-slate-400 lowercase italic">(required for child ticket, age 4-12)</span>
+                              <div className="flex-1 w-full space-y-2.5">
+                                <span className="text-xs font-bold text-[#e3000f] block">
+                                  Traveler {idx + 2} ({p.type} Ticket)
+                                </span>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                  <div className="space-y-1">
+                                    <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
+                                      First Name <span className="text-[#e3000f]">*</span>
                                     </label>
                                     <input
-                                      type="date"
+                                      type="text"
                                       required
-                                      value={p.dateOfBirth || ''}
+                                      value={p.firstName}
                                       onChange={(e) => {
                                         const val = e.target.value;
-                                        setAdditionalPassengers(prev => prev.map((item, i) => i === idx ? { ...item, dateOfBirth: val } : item));
+                                        setAdditionalPassengers(prev => prev.map((item, i) => i === idx ? { ...item, firstName: val } : item));
                                       }}
-                                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-[#e3000f] focus:ring-1 focus:ring-[#e3000f] rounded-xl px-3 py-2 text-sm text-slate-850 dark:text-white outline-hidden transition-all font-medium"
+                                      placeholder="e.g. Maria"
+                                      className="w-full h-9.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:border-[#e3000f] focus:ring-2 focus:ring-[#e3000f]/15 rounded-lg px-3 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 outline-none transition-colors"
                                     />
                                   </div>
-                                )}
+                                  <div className="space-y-1">
+                                    <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
+                                      Last Name <span className="text-[#e3000f]">*</span>
+                                    </label>
+                                    <input
+                                      type="text"
+                                      required
+                                      value={p.lastName}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setAdditionalPassengers(prev => prev.map((item, i) => i === idx ? { ...item, lastName: val } : item));
+                                      }}
+                                      placeholder="e.g. Garcia"
+                                      className="w-full h-9.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:border-[#e3000f] focus:ring-2 focus:ring-[#e3000f]/15 rounded-lg px-3 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 outline-none transition-colors"
+                                    />
+                                  </div>
+                                  {p.type === 'Child' && (
+                                    <div className="space-y-1 sm:col-span-2">
+                                      <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
+                                        Date of Birth <span className="text-[#e3000f]">*</span>{' '}
+                                        <span className="font-normal text-slate-400">(Child ticket, age 4–12)</span>
+                                      </label>
+                                      <input
+                                        type="date"
+                                        required
+                                        value={p.dateOfBirth || ''}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setAdditionalPassengers(prev => prev.map((item, i) => i === idx ? { ...item, dateOfBirth: val } : item));
+                                        }}
+                                        className="w-full h-9.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:border-[#e3000f] focus:ring-2 focus:ring-[#e3000f]/15 rounded-lg px-3 text-sm text-slate-900 dark:text-white outline-none transition-colors"
+                                      />
+                                    </div>
+                                  )}
+                                </div>
                               </div>
                             </div>
                           ))}
@@ -2529,142 +2551,156 @@ export default function AttractionDetailModal({
 
                   </div>
 
-                  {/* Right Column - Order Summary Panel (4 cols) */}
-                  <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-6 order-1 lg:order-2 min-w-0">
-                    <div className="bg-white dark:bg-slate-900 rounded-[24px] border border-gray-200 dark:border-slate-800 p-4 sm:p-6 shadow-sm select-none">
-                      <h4 className="text-base font-black text-[#111e38] dark:text-white uppercase tracking-wider border-b border-gray-100 dark:border-slate-850 pb-3.5 mb-4 font-mono">
-                        Booking Summary
-                      </h4>
+                  {/* Right Column - Sticky Booking Summary & Payment (4 cols) */}
+                  <div className="lg:col-span-4 lg:sticky lg:top-24 order-1 lg:order-2 min-w-0">
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-5">
+                      {/* Summary Header */}
+                      <div className="flex items-center gap-2 pb-3.5 border-b border-slate-100 dark:border-slate-800">
+                        <Ticket className="w-5 h-5 text-[#0b66f5] shrink-0" />
+                        <h4 className="text-base font-bold text-slate-900 dark:text-white">
+                          Booking Summary
+                        </h4>
+                      </div>
 
-                      {/* Micro-visual thumbnail & title card */}
-                      <div className="flex gap-3 mb-5 border-b border-dashed border-gray-150 dark:border-slate-800 pb-4">
-                        <img 
-                          src={mainImage} 
+                      {/* Attraction Card */}
+                      <div className="flex gap-3">
+                        <img
+                          src={mainImage}
                           onError={(e) => {
                             const target = e.currentTarget;
                             if (!target.src.includes('photo-1512470876302')) {
                               target.src = 'https://images.unsplash.com/photo-1512470876302-972faa2aa9a4?auto=format&fit=crop&q=80&w=200';
                             }
                           }}
-                          className="w-16 h-16 object-cover rounded-xl shrink-0 border border-gray-200 dark:border-slate-850 shadow-3xs" 
-                          alt="Selected Attraction" 
-                          referrerPolicy="no-referrer" 
+                          className="w-18 h-16 object-cover rounded-xl shrink-0 border border-slate-200 dark:border-slate-800"
+                          alt={attraction.name}
+                          referrerPolicy="no-referrer"
                           decoding="async"
                         />
-                        <div className="space-y-0.5 min-w-0">
-                          <span className="text-[9px] font-black uppercase text-brand tracking-widest block">Secure Ticket Portal</span>
-                          <h5 className="text-xs font-extrabold text-slate-900 dark:text-white leading-tight line-clamp-1">
+                        <div className="min-w-0 space-y-1">
+                          <h5 className="text-sm font-bold text-slate-900 dark:text-white leading-snug line-clamp-2">
                             {attraction.name}
                           </h5>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold block line-clamp-1">
-                            Package: {selectedPackage.name}
-                          </span>
+                          {approvedReviewsCount > 0 && (
+                            <div className="flex items-center gap-1 text-xs">
+                              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
+                              <span className="font-semibold text-slate-900 dark:text-white tabular-nums">
+                                {averageRating.toFixed(1)}
+                              </span>
+                              <span className="text-slate-500 dark:text-slate-400">
+                                ({approvedReviewsCount.toLocaleString()})
+                              </span>
+                            </div>
+                          )}
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {selectedPackage.name}
+                          </p>
                         </div>
                       </div>
 
-                      {/* Chosen specifics details block */}
-                      <div className="space-y-3.5 mb-6 text-xs text-slate-700 dark:text-slate-300 font-semibold border-b border-dashed border-gray-150 dark:border-slate-800 pb-4">
-                        <div className="flex items-center gap-2">
+                      {/* Chosen Details */}
+                      <div className="space-y-2.5 py-3.5 border-y border-slate-100 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300">
+                        <div className="flex items-center gap-2.5">
                           <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
-                          <span>Date: {formattedDate}</span>
+                          <span className="text-slate-500 dark:text-slate-400 w-16 shrink-0">Date</span>
+                          <span className="font-semibold text-slate-900 dark:text-white truncate">{formattedDate}</span>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2.5">
                           <Clock className="w-4 h-4 text-slate-400 shrink-0" />
-                          <span>Entry Time: {selectedTimeSlot}</span>
+                          <span className="text-slate-500 dark:text-slate-400 w-16 shrink-0">Time</span>
+                          <span className="font-semibold text-slate-900 dark:text-white tabular-nums">{selectedTimeSlot}</span>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Users className="w-4 h-4 text-slate-400 shrink-0" />
-                          <span>
-                            Travelers: {guestCount} Adult{guestCount > 1 ? 's' : ''}
-                            {childCount > 0 && `, ${childCount} Child${childCount > 1 ? 'ren' : ''}`}
+                        <div className="flex items-center gap-2.5">
+                          <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
+                          <span className="text-slate-500 dark:text-slate-400 w-16 shrink-0">Location</span>
+                          <span className="font-semibold text-slate-900 dark:text-white truncate">
+                            {attraction.city}{attraction.country ? `, ${attraction.country}` : ''}
                           </span>
                         </div>
                       </div>
 
-                      {/* Prices cost calculations */}
-                      <div className="space-y-2.5 mb-6 text-xs">
-                        <div className="flex justify-between font-bold text-slate-500 dark:text-slate-400">
-                          <span>
-                            {guestCount} x {t('adultTicket', 'Adult Ticket')}
-                          </span>
-                          <span className="tabular-nums" dir="ltr">
-                            {formatPrice(pricePerItem * guestCount, 'EUR')}
+                      {/* Price Breakdown */}
+                      <div className="space-y-2 text-xs">
+                        <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                          <span>{t('adultTicket', 'Adult Tickets')}</span>
+                          <span className="font-medium tabular-nums text-slate-900 dark:text-white" dir="ltr">
+                            {guestCount} × {formatPrice(pricePerItem, 'EUR')}
                           </span>
                         </div>
                         {childCount > 0 && (
-                          <div className="flex justify-between font-bold text-slate-500 dark:text-slate-400">
-                            <span>
-                              {childCount} x {t('childTicket', 'Child Ticket')}
-                            </span>
-                            <span className="tabular-nums" dir="ltr">
-                              {formatPrice(childPricePerItem * childCount, 'EUR')}
+                          <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                            <span>{t('childTicket', 'Child Tickets')}</span>
+                            <span className="font-medium tabular-nums text-slate-900 dark:text-white" dir="ltr">
+                              {childCount} × {formatPrice(childPricePerItem, 'EUR')}
                             </span>
                           </div>
                         )}
-                        <div className="flex justify-between font-bold text-slate-500 dark:text-slate-400">
+                        <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
                           <span>{t('bookingFee', 'Booking Fee')}</span>
-                          <span className="text-emerald-600 dark:text-emerald-400 font-extrabold tabular-nums" dir="ltr">
+                          <span className="font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums" dir="ltr">
                             {formatPrice(0, 'EUR')}
                           </span>
                         </div>
-                        <div className="flex justify-between font-bold text-slate-500 dark:text-slate-400">
+                        <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
                           <span>{t('taxesVat', 'Local Taxes & VAT')}</span>
-                          <span className="text-emerald-600 dark:text-emerald-400 uppercase tracking-wide">{t('included', 'Included')}</span>
+                          <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                            {t('included', 'Included')}
+                          </span>
                         </div>
                         {promoDiscount > 0 && (
-                          <div className="flex justify-between font-bold text-emerald-600 dark:text-emerald-400">
+                          <div className="flex items-center justify-between font-semibold text-emerald-600 dark:text-emerald-400">
                             <span>{t('promoDiscount', 'Promo Discount')}</span>
                             <span className="tabular-nums" dir="ltr">-{formatPrice(promoDiscount, 'EUR')}</span>
                           </div>
                         )}
                       </div>
 
-                      {/* Promo Code Field */}
-                      <div className="mb-6 space-y-2">
+                      {/* Promo Code */}
+                      <div className="space-y-1.5">
                         <div className="flex gap-2">
                           <input
                             type="text"
                             placeholder={t('promoCode', 'Promo Code')}
                             value={promoCode}
                             onChange={(e) => setPromoCode(e.target.value)}
-                            className="flex-1 min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#e3000f] focus:border-transparent transition-all"
+                            className="flex-1 min-w-0 h-9 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#e3000f]/15 focus:border-[#e3000f]"
                           />
                           <button
                             type="button"
                             onClick={handleApplyPromo}
-                            className="shrink-0 min-h-[42px] bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-4 py-2 rounded-lg text-sm font-bold hover:bg-slate-800 dark:hover:bg-slate-100 transition-colors cursor-pointer"
+                            className="shrink-0 h-9 px-3.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:bg-slate-800 dark:hover:bg-slate-100 transition-colors cursor-pointer"
                           >
                             {t('apply', 'Apply')}
                           </button>
                         </div>
-                        {promoError && <p className="text-rose-500 text-xs font-semibold">{promoError}</p>}
-                        {promoSuccess && <p className="text-emerald-600 text-xs font-semibold">{promoSuccess}</p>}
+                        {promoError && <p className="text-rose-500 text-xs font-medium">{promoError}</p>}
+                        {promoSuccess && <p className="text-emerald-600 dark:text-emerald-400 text-xs font-medium">{promoSuccess}</p>}
                       </div>
 
-                      {/* Grand total price block with clear final payment currency disclosure */}
+                      {/* Total Amount */}
                       {(() => {
                         const dualTotal = getDualPrice(totalPriceFloat, 'EUR');
                         return (
-                          <div className="bg-[#FFF9EE] dark:bg-amber-950/10 p-4 rounded-xl border border-[#FFEEDB] dark:border-amber-900/20 mb-6 space-y-2">
-                            <div className="flex items-center justify-between gap-2">
+                          <div className="pt-3.5 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                            <div className="flex items-baseline justify-between gap-2">
                               <div>
-                                <span className="text-[10px] font-bold text-amber-800 dark:text-amber-400 uppercase tracking-widest block">
+                                <span className="text-sm font-bold text-slate-900 dark:text-white block">
                                   {dualTotal.isForeignCurrency
                                     ? t('estimatedTotalCurrency', 'Estimated Total ({currency})', { currency: dualTotal.currencyCode })
-                                    : t('totalPriceAllInc', 'Total Price (All Inc.)')}
+                                    : 'Total Amount'}
                                 </span>
-                                <span className="text-xl font-black text-slate-900 dark:text-white leading-none tabular-nums inline-block mt-0.5" dir="ltr">
-                                  {dualTotal.formattedConverted}
+                                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  {t('paymentCurrencyBadge', 'Charged in EUR')}
                                 </span>
                               </div>
-                              <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300 shrink-0">
-                                {t('paymentCurrencyBadge', 'Charged in EUR')}
+                              <span className="text-2xl font-bold text-[#e3000f] tabular-nums" dir="ltr">
+                                {dualTotal.formattedConverted}
                               </span>
                             </div>
 
                             {dualTotal.isForeignCurrency && (
-                              <div className="pt-2 border-t border-amber-200/70 dark:border-amber-900/30 text-[11px] space-y-0.5">
-                                <div className="flex items-center justify-between font-bold text-slate-800 dark:text-slate-200">
+                              <div className="rounded-lg bg-amber-50 dark:bg-amber-950/25 border border-amber-200/70 dark:border-amber-900/40 px-3 py-2 text-[11px] space-y-0.5">
+                                <div className="flex items-center justify-between font-semibold text-slate-800 dark:text-slate-200">
                                   <span>{t('finalPaymentAmountEur', 'Final payment amount (EUR)')}</span>
                                   <span className="tabular-nums font-mono" dir="ltr">{dualTotal.formattedBase}</span>
                                 </div>
@@ -2678,7 +2714,7 @@ export default function AttractionDetailModal({
                               const localPriceStr = formatLocalPrice(totalPriceFloat);
                               if (localPriceStr && !dualTotal.isForeignCurrency) {
                                 return (
-                                  <span className="text-[11px] text-slate-500 font-semibold block" dir="ltr">
+                                  <span className="text-[11px] text-slate-500 font-medium block" dir="ltr">
                                     {localPriceStr}
                                   </span>
                                 );
@@ -2689,83 +2725,126 @@ export default function AttractionDetailModal({
                         );
                       })()}
 
-                      {/* Final Submit & Alerts */}
+                      {/* Secure Checkout Banner */}
+                      <div className="flex items-center justify-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200/60 dark:border-emerald-800/50">
+                        <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <div className="text-left">
+                          <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300 leading-tight">
+                            Secure & Encrypted Checkout
+                          </p>
+                          <p className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80 leading-tight">
+                            Your information is safe with us
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Payment Methods & Submit */}
                       {attraction?.isAvailable === false ? (
-                        <div className="space-y-4">
-                          {/* Gray Disabled Unavailable Button matching mockup */}
+                        <div className="space-y-3">
                           <button
                             type="button"
                             disabled
-                            className="w-full bg-[#cccccc] dark:bg-slate-700 text-white text-[15px] sm:text-[16px] font-[1000] tracking-wide rounded-[8px] py-3.5 flex items-center justify-center cursor-not-allowed select-none shadow-sm border border-transparent"
+                            className="w-full bg-slate-300 dark:bg-slate-700 text-white text-sm font-bold rounded-xl py-3 flex items-center justify-center cursor-not-allowed select-none"
                           >
                             Currently Unavailable
                           </button>
-
-                          {/* Not Available Alert Block */}
-                          <div className="p-4 bg-rose-50 dark:bg-rose-950/25 border border-rose-100 dark:border-rose-900/30 rounded-2xl flex flex-col items-center text-center gap-3 select-none">
-                            <div className="w-10 h-10 rounded-full bg-rose-100 dark:bg-rose-950 flex items-center justify-center text-rose-600 dark:text-rose-400">
-                              <AlertCircle className="w-5.5 h-5.5" />
-                            </div>
-                            <div className="space-y-1">
-                              <p className="text-sm font-black text-rose-800 dark:text-rose-300">
+                          <div className="p-3.5 bg-rose-50 dark:bg-rose-950/25 border border-rose-200/70 dark:border-rose-900/40 rounded-xl flex items-start gap-2.5 text-left">
+                            <AlertCircle className="w-4.5 h-4.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                            <div className="space-y-0.5">
+                              <p className="text-xs font-bold text-rose-800 dark:text-rose-300">
                                 Product Currently Not Available
                               </p>
-                              <p className="text-xs text-rose-650/80 dark:text-rose-400/80 font-medium">
-                                We are sorry, but this tour/activity is currently unavailable for bookings. Please explore other attractions.
+                              <p className="text-[11px] text-rose-700/80 dark:text-rose-400/80">
+                                This activity is currently unavailable for booking. Please explore other attractions.
                               </p>
                             </div>
                           </div>
                         </div>
                       ) : (
                         <div className="space-y-4">
-                          {/* Payment Method Selector */}
                           <div className="space-y-2">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
-                              Payment Method
+                            <span className="text-xs font-bold text-slate-900 dark:text-white block">
+                              Payment Methods
                             </span>
-                            <div className="grid grid-cols-2 gap-2">
+
+                            <div className="space-y-2">
+                              {/* PayPal Option */}
                               <button
                                 type="button"
                                 onClick={() => {
                                   setCheckoutError(null);
                                   setPaymentMethod('paypal');
                                 }}
-                                className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                                className={`w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border text-left transition-colors cursor-pointer ${
                                   paymentMethod === 'paypal'
-                                    ? 'border-[#0070ba] bg-[#0070ba]/10 text-[#003087] dark:text-[#75b8ff] shadow-xs'
-                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
+                                    ? 'border-[#0b66f5] bg-sky-50/40 dark:bg-sky-950/25'
+                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600'
                                 }`}
                               >
-                                <span className="font-black tracking-tight">
-                                  <span className="text-[#003087] dark:text-[#6db3ff]">Pay</span>
-                                  <span className="text-[#009cde] dark:text-[#4cc9ff]">Pal</span>
-                                </span>
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <span
+                                    className={`w-4.5 h-4.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                                      paymentMethod === 'paypal'
+                                        ? 'border-[#e3000f]'
+                                        : 'border-slate-300 dark:border-slate-600'
+                                    }`}
+                                  >
+                                    {paymentMethod === 'paypal' && (
+                                      <span className="w-2 h-2 rounded-full bg-[#e3000f]" />
+                                    )}
+                                  </span>
+                                  <span className="text-sm font-black tracking-tight">
+                                    <span className="text-[#003087] dark:text-[#6db3ff]">Pay</span>
+                                    <span className="text-[#009cde] dark:text-[#4cc9ff]">Pal</span>
+                                  </span>
+                                </div>
                                 {paypalAvailable && (
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                                  <span className="text-[11px] font-semibold text-[#0b66f5] dark:text-sky-400 bg-sky-50 dark:bg-sky-950/50 border border-sky-200/70 dark:border-sky-800/50 px-2 py-0.5 rounded-md">
+                                    Available
+                                  </span>
                                 )}
                               </button>
+
+                              {/* Instant / Direct Booking Option */}
                               <button
                                 type="button"
                                 onClick={() => {
                                   setCheckoutError(null);
                                   setPaymentMethod('direct');
                                 }}
-                                className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                                className={`w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border text-left transition-colors cursor-pointer ${
                                   paymentMethod === 'direct'
-                                    ? 'border-[#e3000f] bg-[#e3000f]/10 text-[#e3000f] dark:text-rose-400 shadow-xs'
-                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
+                                    ? 'border-[#e3000f] bg-rose-50/40 dark:bg-rose-950/20'
+                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600'
                                 }`}
                               >
-                                <CreditCard className="w-3.5 h-3.5 shrink-0" />
-                                <span>Instant Booking</span>
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <span
+                                    className={`w-4.5 h-4.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                                      paymentMethod === 'direct'
+                                        ? 'border-[#e3000f]'
+                                        : 'border-slate-300 dark:border-slate-600'
+                                    }`}
+                                  >
+                                    {paymentMethod === 'direct' && (
+                                      <span className="w-2 h-2 rounded-full bg-[#e3000f]" />
+                                    )}
+                                  </span>
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <CreditCard className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
+                                    <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                                      Instant Booking
+                                    </span>
+                                  </div>
+                                </div>
                               </button>
                             </div>
                           </div>
 
                           {checkoutError && (
-                            <div className="p-3 bg-rose-500/10 text-rose-500 text-xs font-semibold rounded-xl flex items-center gap-2 select-none">
-                              <AlertCircle className="w-4.5 h-4.5 shrink-0" />
-                              <span className="leading-tight">{checkoutError}</span>
+                            <div className="p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 text-xs font-medium rounded-xl flex items-center gap-2">
+                              <AlertCircle className="w-4 h-4 shrink-0" />
+                              <span className="leading-snug">{checkoutError}</span>
                             </div>
                           )}
 
@@ -2791,35 +2870,40 @@ export default function AttractionDetailModal({
                               />
                             </div>
                           ) : (
-                            <form onSubmit={handleCreateBooking} className="space-y-4">
+                            <form onSubmit={handleCreateBooking}>
                               <button
                                 type="submit"
                                 disabled={isSubmitting}
-                                className="w-full bg-[#e3000f] hover:bg-[#c7000d] disabled:bg-slate-400 text-white text-[15px] font-bold rounded-[8px] py-3.5 border border-[#e3000f] transition-all flex items-center justify-center gap-2 active:scale-98 cursor-pointer disabled:cursor-not-allowed shadow-md"
+                                className="w-full bg-[#e3000f] hover:bg-[#c7000d] disabled:bg-slate-400 text-white text-sm font-bold rounded-xl py-3.5 transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed shadow-xs"
                               >
                                 {isSubmitting ? (
                                   <>
                                     <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin shrink-0" />
-                                    <span>Completing Booking...</span>
+                                    <span>Processing...</span>
                                   </>
                                 ) : (
                                   <>
-                                    <ShieldCheck className="w-4.5 h-4.5 text-white/90" />
-                                    <span>Complete Secure Booking</span>
+                                    <Lock className="w-4 h-4" />
+                                    <span>Proceed to Payment</span>
+                                    <ArrowRight className="w-4 h-4" />
                                   </>
                                 )}
                               </button>
                             </form>
                           )}
+
+                          <p className="text-[11px] text-center text-slate-500 dark:text-slate-400 leading-relaxed">
+                            By proceeding, you agree to our{' '}
+                            <span className="font-medium text-slate-700 dark:text-slate-300">
+                              Terms & Conditions
+                            </span>{' '}
+                            and{' '}
+                            <span className="font-medium text-slate-700 dark:text-slate-300">
+                              Privacy Policy
+                            </span>.
+                          </p>
                         </div>
                       )}
-
-                      {/* Visual trust markers typical of checkout forms */}
-                      <div className="mt-4 pt-4 border-t border-gray-100 dark:border-slate-850 flex items-center justify-center gap-4 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                        <span className="flex items-center gap-1">🛡️ SSL Encrypted</span>
-                        <span>•</span>
-                        <span className="flex items-center gap-1">🎟️ Instant Pass</span>
-                      </div>
                     </div>
                   </div>
 
