@@ -2678,86 +2678,40 @@ export default function AttractionDetailModal({
                                 <Lock className="w-3.5 h-3.5" />
                               </span>
                               <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
-                                Select Payment Method
+                                Payment Method
                               </h3>
                             </div>
                             <p className="text-xs text-slate-500 dark:text-slate-400 pl-8">
-                              Choose how you would like to complete your booking securely.
+                              Only currently available payment methods are shown below.
                             </p>
                           </div>
 
-                          <div className="space-y-2.5">
-                            {/* PayPal Option */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCheckoutError(null);
-                                setPaymentMethod('paypal');
-                              }}
-                              className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
-                                paymentMethod === 'paypal'
-                                  ? 'border-[#0b66f5] bg-sky-50/40 dark:bg-sky-950/25'
-                                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600'
-                              }`}
-                            >
-                              <div className="flex items-center gap-3 min-w-0">
-                                <span
-                                  className={`w-4.5 h-4.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                                    paymentMethod === 'paypal'
-                                      ? 'border-[#e3000f]'
-                                      : 'border-slate-300 dark:border-slate-600'
-                                  }`}
-                                >
-                                  {paymentMethod === 'paypal' && (
+                          {paypalAvailable && (
+                            <div className="space-y-2.5">
+                              {/* PayPal Option */}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCheckoutError(null);
+                                  setPaymentMethod('paypal');
+                                }}
+                                className="w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl border border-[#0b66f5] bg-sky-50/40 dark:bg-sky-950/25 text-left transition-colors cursor-pointer"
+                              >
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <span className="w-4.5 h-4.5 rounded-full border-2 border-[#e3000f] flex items-center justify-center shrink-0">
                                     <span className="w-2 h-2 rounded-full bg-[#e3000f]" />
-                                  )}
-                                </span>
-                                <span className="text-sm font-black tracking-tight">
-                                  <span className="text-[#003087] dark:text-[#6db3ff]">Pay</span>
-                                  <span className="text-[#009cde] dark:text-[#4cc9ff]">Pal</span>
-                                </span>
-                              </div>
-                              {paypalAvailable && (
+                                  </span>
+                                  <span className="text-sm font-black tracking-tight">
+                                    <span className="text-[#003087] dark:text-[#6db3ff]">Pay</span>
+                                    <span className="text-[#009cde] dark:text-[#4cc9ff]">Pal</span>
+                                  </span>
+                                </div>
                                 <span className="text-[11px] font-semibold text-[#0b66f5] dark:text-sky-400 bg-sky-50 dark:bg-sky-950/50 border border-sky-200/70 dark:border-sky-800/50 px-2 py-0.5 rounded-md">
                                   Available
                                 </span>
-                              )}
-                            </button>
-
-                            {/* Instant / Direct Booking Option */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCheckoutError(null);
-                                setPaymentMethod('direct');
-                              }}
-                              className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
-                                paymentMethod === 'direct'
-                                  ? 'border-[#e3000f] bg-rose-50/40 dark:bg-rose-950/20'
-                                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600'
-                              }`}
-                            >
-                              <div className="flex items-center gap-3 min-w-0">
-                                <span
-                                  className={`w-4.5 h-4.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                                    paymentMethod === 'direct'
-                                      ? 'border-[#e3000f]'
-                                      : 'border-slate-300 dark:border-slate-600'
-                                  }`}
-                                >
-                                  {paymentMethod === 'direct' && (
-                                    <span className="w-2 h-2 rounded-full bg-[#e3000f]" />
-                                  )}
-                                </span>
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <CreditCard className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
-                                  <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                                    Instant Booking
-                                  </span>
-                                </div>
-                              </div>
-                            </button>
-                          </div>
+                              </button>
+                            </div>
+                          )}
 
                           {checkoutError && (
                             <div className="p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 text-xs font-medium rounded-xl flex items-center gap-2">
@@ -2766,49 +2720,26 @@ export default function AttractionDetailModal({
                             </div>
                           )}
 
-                          {paymentMethod === 'paypal' ? (
-                            <div className="pt-1">
-                              <PayPalCheckoutButton
-                                amountEur={totalPriceFloat}
-                                attractionId={attraction.id}
-                                attractionName={`${attraction.name} - ${selectedPackage.name}`}
-                                bookingDate={bookingDate}
-                                ticketsCount={guestCount + childCount}
-                                disabled={isSubmitting}
-                                onValidateBeforeOrder={validateCheckoutForm}
-                                onPaymentSuccess={handlePayPalPaymentSuccess}
-                                onPaymentError={(msg) => setCheckoutError(msg)}
-                                onConfigLoaded={(cfg) => {
-                                  const isReady = Boolean(cfg.enabled && cfg.clientId);
-                                  setPaypalAvailable(isReady);
-                                  if (!isReady) {
-                                    setPaymentMethod('direct');
-                                  }
-                                }}
-                              />
-                            </div>
-                          ) : (
-                            <form onSubmit={handleCreateBooking} className="pt-1">
-                              <button
-                                type="submit"
-                                disabled={isSubmitting}
-                                className="w-full bg-[#e3000f] hover:bg-[#c7000d] disabled:bg-slate-400 text-white text-sm font-bold rounded-xl py-3.5 transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed shadow-xs"
-                              >
-                                {isSubmitting ? (
-                                  <>
-                                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin shrink-0" />
-                                    <span>Processing...</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Lock className="w-4 h-4" />
-                                    <span>Complete Secure Payment</span>
-                                    <ArrowRight className="w-4 h-4" />
-                                  </>
-                                )}
-                              </button>
-                            </form>
-                          )}
+                          <div className="pt-1">
+                            <PayPalCheckoutButton
+                              amountEur={totalPriceFloat}
+                              attractionId={attraction.id}
+                              attractionName={`${attraction.name} - ${selectedPackage.name}`}
+                              bookingDate={bookingDate}
+                              ticketsCount={guestCount + childCount}
+                              disabled={isSubmitting}
+                              onValidateBeforeOrder={validateCheckoutForm}
+                              onPaymentSuccess={handlePayPalPaymentSuccess}
+                              onPaymentError={(msg) => setCheckoutError(msg)}
+                              onConfigLoaded={(cfg) => {
+                                const isReady = Boolean(cfg.enabled && cfg.clientId);
+                                setPaypalAvailable(isReady);
+                                if (isReady) {
+                                  setPaymentMethod('paypal');
+                                }
+                              }}
+                            />
+                          </div>
 
                           <p className="text-[11px] text-center text-slate-500 dark:text-slate-400 leading-relaxed">
                             By proceeding, you agree to our{' '}

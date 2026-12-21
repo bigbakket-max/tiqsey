@@ -355,7 +355,7 @@ export const PayPalCheckoutButton: React.FC<PayPalCheckoutButtonProps> = ({
             latestPropsRef.current.onPaymentError(
               rawMsg && !/popup close/i.test(rawMsg)
                 ? rawMsg
-                : 'PayPal encountered an error. Please try again or choose Instant Booking.'
+                : 'PayPal encountered an error. Please try again.'
             );
           },
         });
@@ -394,10 +394,10 @@ export const PayPalCheckoutButton: React.FC<PayPalCheckoutButtonProps> = ({
       <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/40 p-3.5 text-xs space-y-1">
         <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-200">
           <AlertCircle className="w-4 h-4 text-slate-500 shrink-0" />
-          <span>PayPal Checkout Currently Unavailable</span>
+          <span>No Online Payment Method Available</span>
         </div>
         <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-          Please use Instant Booking below to complete your reservation immediately.
+          Online payments are not currently enabled. Please contact support or try again later.
         </p>
       </div>
     );
