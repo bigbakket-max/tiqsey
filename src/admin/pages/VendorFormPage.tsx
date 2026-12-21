@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Lock,
   Unlock,
@@ -58,13 +58,19 @@ const STEPS = [
 
 export default function VendorFormPage() {
   const { id } = useParams<{ id?: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { notify } = useAdminToast();
   const logoInputRef = useRef<HTMLInputElement>(null);
   const paymentModesRef = useRef<HTMLDivElement>(null);
 
   const isEditMode = Boolean(id);
-  const [activeStep, setActiveStep] = useState(0);
+  const rawStepParam = Number.parseInt(searchParams.get('step') ?? '', 10);
+  const initialStep =
+    isEditMode && Number.isFinite(rawStepParam)
+      ? Math.max(0, Math.min(STEPS.length - 1, rawStepParam))
+      : 0;
+  const [activeStep, setActiveStep] = useState(initialStep);
   const [bankUnlocked, setBankUnlocked] = useState(!id);
   const [paymentModesOpen, setPaymentModesOpen] = useState(false);
 
@@ -85,7 +91,12 @@ export default function VendorFormPage() {
       if (existing) {
         setVendor({ ...existing, unlockedStep: STEPS.length - 1 });
         setBankUnlocked(false);
-        setActiveStep(0);
+        const stepParam = Number.parseInt(searchParams.get('step') ?? '', 10);
+        setActiveStep(
+          Number.isFinite(stepParam)
+            ? Math.max(0, Math.min(STEPS.length - 1, stepParam))
+            : 0
+        );
       } else {
         notify('error', 'Vendor not found.');
         navigate('/accounts/vendors', { replace: true });
@@ -95,7 +106,7 @@ export default function VendorFormPage() {
       setBankUnlocked(true);
       setActiveStep(0);
     }
-  }, [id, navigate, notify]);
+  }, [id, navigate, notify, searchParams]);
 
   useEffect(() => {
     if (!paymentModesOpen) return;

@@ -970,6 +970,8 @@ export function resolveAdminBreadcrumbs(
             crumbs.push({ name: 'New Vendor', path: normalized });
           } else if (normalized.endsWith('/edit')) {
             crumbs.push({ name: 'Edit Vendor', path: normalized });
+          } else if (normalized !== '/accounts/vendors') {
+            crumbs.push({ name: 'Vendor Details', path: normalized });
           }
         } else if (matchedChild.id === 'bookings-orders') {
           if (normalized.endsWith('/new-offline')) {

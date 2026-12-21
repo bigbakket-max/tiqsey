@@ -508,7 +508,7 @@ export default function VendorsPage() {
                             <div className="flex items-center gap-2 flex-wrap">
                               <button
                                 type="button"
-                                onClick={() => navigate(`/accounts/vendors/${vendor.id}/edit`)}
+                                onClick={() => navigate(`/accounts/vendors/${vendor.id}`)}
                                 className="font-semibold text-slate-900 dark:text-white hover:text-[#0b66f5] dark:hover:text-sky-400 transition-colors text-left cursor-pointer truncate max-w-[240px]"
                               >
                                 {vendor.companyName}
@@ -584,8 +584,8 @@ export default function VendorsPage() {
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={() => navigate(`/accounts/vendors/${vendor.id}/edit`)}
-                            title="View & Edit Vendor"
+                            onClick={() => navigate(`/accounts/vendors/${vendor.id}`)}
+                            title="View Vendor Details"
                             aria-label={`View ${vendor.companyName}`}
                             className="p-1.5 rounded-lg text-slate-500 hover:text-[#0b66f5] hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors cursor-pointer"
                           >

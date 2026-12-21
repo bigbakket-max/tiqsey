@@ -47,6 +47,7 @@ const OrbitCrmModulePage = lazyWithRetry(() => import('./pages/OrbitCrmModulePag
 const Agents = lazyWithRetry(() => import('./pages/Agents'));
 const AccountsModulePage = lazyWithRetry(() => import('./pages/AccountsModulePage'));
 const VendorsPage = lazyWithRetry(() => import('./pages/VendorsPage'));
+const VendorDetailPage = lazyWithRetry(() => import('./pages/VendorDetailPage'));
 const VendorFormPage = lazyWithRetry(() => import('./pages/VendorFormPage'));
 const CouponsManager = lazyWithRetry(() => import('./pages/CouponsManager'));
 const WebsiteSettings = lazyWithRetry(() => import('./pages/WebsiteSettings'));
@@ -246,6 +247,7 @@ export default function AdminApp({ basename }: AdminAppProps = {}) {
                   <Route path="accounts/vendors" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><VendorsPage /></LazyPage></RequirePermission>} />
                   <Route path="accounts/vendors/new" element={<RequirePermission moduleId="agents"><LazyPage variant="form"><VendorFormPage /></LazyPage></RequirePermission>} />
                   <Route path="accounts/vendors/:id/edit" element={<RequirePermission moduleId="agents"><LazyPage variant="form"><VendorFormPage /></LazyPage></RequirePermission>} />
+                  <Route path="accounts/vendors/:id" element={<RequirePermission moduleId="agents"><LazyPage variant="detail"><VendorDetailPage /></LazyPage></RequirePermission>} />
                   <Route path="accounts/users" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><AccountsModulePage moduleKey="users" /></LazyPage></RequirePermission>} />
                   <Route path="accounts/access" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><AccountsModulePage moduleKey="access" /></LazyPage></RequirePermission>} />
                   <Route path="accounts/seller-monthly-goals" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><AccountsModulePage moduleKey="seller-monthly-goals" /></LazyPage></RequirePermission>} />

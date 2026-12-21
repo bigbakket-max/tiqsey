@@ -5042,26 +5042,24 @@ export default function Inventory() {
         </>
       ) : (
         <div className="animate-in slide-in-from-bottom-4 duration-300">
-          {/* Top Sticky Toolbar - Aligned to scroll container top */}
-          <div className="-mt-3 sm:-mt-5 -mx-3 sm:-mx-4 lg:-mx-8 px-3 sm:px-4 lg:px-8 py-3 sm:py-3.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 md:-top-5 z-30 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5 sm:mb-6">
-            {/* Left Column: Breadcrumbs, Title, Product ID & Status */}
-            <div className="space-y-1.5 min-w-0">
-              <div className="flex items-center flex-wrap gap-2 text-xs">
+          {/* Top Sticky Toolbar */}
+          <div className="-mt-3 sm:-mt-5 -mx-3 sm:-mx-4 lg:-mx-8 px-3 sm:px-4 lg:px-8 py-3.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 sticky top-0 md:-top-5 z-30 flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
+            {/* Left Column: Breadcrumb, Title, ID & Status */}
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center flex-wrap gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <button
                   type="button"
                   onClick={() => navigate("/inventory")}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-md transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300 hover:text-[#0b66f5] dark:hover:text-sky-400 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Inventory</span>
+                  <span>Products</span>
                 </button>
-                <span className="text-slate-300 dark:text-slate-700">/</span>
-                <span className="font-semibold text-slate-500 dark:text-slate-400">
-                  {editingAttraction ? "Edit Product" : "New Product"}
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">/</span>
+                <span className="whitespace-nowrap">
+                  {editingAttraction ? "Edit Activity" : "New Activity"}
                 </span>
-                <span className="text-slate-300 dark:text-slate-700 hidden xs:inline">/</span>
-                
-                {/* 1-Click Copy Product ID Badge */}
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -5072,40 +5070,45 @@ export default function Inventory() {
                     setIsCopiedId(true);
                     setTimeout(() => setIsCopiedId(false), 2000);
                   }}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-mono font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-md border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
-                  title="Click to copy Product ID"
+                  className="inline-flex items-center gap-1.5 font-mono tabular-nums text-xs text-slate-600 dark:text-slate-300 hover:text-[#0b66f5] dark:hover:text-sky-400 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="Copy Product ID"
                 >
-                  <span>ID: {editingAttraction ? (editingAttraction.productId || getDisplayProductId(editingAttraction)) : assignedProductId}</span>
-                  {isCopiedId ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3 text-slate-400" />}
-                  {isCopiedId && <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-sans font-bold">Copied!</span>}
+                  <span>ID {editingAttraction ? (editingAttraction.productId || getDisplayProductId(editingAttraction)) : assignedProductId}</span>
+                  {isCopiedId ? (
+                    <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400 font-sans font-medium">
+                      <Check className="w-3 h-3" /> Copied
+                    </span>
+                  ) : (
+                    <Copy className="w-3 h-3 text-slate-400" />
+                  )}
                 </button>
               </div>
 
-              <div className="flex items-center flex-wrap gap-2.5 sm:gap-3">
-                <h1 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight truncate max-w-2xl">
-                  {name || (editingAttraction ? editingAttraction.name : "New Product")}
+              <div className="flex items-center flex-wrap gap-3">
+                <h1 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-white tracking-tight truncate max-w-2xl">
+                  {name || (editingAttraction ? editingAttraction.name : "New Activity")}
                 </h1>
 
                 {/* Status Segmented Control */}
-                <div className="inline-flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold">
+                <div className="inline-flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-xs font-medium shrink-0">
                   <button
                     type="button"
                     onClick={() => { setProductStatus("active"); setIsAvailable(true); }}
-                    className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1.5 cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                       productStatus === "active"
-                        ? "bg-emerald-600 text-white shadow-2xs"
+                        ? "bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-2xs"
                         : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                     }`}
                   >
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse"></span>
+                    <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Active</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => { setProductStatus("paused"); setIsAvailable(false); }}
-                    className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1.5 cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                       productStatus === "paused"
-                        ? "bg-amber-600 text-white shadow-2xs"
+                        ? "bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-400 shadow-2xs"
                         : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                     }`}
                   >
@@ -5115,9 +5118,9 @@ export default function Inventory() {
                   <button
                     type="button"
                     onClick={() => { setProductStatus("draft"); setIsAvailable(false); }}
-                    className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1.5 cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                       productStatus === "draft"
-                        ? "bg-slate-700 text-white shadow-2xs"
+                        ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs"
                         : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                     }`}
                   >
@@ -5127,17 +5130,17 @@ export default function Inventory() {
               </div>
             </div>
 
-            {/* Right Column: Actions (Live Storefront Link, Duplicate, Discard, Save) */}
+            {/* Right Column: Actions */}
             <div className="flex items-center flex-wrap gap-2 shrink-0">
               {editingAttraction && (
                 <a
                   href={`/attraction/${encodeURIComponent(editingAttraction.customSlug || editingAttraction.id)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/80 rounded-lg transition-colors shadow-2xs cursor-pointer"
-                  title="View this product on the public customer storefront"
+                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/80 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="View on public storefront"
                 >
-                  <ExternalLink className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                  <ExternalLink className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                   <span>View Live</span>
                 </a>
               )}
@@ -5146,10 +5149,10 @@ export default function Inventory() {
                 <button
                   type="button"
                   onClick={handleDuplicateProduct}
-                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/80 rounded-lg transition-colors shadow-2xs cursor-pointer"
-                  title="Clone this attraction as a new draft"
+                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/80 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="Duplicate as a new draft"
                 >
-                  <Copy className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                  <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                   <span>Duplicate</span>
                 </button>
               )}
@@ -5159,7 +5162,7 @@ export default function Inventory() {
                 onClick={() => {
                   setConfirmDialog({
                     title: "Discard Unsaved Changes?",
-                    message: "Any unsaved edits to this activity will be lost. Return to the Inventory list?",
+                    message: "Any unsaved edits to this activity will be lost. Return to the Products list?",
                     confirmLabel: "Discard & Exit",
                     variant: "warning",
                     onConfirm: () => {
@@ -5169,7 +5172,7 @@ export default function Inventory() {
                     }
                   });
                 }}
-                className="min-h-[38px] px-3 py-2 text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+                className="min-h-[38px] px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 Discard
               </button>
@@ -5177,7 +5180,7 @@ export default function Inventory() {
               <button
                 type="submit"
                 form="attraction-form"
-                className="min-h-[38px] flex items-center gap-1.5 bg-[#e3000f] hover:bg-[#c9000d] text-white px-4 sm:px-5 py-2 rounded-lg font-bold transition-all shadow-sm hover:shadow-[#e3000f]/20 active:scale-98 text-xs cursor-pointer"
+                className="min-h-[38px] inline-flex items-center gap-1.5 bg-[#0b66f5] hover:bg-[#0953c7] text-white px-4 py-2 rounded-lg font-medium transition-colors text-xs cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>Save Changes</span>
@@ -5185,86 +5188,136 @@ export default function Inventory() {
             </div>
           </div>
 
-          {/* Form Content Card */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-md overflow-hidden flex flex-col">
-            {/* Scrollable Container with form and real-time preview stacked vertically */}
-            <div className="flex-1 overflow-y-auto flex flex-col gap-0 bg-slate-50 dark:bg-slate-950/20">
-              
-              {/* Form Input Section */}
-              <form id="attraction-form" onSubmit={handleSave} className="w-full flex flex-col sm:flex-row border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0">
-                {/* Vertical Tabs Sidebar */}
-                <div className="flex flex-row sm:flex-col sm:w-56 md:w-60 bg-slate-50 dark:bg-slate-950/40 border-b sm:border-b-0 sm:border-r border-slate-200 dark:border-slate-800/80 p-3 sm:p-4 gap-1.5 text-sm font-bold text-slate-400 shrink-0 overflow-x-auto no-scrollbar sm:overflow-x-visible">
-                  {[
-                    { key: "Primary", label: "Primary Details", icon: <Home className="w-4 h-4" /> },
-                    { key: "Variants", label: "Ticket Variants", count: variants.length, icon: <Layers className="w-4 h-4" /> },
-                    { key: "Gallery", label: "Gallery", count: galleryUrls.length, icon: <Image className="w-4 h-4" /> },
-                    { key: "Live Ticket Preview", label: "Live Ticket Preview", icon: <Compass className="w-4 h-4" /> }
-                  ].map(tab => {
-                    const isActive = activeTab === tab.key;
-                    return (
-                      <button
-                        key={tab.key}
-                        type="button"
-                        onClick={() => setActiveTab(tab.key)}
-                        className={`min-h-[40px] py-2 px-3.5 rounded-xl text-left transition-all whitespace-nowrap shrink-0 cursor-pointer flex items-center justify-between gap-2.5 ${
-                          isActive
-                            ? "bg-[#e3000f]/10 text-[#e3000f] font-black border border-[#e3000f]/20 dark:bg-[#e3000f]/20"
-                            : "hover:bg-slate-100/80 dark:hover:bg-slate-900/60 hover:text-slate-700 dark:hover:text-slate-200"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span className={isActive ? "text-[#e3000f]" : "text-slate-400"}>{tab.icon}</span>
-                          <span>{tab.label}</span>
-                        </div>
-                        {tab.count !== undefined && (
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold tabular-nums ${
+          {/* Main Editor Shell */}
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col">
+            <div className="flex-1 flex flex-col">
+              <form id="attraction-form" onSubmit={handleSave} className="w-full flex flex-col lg:flex-row bg-white dark:bg-slate-900 shrink-0">
+                {/* Left Sidebar: Primary Tabs + Section Outline + Quick Facts */}
+                <aside className="lg:w-64 bg-slate-50/70 dark:bg-slate-950/40 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 p-3 sm:p-4 shrink-0 flex flex-col gap-5">
+                  <nav aria-label="Activity editor tabs" className="flex flex-row lg:flex-col gap-1 overflow-x-auto no-scrollbar lg:overflow-x-visible">
+                    {[
+                      { key: "Primary", label: "Primary Details", icon: <Home className="w-4 h-4" /> },
+                      { key: "Variants", label: "Ticket Variants", count: variants.length, icon: <Layers className="w-4 h-4" /> },
+                      { key: "Gallery", label: "Gallery", count: galleryUrls.length, icon: <Image className="w-4 h-4" /> },
+                      { key: "Live Ticket Preview", label: "Live Preview", icon: <Compass className="w-4 h-4" /> }
+                    ].map(tab => {
+                      const isActive = activeTab === tab.key;
+                      return (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={() => setActiveTab(tab.key)}
+                          className={`min-h-[40px] py-2 px-3 rounded-lg text-left text-[13px] transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center justify-between gap-2 ${
                             isActive
-                              ? "bg-[#e3000f] text-white"
-                              : "bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
-                          }`}>
-                            {tab.count}
+                              ? "bg-[#0b66f5]/10 text-[#0b66f5] dark:bg-[#0b66f5]/20 dark:text-sky-300 font-semibold"
+                              : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white font-medium"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <span className={isActive ? "text-[#0b66f5] dark:text-sky-400" : "text-slate-400"}>{tab.icon}</span>
+                            <span className="truncate">{tab.label}</span>
                           </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-                
-                <div className="flex-1 min-w-0 p-4 sm:p-6 lg:p-10 space-y-6 sm:space-y-8">
+                          {tab.count !== undefined && (
+                            <span className={`text-xs font-mono tabular-nums ${
+                              isActive ? "text-[#0b66f5] dark:text-sky-300" : "text-slate-400 dark:text-slate-500"
+                            }`}>
+                              {tab.count}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </nav>
+
+                  {/* Contextual Section Quick-Jump (Desktop, Primary tab) */}
+                  {activeTab === "Primary" && (
+                    <div className="hidden lg:block pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-1">
+                      <p className="px-3 pb-1 text-xs font-medium text-slate-400 dark:text-slate-500">
+                        Sections
+                      </p>
+                      {[
+                        { id: "sec-basic", label: "Basic Information" },
+                        { id: "sec-highlights", label: "Experience Highlights" },
+                        { id: "sec-locale", label: "Time Zone & Currency" },
+                        { id: "sec-classification", label: "Classification & Supplier" },
+                        { id: "sec-pricing", label: "Pricing & Limits" },
+                        { id: "sec-schedule", label: "Schedule & Hours" },
+                        { id: "sec-policies", label: "Booking Policies" },
+                        { id: "sec-seo", label: "SEO & URL Slug" },
+                      ].map((sec) => (
+                        <button
+                          key={sec.id}
+                          type="button"
+                          onClick={() => document.getElementById(sec.id)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                          className="w-full text-left px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer truncate"
+                        >
+                          {sec.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Quiet Snapshot Summary (Desktop) */}
+                  <div className="hidden lg:block mt-auto pt-4 border-t border-slate-200/80 dark:border-slate-800 px-3 space-y-2 text-xs text-slate-500 dark:text-slate-400">
+                    <div className="flex items-center justify-between gap-2">
+                      <span>Base price</span>
+                      <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                        {selectedCurrencyObj.code} {Number(price || 0).toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span>Variants</span>
+                      <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">{variants.length}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span>Gallery media</span>
+                      <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">{galleryUrls.length}</span>
+                    </div>
+                    {city && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span>City</span>
+                        <span className="truncate text-slate-700 dark:text-slate-300 max-w-[120px]">{city}</span>
+                      </div>
+                    )}
+                  </div>
+                </aside>
+
+                <div className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6">
                   {/* TAB 1: Primary */}
                   {activeTab === "Primary" && (
                     <div className="space-y-6 animate-in fade-in duration-300">
-                      {/* Section 0: Variant-Level Booking Mode Architecture Banner */}
-                      <div className="p-5 bg-gradient-to-r from-blue-50/70 via-indigo-50/50 to-purple-50/70 dark:from-blue-950/30 dark:via-indigo-950/20 dark:to-purple-950/30 border border-indigo-200/60 dark:border-indigo-800/50 rounded-xl shadow-sm space-y-3">
+                      {/* Section 0: Booking Mode Overview */}
+                      <div className="p-4 sm:p-5 bg-slate-50/80 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <div className="flex items-center gap-2.5">
-                            <div className="p-2 rounded-lg bg-indigo-600 text-white shadow-sm shrink-0">
-                              <Activity className="w-4 h-4" />
-                            </div>
+                          <div className="flex items-start gap-3">
+                            <Activity className="w-4 h-4 text-[#0b66f5] dark:text-sky-400 mt-0.5 shrink-0" />
                             <div>
-                              <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
-                                Variant-Level Booking Modes (Manual & Affiliate)
+                              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                                Variant Booking Modes
                               </h3>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                                Booking modes (Manual vs. Affiliate) are configured exclusively for each Ticket Variant in the Variants tab.
+                              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                Choose Manual checkout or Affiliate redirect separately for each ticket variant.
                               </p>
                             </div>
                           </div>
                           <button
                             type="button"
                             onClick={() => setActiveTab("Variants")}
-                            className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition-all shadow-sm cursor-pointer whitespace-nowrap self-start sm:self-auto"
+                            className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs font-medium px-3.5 py-2 rounded-lg transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto shrink-0"
                           >
-                            <span>Configure in Variants Tab</span>
-                            <ChevronRight className="w-3.5 h-3.5" />
+                            <span>Manage Variants</span>
+                            <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                           </button>
                         </div>
 
-                        {/* Variants breakdown chip list */}
-                        <div className="pt-2 border-t border-indigo-100 dark:border-indigo-900/40 flex flex-wrap items-center gap-2 text-xs">
-                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Configured Variants ({variants.length}):</span>
+                        <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                          <span className="text-slate-500 dark:text-slate-400">
+                            {variants.length} {variants.length === 1 ? "variant" : "variants"} configured
+                          </span>
                           {variants.length === 0 ? (
-                            <span className="text-[11px] text-slate-400 italic">No variants yet. Open the Variants tab to add one.</span>
+                            <span className="text-slate-400 dark:text-slate-500">
+                              Add a ticket variant to configure booking mode.
+                            </span>
                           ) : (
                             variants.map((v) => (
                               <button
@@ -5274,21 +5327,19 @@ export default function Inventory() {
                                   setActiveTab("Variants");
                                   setEditingVariantId(v.id);
                                 }}
-                                className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer transition-all border ${
-                                  v.bookingMode === 'affiliate'
-                                    ? 'bg-purple-100/80 hover:bg-purple-200 dark:bg-purple-950/60 dark:hover:bg-purple-900 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-800'
-                                    : 'bg-blue-100/80 hover:bg-blue-200 dark:bg-blue-950/60 dark:hover:bg-blue-900 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800'
-                                }`}
-                                title="Click to edit this variant's booking mode"
+                                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-[#0b66f5] dark:hover:text-sky-400 transition-colors cursor-pointer"
+                                title="Edit variant booking mode"
                               >
                                 {v.bookingMode === 'affiliate' ? (
-                                  <ExternalLink className="w-3 h-3 text-purple-600 dark:text-purple-400 shrink-0" />
+                                  <ExternalLink className="w-3 h-3 text-violet-600 dark:text-violet-400 shrink-0" />
                                 ) : (
-                                  <Calendar className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
+                                  <Calendar className="w-3 h-3 text-[#0b66f5] dark:text-sky-400 shrink-0" />
                                 )}
-                                <span className="max-w-[120px] truncate">{v.name}:</span>
-                                <span className="uppercase text-[9px] font-black">{v.bookingMode === 'affiliate' ? (v.affiliateConfig?.vendorName || 'Affiliate') : 'Manual'}</span>
-                                <ArrowUpRight className="w-2.5 h-2.5 opacity-60" />
+                                <span className="max-w-[140px] truncate">{v.name}</span>
+                                <span className="text-slate-400" aria-hidden="true">·</span>
+                                <span className="text-slate-500 dark:text-slate-400">
+                                  {v.bookingMode === 'affiliate' ? (v.affiliateConfig?.vendorName || 'Affiliate') : 'Manual'}
+                                </span>
                               </button>
                             ))
                           )}
@@ -5296,35 +5347,19 @@ export default function Inventory() {
                       </div>
 
                       {/* Section 1: Basic Information */}
-                      <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-xl shadow-sm space-y-4">
-                        <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/60">
-                          <MapPin className="w-4 h-4 text-[#5fa6d9]" />
-                          <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">Basic Information</h3>
+                      <section id="sec-basic" className="scroll-mt-28 p-5 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-5">
+                        <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                          <div>
+                            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Basic Information</h3>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Activity title, destination location, and permanent system ID.</p>
+                          </div>
                         </div>
 
-                          <div className="space-y-4">
-                            <div>
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                                  Product ID (Permanent & Non-Editable)
-                                </label>
-                                <span className="text-[9px] text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-200/50 dark:border-emerald-800/50 font-mono font-bold">
-                                  Auto-Assigned
-                                </span>
-                              </div>
-                              <input
-                                type="text"
-                                readOnly
-                                disabled
-                                value={editingAttraction ? (editingAttraction.productId || getDisplayProductId(editingAttraction)) : assignedProductId}
-                                className="w-full bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-md px-4 py-2 text-sm font-mono font-bold text-slate-700 dark:text-slate-200 cursor-not-allowed select-all"
-                              />
-                              <p className="text-[10px] text-slate-400 mt-1">Unique 8-digit numeric system identifier (format: 36110868). Automatically assigned and permanent.</p>
-                            </div>
-
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                                Activity Name *
+                        <div className="space-y-4">
+                          <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+                            <div className="lg:col-span-3">
+                              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                                Activity Name <span className="text-rose-500">*</span>
                               </label>
                               <input
                                 type="text"
@@ -5332,103 +5367,109 @@ export default function Inventory() {
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
                                 placeholder="e.g. Skip-the-line Eiffel Tower Summit Access"
-                                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-4 py-2.5 text-sm focus:outline-none focus:border-[#5fa6d9] font-semibold text-slate-800 dark:text-white"
+                                className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 font-medium text-slate-900 dark:text-white"
                               />
                             </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                              <div>
-                                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                                  Geographical Region
-                                </label>
-                                <select
-                                  value={region}
-                                  onChange={(e) => handleRegionChange(e.target.value)}
-                                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-4 py-2.5 text-sm focus:outline-none focus:border-[#5fa6d9] font-bold text-slate-700 dark:text-slate-300"
-                                >
-                                  {Object.keys(GEOGRAPHY_DATA).map((r) => (
-                                    <option key={r} value={r}>{r}</option>
-                                  ))}
-                                </select>
-                              </div>
-
-                              <div>
-                                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                                  Geographical Country
-                                </label>
-                                <select
-                                  value={country}
-                                  onChange={(e) => handleCountryChange(e.target.value)}
-                                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-4 py-2.5 text-sm focus:outline-none focus:border-[#5fa6d9] font-semibold text-slate-700 dark:text-slate-300"
-                                >
-                                  {getCountriesForRegion(region).map((c) => (
-                                    <option key={c} value={c}>{c}</option>
-                                  ))}
-                                  {!country && <option value="">Select Country</option>}
-                                </select>
-                              </div>
-
-                              <div>
-                                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                                  Geographical City *
-                                </label>
-                                <select
-                                  required
-                                  value={city}
-                                  onChange={(e) => handleCityChange(e.target.value)}
-                                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-4 py-2.5 text-sm focus:outline-none focus:border-[#5fa6d9] font-bold text-slate-800 dark:text-white"
-                                >
-                                  {getCitiesForCountry(region, country).map((ct) => (
-                                    <option key={ct} value={ct}>{ct}</option>
-                                  ))}
-                                  {!city && <option value="">Select City</option>}
-                                </select>
-                              </div>
-                            </div>
-
                             <div>
-                              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                                Exact Location Coordinates/Address
+                              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                                Product ID
                               </label>
                               <input
                                 type="text"
-                                value={location}
-                                onChange={(e) => setLocation(e.target.value)}
-                                placeholder="e.g. Champ de Mars, 5 Avenue Anatole France, 75007 Paris"
-                                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-4 py-2.5 text-sm focus:outline-none focus:border-[#5fa6d9] text-slate-700 dark:text-slate-300"
+                                readOnly
+                                disabled
+                                value={editingAttraction ? (editingAttraction.productId || getDisplayProductId(editingAttraction)) : assignedProductId}
+                                className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm font-mono tabular-nums text-slate-600 dark:text-slate-300 cursor-not-allowed select-all"
                               />
+                              <p className="text-[11px] text-slate-400 mt-1">Auto-assigned, permanent.</p>
                             </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div>
+                              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                                Region
+                              </label>
+                              <select
+                                value={region}
+                                onChange={(e) => handleRegionChange(e.target.value)}
+                                className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-800 dark:text-slate-100"
+                              >
+                                {Object.keys(GEOGRAPHY_DATA).map((r) => (
+                                  <option key={r} value={r}>{r}</option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                                Country
+                              </label>
+                              <select
+                                value={country}
+                                onChange={(e) => handleCountryChange(e.target.value)}
+                                className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-800 dark:text-slate-100"
+                              >
+                                {getCountriesForRegion(region).map((c) => (
+                                  <option key={c} value={c}>{c}</option>
+                                ))}
+                                {!country && <option value="">Select Country</option>}
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                                City <span className="text-rose-500">*</span>
+                              </label>
+                              <select
+                                required
+                                value={city}
+                                onChange={(e) => handleCityChange(e.target.value)}
+                                className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-800 dark:text-slate-100"
+                              >
+                                {getCitiesForCountry(region, country).map((ct) => (
+                                  <option key={ct} value={ct}>{ct}</option>
+                                ))}
+                                {!city && <option value="">Select City</option>}
+                              </select>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                              Address or Meeting Point
+                            </label>
+                            <input
+                              type="text"
+                              value={location}
+                              onChange={(e) => setLocation(e.target.value)}
+                              placeholder="e.g. Champ de Mars, 5 Avenue Anatole France, 75007 Paris"
+                              className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-800 dark:text-slate-100"
+                            />
                           </div>
                         </div>
+                      </section>
 
-                      {/* Section 2: Experience Highlights (Customer Detail Page) */}
-                      <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-xl shadow-sm space-y-5">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800/60 gap-3">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-1.5 h-5 bg-[#e3000f] rounded-sm shrink-0" />
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
-                                  Experience Highlights
-                                </h3>
-                                <span className="text-[10px] bg-red-50 dark:bg-red-950/60 text-[#e3000f] font-bold px-2 py-0.5 rounded border border-red-200/50 dark:border-red-800/40">
-                                  Detail Page Feature
-                                </span>
-                              </div>
-                              <p className="text-[11px] text-slate-400 font-medium mt-0.5">
-                                Edit bullet points that appear in the &quot;HIGHLIGHTS&quot; section with the red accent on the public activity page.
-                              </p>
-                            </div>
+                      {/* Section 2: Experience Highlights */}
+                      <section id="sec-highlights" className="scroll-mt-28 p-5 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-5">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 gap-3">
+                          <div>
+                            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                              Experience Highlights
+                            </h3>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                              Key bullet points shown on the public activity detail page.
+                            </p>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2">
-                            <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold">
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <div className="inline-flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-xs font-medium">
                               <button
                                 type="button"
                                 onClick={() => setHighlightsEditorMode('visual')}
-                                className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                                className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                                   highlightsEditorMode === 'visual'
-                                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
                                     : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                                 }`}
                               >
@@ -5437,9 +5478,9 @@ export default function Inventory() {
                               <button
                                 type="button"
                                 onClick={() => setHighlightsEditorMode('raw')}
-                                className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                                className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                                   highlightsEditorMode === 'raw'
-                                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
                                     : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                                 }`}
                               >
@@ -5449,15 +5490,14 @@ export default function Inventory() {
                             <button
                               type="button"
                               onClick={() => setHighlightsInput(DEFAULT_STANDARD_HIGHLIGHTS.join('\n'))}
-                              className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-bold px-2 py-1 cursor-pointer"
+                              className="text-xs text-[#0b66f5] dark:text-sky-400 hover:underline font-medium px-2 py-1 cursor-pointer whitespace-nowrap"
                               title="Reset to 5 standard attraction highlights"
                             >
-                              Reset to Default
+                              Reset Default
                             </button>
                           </div>
                         </div>
 
-                        {/* Editor Body */}
                         {highlightsEditorMode === 'visual' ? (
                           <div className="space-y-3">
                             {(() => {
@@ -5465,18 +5505,18 @@ export default function Inventory() {
                               return (
                                 <>
                                   {items.length === 0 ? (
-                                    <div className="p-4 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
-                                      No custom highlights yet. Click &quot;Add Highlight&quot; below or &quot;Reset to Default&quot; to load standard bullets.
+                                    <div className="p-5 rounded-lg border border-dashed border-slate-200 dark:border-slate-700 text-center text-xs text-slate-500 dark:text-slate-400">
+                                      No custom highlights yet. Add a bullet below or reset to the default set.
                                     </div>
                                   ) : (
-                                    <div className="space-y-2">
+                                    <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
                                       {items.map((item, idx) => (
-                                        <div 
-                                          key={idx} 
-                                          className="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800/80 group hover:border-[#5fa6d9]/50 transition-colors"
+                                        <div
+                                          key={idx}
+                                          className="flex items-center gap-2.5 px-3 py-2 bg-white dark:bg-slate-950/40 hover:bg-slate-50/80 dark:hover:bg-slate-800/30 transition-colors"
                                         >
-                                          <span className="w-5 text-center font-bold text-xs text-[#e3000f] shrink-0">
-                                            •
+                                          <span className="w-5 text-center font-mono tabular-nums text-xs text-slate-400 shrink-0">
+                                            {idx + 1}.
                                           </span>
                                           <input
                                             type="text"
@@ -5487,9 +5527,9 @@ export default function Inventory() {
                                               setHighlightsInput(updated.join('\n'));
                                             }}
                                             placeholder="Enter highlight bullet text..."
-                                            className="flex-1 min-w-0 bg-transparent border-0 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-0 px-1"
+                                            className="flex-1 min-w-0 bg-transparent border-0 text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-0 px-1"
                                           />
-                                          <div className="flex items-center gap-1 shrink-0">
+                                          <div className="flex items-center gap-0.5 shrink-0">
                                             <button
                                               type="button"
                                               disabled={idx === 0}
@@ -5501,7 +5541,7 @@ export default function Inventory() {
                                                 updated[idx] = temp;
                                                 setHighlightsInput(updated.join('\n'));
                                               }}
-                                              className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed"
+                                              className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-25 cursor-pointer disabled:cursor-not-allowed rounded"
                                               title="Move up"
                                             >
                                               <ChevronUp className="w-3.5 h-3.5" />
@@ -5517,7 +5557,7 @@ export default function Inventory() {
                                                 updated[idx] = temp;
                                                 setHighlightsInput(updated.join('\n'));
                                               }}
-                                              className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed"
+                                              className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-25 cursor-pointer disabled:cursor-not-allowed rounded"
                                               title="Move down"
                                             >
                                               <ChevronDown className="w-3.5 h-3.5" />
@@ -5528,7 +5568,7 @@ export default function Inventory() {
                                                 const updated = items.filter((_, i) => i !== idx);
                                                 setHighlightsInput(updated.join('\n'));
                                               }}
-                                              className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded cursor-pointer"
+                                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded cursor-pointer"
                                               title="Delete highlight"
                                             >
                                               <Trash2 className="w-3.5 h-3.5" />
@@ -5539,7 +5579,6 @@ export default function Inventory() {
                                     </div>
                                   )}
 
-                                  {/* Add new highlight item */}
                                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
                                     <input
                                       type="text"
@@ -5555,8 +5594,8 @@ export default function Inventory() {
                                           }
                                         }
                                       }}
-                                      placeholder="Add a new highlight bullet point (e.g. Skip-the-line entrance ticket included)..."
-                                      className="flex-1 min-h-[38px] bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#5fa6d9]"
+                                      placeholder="Add a highlight (e.g. Skip-the-line entrance included)"
+                                      className="flex-1 min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15"
                                     />
                                     <button
                                       type="button"
@@ -5567,7 +5606,7 @@ export default function Inventory() {
                                           setNewHighlightText("");
                                         }
                                       }}
-                                      className="min-h-[38px] flex items-center justify-center gap-1.5 px-3 py-2 bg-[#5fa6d9] hover:bg-[#4b95cc] text-white rounded-lg text-xs font-bold transition-colors cursor-pointer shrink-0"
+                                      className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#0b66f5] hover:bg-[#0953c7] text-white rounded-lg text-xs font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                                     >
                                       <Plus className="w-3.5 h-3.5" />
                                       <span>Add Highlight</span>
@@ -5584,357 +5623,345 @@ export default function Inventory() {
                               value={highlightsInput}
                               onChange={(e) => setHighlightsInput(e.target.value)}
                               placeholder="Enter one highlight point per line..."
-                              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-3 text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#5fa6d9] leading-relaxed"
+                              className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg p-3.5 text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 leading-relaxed"
                             />
-                            <p className="text-[11px] text-slate-400">
-                              Tip: Type or paste one bullet per line. Each line becomes a distinct bullet point in the customer detail modal.
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              One bullet per line. Each line renders separately on the customer detail page.
                             </p>
                           </div>
                         )}
 
-                        {/* Customer Detail Modal Real-Time Preview */}
-                        <div className="pt-3 border-t border-slate-100 dark:border-slate-800/60 space-y-2">
-                          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                            <Sparkles className="w-3 h-3 text-[#e3000f]" />
-                            Live Customer Detail Modal Preview
-                          </span>
-                          
-                          <div className="bg-slate-50/70 dark:bg-slate-950/60 p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 space-y-3">
-                            <div className="flex items-center gap-2.5 border-l-4 border-[#e3000f] pl-3 select-none">
-                              <h4 className="text-sm font-black text-slate-900 dark:text-white tracking-wider leading-none uppercase">
-                                HIGHLIGHTS
-                              </h4>
-                            </div>
-                            <div className="bg-white dark:bg-slate-900/60 p-4 rounded-xl border border-slate-150 dark:border-slate-800">
-                              <ul className="list-disc pl-5 space-y-2 text-slate-800 dark:text-slate-200 font-semibold text-xs leading-relaxed">
-                                {highlightsInput.split('\n').filter(Boolean).map((item, idx) => (
-                                  <li key={idx} className="marker:text-[#e3000f]">
-                                    {item}
-                                  </li>
-                                ))}
-                                {highlightsInput.split('\n').filter(Boolean).length === 0 && (
-                                  <li className="marker:text-[#e3000f] italic text-slate-400">
-                                    No highlights configured.
-                                  </li>
-                                )}
-                              </ul>
-                            </div>
+                        {/* Storefront Highlights Preview */}
+                        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                            Public Page Preview
+                          </p>
+                          <div className="bg-slate-50 dark:bg-slate-950/60 p-4 rounded-lg border border-slate-200/70 dark:border-slate-800 space-y-2">
+                            <h4 className="text-xs font-semibold text-slate-900 dark:text-white tracking-wide">
+                              Highlights
+                            </h4>
+                            <ul className="list-disc pl-5 space-y-1.5 text-slate-700 dark:text-slate-300 text-xs leading-relaxed">
+                              {highlightsInput.split('\n').filter(Boolean).map((item, idx) => (
+                                <li key={idx} className="marker:text-[#0b66f5]">
+                                  {item}
+                                </li>
+                              ))}
+                              {highlightsInput.split('\n').filter(Boolean).length === 0 && (
+                                <li className="marker:text-slate-400 text-slate-400">
+                                  No highlights configured yet.
+                                </li>
+                              )}
+                            </ul>
                           </div>
                         </div>
-                      </div>
+                      </section>
 
-                      {/* Section 3: Geographical Settings */}
-                      <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-xl shadow-sm space-y-4">
-                        <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/60">
-                          <Globe className="w-4 h-4 text-[#5fa6d9]" />
-                          <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">Geographical Time Zone & Currency</h3>
+                      {/* Section 3: Time Zone & Currency */}
+                      <section id="sec-locale" className="scroll-mt-28 p-5 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-5">
+                        <div className="pb-3 border-b border-slate-100 dark:border-slate-800">
+                          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Time Zone & Currency</h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Local timezone for booking cutoffs and base settlement currency.</p>
                         </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                                Geographical Time Zone *
-                              </label>
-                              <select
-                                required
-                                value={timezone}
-                                onChange={(e) => setTimezone(e.target.value)}
-                                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-4 py-2.5 text-sm focus:outline-none focus:border-[#5fa6d9] font-semibold text-slate-800 dark:text-white cursor-pointer"
-                              >
-                                <option value="">Select Time Zone</option>
-                                {TIMEZONES.map((tz) => (
-                                  <option key={tz.value} value={tz.value}>
-                                    {tz.label}
-                                  </option>
-                                ))}
-                              </select>
-                              <span className="text-[10px] text-slate-400 mt-1 block font-semibold">Used to calculate timezone-aware availability and local deadlines.</span>
-                            </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                              Time Zone <span className="text-rose-500">*</span>
+                            </label>
+                            <select
+                              required
+                              value={timezone}
+                              onChange={(e) => setTimezone(e.target.value)}
+                              className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-800 dark:text-slate-100 cursor-pointer"
+                            >
+                              <option value="">Select Time Zone</option>
+                              {TIMEZONES.map((tz) => (
+                                <option key={tz.value} value={tz.value}>
+                                  {tz.label}
+                                </option>
+                              ))}
+                            </select>
+                            <p className="text-[11px] text-slate-400 mt-1">Used for timezone-aware availability and local deadlines.</p>
+                          </div>
 
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                                Geographical Currency *
-                              </label>
-                              <select
-                                required
-                                value={currencyCode}
-                                onChange={(e) => setCurrencyCode(e.target.value)}
-                                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-4 py-2.5 text-sm focus:outline-none focus:border-[#5fa6d9] font-semibold text-slate-800 dark:text-white cursor-pointer"
-                              >
-                                <option value="">Select Currency</option>
-                                {CURRENCIES.map((c) => (
-                                  <option key={c.code} value={c.code}>
-                                    {c.code} - {c.name}
-                                  </option>
-                                ))}
-                              </select>
-                              <span className="text-[10px] text-slate-400 mt-1 block font-semibold">Used to calculate and display accurate local equivalent conversions.</span>
-                            </div>
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                              Currency <span className="text-rose-500">*</span>
+                            </label>
+                            <select
+                              required
+                              value={currencyCode}
+                              onChange={(e) => setCurrencyCode(e.target.value)}
+                              className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-800 dark:text-slate-100 cursor-pointer"
+                            >
+                              <option value="">Select Currency</option>
+                              {CURRENCIES.map((c) => (
+                                <option key={c.code} value={c.code}>
+                                  {c.code} - {c.name}
+                                </option>
+                              ))}
+                            </select>
+                            <p className="text-[11px] text-slate-400 mt-1">Used to compute accurate local currency conversions.</p>
                           </div>
                         </div>
+                      </section>
 
                       {/* Section 4: Classification & Supplier */}
-                      <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-xl shadow-sm space-y-4">
-                        <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/60">
-                          <Layers className="w-4 h-4 text-[#5fa6d9]" />
-                          <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">Classification & Supplier</h3>
+                      <section id="sec-classification" className="scroll-mt-28 p-5 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-5">
+                        <div className="pb-3 border-b border-slate-100 dark:border-slate-800">
+                          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Classification & Supplier</h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Category assignment and registered experience operator.</p>
                         </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                                Category Label *
-                              </label>
-                              <select
-                                value={categoryPresets.includes(category) ? category : "Custom Category"}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  if (val === "Custom Category") {
-                                    setCategory(categoryPresets.includes(category) ? "" : category);
-                                  } else {
-                                    setCategory(val);
-                                  }
-                                }}
-                                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-4 py-2.5 text-sm focus:outline-none focus:border-[#5fa6d9] font-semibold text-slate-800 dark:text-white cursor-pointer"
-                              >
-                                {categoryPresets.map((p) => (
-                                  <option key={p} value={p}>
-                                    {p}
-                                  </option>
-                                ))}
-                                <option value="Custom Category">Custom Category</option>
-                              </select>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                              Category <span className="text-rose-500">*</span>
+                            </label>
+                            <select
+                              value={categoryPresets.includes(category) ? category : "Custom Category"}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (val === "Custom Category") {
+                                  setCategory(categoryPresets.includes(category) ? "" : category);
+                                } else {
+                                  setCategory(val);
+                                }
+                              }}
+                              className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-800 dark:text-slate-100 cursor-pointer"
+                            >
+                              {categoryPresets.map((p) => (
+                                <option key={p} value={p}>
+                                  {p}
+                                </option>
+                              ))}
+                              <option value="Custom Category">Custom Category</option>
+                            </select>
 
-                              {!categoryPresets.includes(category) && (
-                                <div className="mt-2 animate-in fade-in slide-in-from-top-1 duration-250">
-                                  <input
-                                    type="text"
-                                    required
-                                    value={category}
-                                    onChange={(e) => setCategory(e.target.value)}
-                                    placeholder="Enter custom category name"
-                                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-4 py-2 text-xs focus:outline-none focus:border-[#5fa6d9] font-semibold text-slate-800 dark:text-white"
-                                  />
-                                </div>
-                              )}
-                            </div>
+                            {!categoryPresets.includes(category) && (
+                              <div className="mt-2 animate-in fade-in slide-in-from-top-1 duration-200">
+                                <input
+                                  type="text"
+                                  required
+                                  value={category}
+                                  onChange={(e) => setCategory(e.target.value)}
+                                  placeholder="Enter custom category name"
+                                  className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+                            )}
+                          </div>
 
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                                Registered Provider / Supplier
-                              </label>
-                              <select
-                                value={supplier === "Local Operator" ? "Local Operator" : "Custom Supplier"}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  if (val === "Local Operator") {
-                                    setSupplier("Local Operator");
-                                  } else {
-                                    setSupplier("Custom Supplier");
-                                  }
-                                }}
-                                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-4 py-2.5 text-sm focus:outline-none focus:border-[#5fa6d9] font-semibold text-slate-800 dark:text-white cursor-pointer"
-                              >
-                                <option value="Local Operator">Local Operator</option>
-                                <option value="Custom Supplier">Custom Supplier</option>
-                              </select>
-                              {supplier !== "Local Operator" && (
-                                <div className="mt-2 animate-in fade-in slide-in-from-top-1 duration-250">
-                                  <input
-                                    type="text"
-                                    value={supplier === "Custom Supplier" ? "" : supplier}
-                                    onChange={(e) => setSupplier(e.target.value || "Custom Supplier")}
-                                    placeholder="Enter custom supplier name"
-                                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-4 py-2 text-xs focus:outline-none focus:border-[#5fa6d9] font-semibold text-slate-800 dark:text-white"
-                                  />
-                                </div>
-                              )}
-                            </div>
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                              Provider / Supplier
+                            </label>
+                            <select
+                              value={supplier === "Local Operator" ? "Local Operator" : "Custom Supplier"}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (val === "Local Operator") {
+                                  setSupplier("Local Operator");
+                                } else {
+                                  setSupplier("Custom Supplier");
+                                }
+                              }}
+                              className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-800 dark:text-slate-100 cursor-pointer"
+                            >
+                              <option value="Local Operator">Local Operator</option>
+                              <option value="Custom Supplier">Custom Supplier</option>
+                            </select>
+                            {supplier !== "Local Operator" && (
+                              <div className="mt-2 animate-in fade-in slide-in-from-top-1 duration-200">
+                                <input
+                                  type="text"
+                                  value={supplier === "Custom Supplier" ? "" : supplier}
+                                  onChange={(e) => setSupplier(e.target.value || "Custom Supplier")}
+                                  placeholder="Enter custom supplier name"
+                                  className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 text-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+                            )}
                           </div>
                         </div>
 
-                      {/* Section 5: Features & Badges */}
-                      <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-xl shadow-sm space-y-4">
-                        <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/60">
-                          <Sparkles className="w-4 h-4 text-[#5fa6d9]" />
-                          <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">Features & Badges</h3>
-                        </div>
-                          <div className="flex flex-wrap gap-4">
-                            <label className="flex items-center gap-2 cursor-pointer bg-slate-50 dark:bg-slate-950 px-4 py-3 rounded-md border border-slate-200 dark:border-slate-800 hover:border-[#5fa6d9] transition-colors">
+                        {/* Section 5: Merchandising Flags */}
+                        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                          <p className="text-xs font-medium text-slate-700 dark:text-slate-300">Visibility & Flags</p>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <label className="flex items-center gap-2.5 cursor-pointer bg-slate-50/70 dark:bg-slate-950/40 px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#0b66f5]/50 transition-colors">
                               <input
                                 type="checkbox"
                                 checked={isPopular}
                                 onChange={(e) => setIsPopular(e.target.checked)}
-                                className="w-4 h-4 text-[#5fa6d9] rounded border-slate-300 focus:ring-[#5fa6d9]"
+                                className="w-4 h-4 text-[#0b66f5] rounded border-slate-300 focus:ring-[#0b66f5]"
                               />
-                              <span className="text-sm font-bold text-slate-700 dark:text-slate-300">Bestseller</span>
+                              <span className="text-xs font-medium text-slate-800 dark:text-slate-200">Bestseller</span>
                             </label>
-                            <label className="flex items-center gap-2 cursor-pointer bg-slate-50 dark:bg-slate-950 px-4 py-3 rounded-md border border-slate-200 dark:border-slate-800 hover:border-[#5fa6d9] transition-colors">
+                            <label className="flex items-center gap-2.5 cursor-pointer bg-slate-50/70 dark:bg-slate-950/40 px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#0b66f5]/50 transition-colors">
                               <input
                                 type="checkbox"
                                 checked={fastTrack}
                                 onChange={(e) => setFastTrack(e.target.checked)}
-                                className="w-4 h-4 text-[#5fa6d9] rounded border-slate-300 focus:ring-[#5fa6d9]"
+                                className="w-4 h-4 text-[#0b66f5] rounded border-slate-300 focus:ring-[#0b66f5]"
                               />
-                              <span className="text-sm font-bold text-slate-700 dark:text-slate-300">Trending</span>
+                              <span className="text-xs font-medium text-slate-800 dark:text-slate-200">Trending</span>
                             </label>
-                            <label className="flex items-center gap-2 cursor-pointer bg-slate-50 dark:bg-slate-950 px-4 py-3 rounded-md border border-slate-200 dark:border-slate-800 hover:border-[#5fa6d9] transition-colors">
+                            <label className="flex items-center gap-2.5 cursor-pointer bg-slate-50/70 dark:bg-slate-950/40 px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#0b66f5]/50 transition-colors">
                               <input
                                 type="checkbox"
                                 checked={isAvailable}
                                 onChange={(e) => setIsAvailable(e.target.checked)}
-                                className="w-4 h-4 text-[#5fa6d9] rounded border-slate-300 focus:ring-[#5fa6d9]"
+                                className="w-4 h-4 text-[#0b66f5] rounded border-slate-300 focus:ring-[#0b66f5]"
                               />
-                              <span className="text-sm font-bold text-slate-700 dark:text-slate-300">Available</span>
+                              <span className="text-xs font-medium text-slate-800 dark:text-slate-200">Available for booking</span>
                             </label>
                           </div>
                         </div>
+                      </section>
 
                       {/* Section 6: Pricing Configuration & Limits */}
-                      <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-xl shadow-sm space-y-4">
-                        <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/60">
-                          <Coins className="w-4 h-4 text-[#5fa6d9]" />
-                          <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">Pricing Configuration & Limits</h3>
+                      <section id="sec-pricing" className="scroll-mt-28 p-5 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-5">
+                        <div className="pb-3 border-b border-slate-100 dark:border-slate-800">
+                          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Pricing & Capacity Limits</h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Base retail price, optional promotional discount, and daily guest limit.</p>
                         </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                                Original Price ({selectedCurrencyObj.code}) *
-                              </label>
-                              <div className="relative">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[10px] font-bold">{selectedCurrencyObj.code}</span>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                              Original Price ({selectedCurrencyObj.code}) <span className="text-rose-500">*</span>
+                            </label>
+                            <div className="relative">
+                              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-mono">{selectedCurrencyObj.code}</span>
+                              <input
+                                type="number"
+                                required
+                                min="1"
+                                step="0.01"
+                                value={price}
+                                onChange={(e) => {
+                                  let val = e.target.value;
+                                  if (val.length > 1 && val.startsWith('0') && !val.startsWith('0.')) {
+                                    val = val.replace(/^0+/, '');
+                                    if (val === '') val = '0';
+                                  }
+                                  setPrice(val);
+                                }}
+                                placeholder="85.00"
+                                className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg pl-14 pr-3.5 py-2 text-sm font-mono font-semibold tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                              Promo Price ({selectedCurrencyObj.code})
+                            </label>
+                            <div className="relative">
+                              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-emerald-600 dark:text-emerald-400 text-xs font-mono">{selectedCurrencyObj.code}</span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={discountPrice}
+                                onChange={(e) => {
+                                  let val = e.target.value;
+                                  if (val.length > 1 && val.startsWith('0') && !val.startsWith('0.')) {
+                                    val = val.replace(/^0+/, '');
+                                    if (val === '') val = '0';
+                                  }
+                                  setDiscountPrice(val);
+                                }}
+                                placeholder="65.00"
+                                className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg pl-14 pr-3.5 py-2 text-sm font-mono font-semibold tabular-nums text-emerald-700 dark:text-emerald-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                              Max Capacity per Day
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={capacityType}
+                                onChange={(e) => setCapacityType(e.target.value as "custom" | "no-limit")}
+                                className="w-1/2 min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15"
+                              >
+                                <option value="custom">Custom Limit</option>
+                                <option value="no-limit">No Limit</option>
+                              </select>
+
+                              {capacityType === "custom" ? (
                                 <input
                                   type="number"
-                                  required
                                   min="1"
-                                  step="0.01"
-                                  value={price}
+                                  value={capacity}
                                   onChange={(e) => {
                                     let val = e.target.value;
                                     if (val.length > 1 && val.startsWith('0') && !val.startsWith('0.')) {
                                       val = val.replace(/^0+/, '');
                                       if (val === '') val = '0';
                                     }
-                                    setPrice(val);
+                                    setCapacity(val);
                                   }}
-                                  placeholder="85.00"
-                                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md pl-12 pr-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-[#5fa6d9] font-mono"
+                                  placeholder="500"
+                                  className="w-1/2 min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-mono tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15"
                                 />
-                              </div>
-                            </div>
-
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                                Promo Discount Price ({selectedCurrencyObj.code})
-                              </label>
-                              <div className="relative">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-500 text-[10px] font-bold">{selectedCurrencyObj.code}</span>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="0.01"
-                                  value={discountPrice}
-                                  onChange={(e) => {
-                                    let val = e.target.value;
-                                    if (val.length > 1 && val.startsWith('0') && !val.startsWith('0.')) {
-                                      val = val.replace(/^0+/, '');
-                                      if (val === '') val = '0';
-                                    }
-                                    setDiscountPrice(val);
-                                  }}
-                                  placeholder="e.g. 65.00"
-                                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md pl-12 pr-3 py-2.5 text-sm font-bold text-emerald-600 dark:text-emerald-400 focus:outline-none focus:border-emerald-500 font-mono"
-                                />
-                              </div>
-                            </div>
-
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                                Max Capacity per Day
-                              </label>
-                              <div className="flex items-center gap-2">
-                                <select
-                                  value={capacityType}
-                                  onChange={(e) => setCapacityType(e.target.value as "custom" | "no-limit")}
-                                  className="w-1/2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-[#5fa6d9]"
-                                >
-                                  <option value="custom">Custom Limit</option>
-                                  <option value="no-limit">No Limit</option>
-                                </select>
-                                
-                                {capacityType === "custom" && (
-                                  <input
-                                    type="number"
-                                    min="1"
-                                    value={capacity}
-                                    onChange={(e) => {
-                                      let val = e.target.value;
-                                      if (val.length > 1 && val.startsWith('0') && !val.startsWith('0.')) {
-                                        val = val.replace(/^0+/, '');
-                                        if (val === '') val = '0';
-                                      }
-                                      setCapacity(val);
-                                    }}
-                                    placeholder="500"
-                                    className="w-1/2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-[#5fa6d9] animate-in fade-in zoom-in-95 duration-200"
-                                  />
-                                )}
-                                
-                                {capacityType === "no-limit" && (
-                                  <div className="w-1/2 px-4 py-2.5 text-sm font-bold text-slate-400 bg-slate-50/50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 border-dashed rounded-md flex items-center justify-center animate-in fade-in zoom-in-95 duration-200">
-                                    Unlimited
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Multi-Currency Live Conversion Matrix */}
-                          <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-                            <div className="flex items-center justify-between mb-2">
-                              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                                <Coins className="w-3.5 h-3.5 text-amber-500" />
-                                Live Multi-Currency Preview (Interbank Conversion)
-                              </span>
-                              <span className="text-[10px] text-slate-400 font-medium">Auto-computed for international visitors</span>
-                            </div>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-                              {[
-                                { code: "EUR", rate: 1 },
-                                { code: "USD", rate: 1.08 },
-                                { code: "GBP", rate: 0.85 },
-                                { code: "INR", rate: 90.0 },
-                                { code: "AED", rate: 3.97 },
-                                { code: "AUD", rate: 1.64 }
-                              ].map((curr) => {
-                                const baseNum = Number(price) || 0;
-                                const converted = (baseNum * curr.rate).toFixed(curr.code === "INR" ? 0 : 2);
-                                return (
-                                  <div key={curr.code} className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200/60 dark:border-slate-800 text-center">
-                                    <span className="block text-[10px] font-bold text-slate-400">{curr.code}</span>
-                                    <span className="block text-xs font-mono font-bold text-slate-900 dark:text-white mt-0.5">
-                                      {curr.code} {converted}
-                                    </span>
-                                  </div>
-                                );
-                              })}
+                              ) : (
+                                <div className="w-1/2 min-h-[40px] px-3 py-2 text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/50 border border-dashed border-slate-200 dark:border-slate-700 rounded-lg flex items-center justify-center">
+                                  Unlimited
+                                </div>
+                              )}
                             </div>
                           </div>
                         </div>
 
-                      {/* Section 7: Logistics & Operational Hours */}
-                      <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-xl shadow-sm space-y-6">
-                        <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/60">
-                          <Clock className="w-4 h-4 text-[#5fa6d9]" />
-                          <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">Logistics & Operational Hours</h3>
+                        {/* Reference Currency Conversions */}
+                        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="font-medium text-slate-700 dark:text-slate-300">
+                              Reference Currency Equivalents
+                            </span>
+                            <span className="text-slate-400">Indicative conversion preview</span>
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+                            {[
+                              { code: "EUR", rate: 1 },
+                              { code: "USD", rate: 1.08 },
+                              { code: "GBP", rate: 0.85 },
+                              { code: "INR", rate: 90.0 },
+                              { code: "AED", rate: 3.97 },
+                              { code: "AUD", rate: 1.64 }
+                            ].map((curr) => {
+                              const baseNum = Number(price) || 0;
+                              const converted = (baseNum * curr.rate).toFixed(curr.code === "INR" ? 0 : 2);
+                              return (
+                                <div key={curr.code} className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
+                                  <span className="block text-[11px] text-slate-500 dark:text-slate-400">{curr.code}</span>
+                                  <span className="block text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-white mt-0.5">
+                                    {curr.code} {converted}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </section>
+
+                      {/* Section 7: Schedule & Operational Hours */}
+                      <section id="sec-schedule" className="scroll-mt-28 p-5 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-5">
+                        <div className="pb-3 border-b border-slate-100 dark:border-slate-800">
+                          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Schedule & Operational Hours</h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Typical visit duration, operating days, months, and opening times.</p>
                         </div>
 
                         <div className="space-y-4">
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                               <div>
-                                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                                   Duration Description
                                 </label>
                                 <div className="relative">
@@ -5943,15 +5970,15 @@ export default function Inventory() {
                                     value={duration}
                                     onChange={(e) => setDuration(e.target.value)}
                                     placeholder="e.g. 2-3 hours, Full Day, 45 minutes"
-                                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md pl-4 pr-10 py-2.5 text-sm font-semibold text-slate-800 dark:text-white focus:outline-none focus:border-[#5fa6d9]"
+                                    className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg pl-3.5 pr-10 py-2 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15"
                                   />
                                   <button
                                     type="button"
                                     onClick={() => setIsDurationDropdownOpen(!isDurationDropdownOpen)}
-                                    className="absolute right-3 top-3 text-slate-400 hover:text-[#5fa6d9] transition-colors"
-                                    title="Open digital duration clock"
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0b66f5] transition-colors cursor-pointer"
+                                    title="Open duration picker"
                                   >
-                                    <Clock className="w-4 h-4 text-[#5fa6d9]" />
+                                    <Clock className="w-4 h-4" />
                                   </button>
 
                                   {/* Digital Clock Popover */}
@@ -5961,11 +5988,11 @@ export default function Inventory() {
                                         className="fixed inset-0 z-10" 
                                         onClick={() => setIsDurationDropdownOpen(false)}
                                       />
-                                      <div className="absolute right-0 sm:left-0 mt-1.5 w-[min(16rem,calc(100vw-3rem))] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-xl z-20 p-4 space-y-4 animate-in fade-in slide-in-from-top-1 duration-200">
+                                      <div className="absolute right-0 sm:left-0 mt-1.5 w-[min(16rem,calc(100vw-3rem))] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-lg z-20 p-4 space-y-4 animate-in fade-in slide-in-from-top-1 duration-200">
                                         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-                                          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
-                                            <Clock className="w-3.5 h-3.5 text-[#5fa6d9]" />
-                                            Digital Clock
+                                          <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                                            <Clock className="w-3.5 h-3.5 text-[#0b66f5]" />
+                                            Duration Picker
                                           </span>
                                           <button
                                             type="button"
@@ -5996,7 +6023,7 @@ export default function Inventory() {
 
                                         <div className="flex items-center gap-3">
                                           <div className="flex-1">
-                                            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Hours</label>
+                                            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Hours</label>
                                             <input
                                               type="number"
                                               min="0"
@@ -6006,12 +6033,12 @@ export default function Inventory() {
                                                 const v = e.target.value;
                                                 setDigitalHours(v === "" ? "" : Number(v));
                                               }}
-                                              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-[#5fa6d9] text-center"
+                                              className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-mono tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#0b66f5] text-center"
                                             />
                                           </div>
-                                          <div className="text-xl font-black text-slate-300 dark:text-slate-700 mt-4">:</div>
+                                          <div className="text-lg font-semibold text-slate-300 dark:text-slate-700 mt-5">:</div>
                                           <div className="flex-1">
-                                            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Minutes</label>
+                                            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Minutes</label>
                                             <input
                                               type="number"
                                               min="0"
@@ -6021,7 +6048,7 @@ export default function Inventory() {
                                                 const v = e.target.value;
                                                 setDigitalMinutes(v === "" ? "" : Number(v));
                                               }}
-                                              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-[#5fa6d9] text-center"
+                                              className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-mono tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#0b66f5] text-center"
                                             />
                                           </div>
                                         </div>
@@ -6035,7 +6062,7 @@ export default function Inventory() {
                                             setDuration(strParts.join(" ") || "Flexible");
                                             setIsDurationDropdownOpen(false);
                                           }}
-                                          className="w-full bg-[#5fa6d9] hover:bg-[#4b92c4] text-white py-2 rounded-md text-[10px] font-black uppercase tracking-widest cursor-pointer transition-colors shadow-md text-center"
+                                          className="w-full bg-[#0b66f5] hover:bg-[#0953c7] text-white py-2 rounded-lg text-xs font-medium cursor-pointer transition-colors text-center"
                                         >
                                           Set Duration
                                         </button>
@@ -6050,16 +6077,16 @@ export default function Inventory() {
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     {/* Dropdown Checkbox list for Days of the Week */}
                                     <div className="relative">
-                                      <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                                         Operating Days
                                       </label>
                                       <button
                                         type="button"
                                         onClick={() => setIsDaysDropdownOpen(!isDaysDropdownOpen)}
-                                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-4 py-2.5 text-sm font-semibold text-slate-800 dark:text-white focus:outline-none focus:border-[#5fa6d9] flex items-center justify-between shadow-sm cursor-pointer hover:bg-slate-100/50 dark:hover:bg-slate-900/50 transition-colors"
+                                        className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm font-medium text-slate-800 dark:text-white focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 flex items-center justify-between cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors"
                                       >
                                         <span className="flex items-center gap-2 truncate">
-                                          <Calendar className="w-4 h-4 text-[#5fa6d9]" />
+                                          <Calendar className="w-4 h-4 text-slate-400" />
                                           <span className="truncate">
                                             {selectedDays.length === 0 ? "Select Operating Days..." : getDaysString(selectedDays)}
                                           </span>
@@ -6140,18 +6167,18 @@ export default function Inventory() {
                                     </div>
                                     {/* Hours details input */}
                                     <div>
-                                      <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                                         Day-Wise Opening Hours
                                       </label>
                                       {selectedDays.length === 0 ? (
-                                        <div className="bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 rounded-md p-3 text-sm text-slate-500 italic">
+                                        <div className="bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 rounded-lg p-3 text-xs text-slate-500">
                                           Select operating days first to set hours.
                                         </div>
                                       ) : (
                                         <div className="space-y-2 max-h-[300px] overflow-y-auto pr-2">
                                           {selectedDays.map(day => (
                                             <div key={day} className="flex items-center gap-3">
-                                              <div className="w-24 text-xs font-bold text-slate-600 dark:text-slate-400">
+                                              <div className="w-24 text-xs font-medium text-slate-600 dark:text-slate-400">
                                                 {day}
                                               </div>
                                               <div className="relative flex-1">
@@ -6165,7 +6192,7 @@ export default function Inventory() {
                                                     updateGlobalHoursString(selectedMonths, selectedDays, monthWiseHours, newHours);
                                                   }}
                                                   placeholder="e.g. 09:00 - 18:00, Closed"
-                                                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md pl-9 pr-3 py-1.5 text-sm font-semibold text-slate-800 dark:text-white focus:outline-none focus:border-[#5fa6d9]"
+                                                  className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg pl-9 pr-3 py-1.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-[#0b66f5]"
                                                 />
                                               </div>
                                             </div>
@@ -6179,16 +6206,16 @@ export default function Inventory() {
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     {/* Dropdown Checkbox list for Months */}
                                     <div className="relative">
-                                      <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                                         Operating Months
                                       </label>
                                       <button
                                         type="button"
                                         onClick={() => setIsMonthsDropdownOpen(!isMonthsDropdownOpen)}
-                                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-4 py-2.5 text-sm font-semibold text-slate-800 dark:text-white focus:outline-none focus:border-[#5fa6d9] flex items-center justify-between shadow-sm cursor-pointer hover:bg-slate-100/50 dark:hover:bg-slate-900/50 transition-colors"
+                                        className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm font-medium text-slate-800 dark:text-white focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 flex items-center justify-between cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors"
                                       >
                                         <span className="flex items-center gap-2 truncate">
-                                          <Calendar className="w-4 h-4 text-[#5fa6d9]" />
+                                          <Calendar className="w-4 h-4 text-slate-400" />
                                           <span className="truncate">
                                             {selectedMonths.length === 0 ? "Select Operating Months..." : getMonthsString(selectedMonths)}
                                           </span>
@@ -6205,7 +6232,7 @@ export default function Inventory() {
                                         <>
                                           {/* Backdrop to close the dropdown */}
                                           <div 
-                                            className="fixed inset-0 z-10"
+                                            className="fixed inset-0 z-10" 
                                             onClick={() => setIsMonthsDropdownOpen(false)}
                                           />
                                           <div className="absolute left-0 right-0 bottom-full mb-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-xl z-20 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800 animate-in fade-in slide-in-from-bottom-1 duration-200">
@@ -6223,8 +6250,8 @@ export default function Inventory() {
                                                 const isChecked = selectedMonths.includes(month);
                                                 return (
                                                   <label key={month} className="flex items-center gap-3 px-2.5 py-1.5 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer select-none transition-colors">
-                                                    <input type="checkbox" checked={isChecked} onChange={() => handleMonthToggle(month)} className="w-4 h-4 rounded text-[#5fa6d9] focus:ring-[#5fa6d9] border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 transition-colors cursor-pointer" />
-                                                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{month}</span>
+                                                    <input type="checkbox" checked={isChecked} onChange={() => handleMonthToggle(month)} className="w-4 h-4 rounded text-[#0b66f5] focus:ring-[#0b66f5] border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 transition-colors cursor-pointer" />
+                                                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300">{month}</span>
                                                   </label>
                                                 );
                                               })}
@@ -6236,18 +6263,18 @@ export default function Inventory() {
 
                                     {/* Month-Wise Hours details input */}
                                     <div>
-                                      <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                                         Month-Wise Opening Hours
                                       </label>
                                       {selectedMonths.length === 0 ? (
-                                        <div className="bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 rounded-md p-3 text-sm text-slate-500 italic">
+                                        <div className="bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 rounded-lg p-3 text-xs text-slate-500">
                                           Select operating months first to set hours.
                                         </div>
                                       ) : (
                                         <div className="space-y-2 max-h-[300px] overflow-y-auto pr-2">
                                           {selectedMonths.map(month => (
                                             <div key={month} className="flex items-center gap-3">
-                                              <div className="w-24 text-xs font-bold text-slate-600 dark:text-slate-400">{month}</div>
+                                              <div className="w-24 text-xs font-medium text-slate-600 dark:text-slate-400">{month}</div>
                                               <div className="relative flex-1">
                                                 <Clock className="absolute left-3 top-2.5 w-3.5 h-3.5 text-slate-400" />
                                                 <input type="text" value={monthWiseHours[month] || "09:00 - 18:00"} onChange={(e) => {
@@ -6255,7 +6282,7 @@ export default function Inventory() {
                                                     const newHours = { ...monthWiseHours, [month]: val };
                                                     setMonthWiseHours(newHours);
                                                     updateGlobalHoursString(selectedMonths, selectedDays, newHours, dayWiseHours);
-                                                  }} placeholder="e.g. 09:00 - 18:00, Closed" className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md pl-9 pr-3 py-1.5 text-sm font-semibold text-slate-800 dark:text-white focus:outline-none focus:border-[#5fa6d9]" />
+                                                  }} placeholder="e.g. 09:00 - 18:00, Closed" className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg pl-9 pr-3 py-1.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-[#0b66f5]" />
                                               </div>
                                             </div>
                                           ))}
@@ -6264,15 +6291,12 @@ export default function Inventory() {
                                     </div>
                                   </div>
 
-                                  {/* Real-time Preview block */}
-                                  <div className="bg-slate-50 dark:bg-slate-950 border border-slate-200/60 dark:border-slate-800/60 rounded-lg p-3.5 space-y-2">
-                                    <div className="flex items-center justify-between">
-                                      <span className="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
-                                        <Sparkles className="w-3 h-3 text-[#5fa6d9]" />
-                                        Opening Hours Format Preview (Saves to database)
-                                      </span>
-                                    </div>
-                                    <div className="w-full bg-transparent px-0 py-1 text-sm font-bold text-slate-800 dark:text-slate-200 whitespace-pre-line">
+                                  {/* Formatted Preview */}
+                                  <div className="bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 rounded-lg p-3.5 space-y-1">
+                                    <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                                      Saved Opening Hours Summary
+                                    </p>
+                                    <div className="w-full text-sm font-medium text-slate-800 dark:text-slate-200 whitespace-pre-line">
                                       {openingHours || "Not set"}
                                     </div>
                                   </div>
@@ -6280,31 +6304,31 @@ export default function Inventory() {
                               </div>
                             </div>
                           </div>
-                        </div>
+                        </section>
 
                       {/* Section 8: Booking Policies & Cutoffs */}
-                      <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-xl shadow-sm space-y-6">
-                        <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/60">
-                          <CheckCircle2 className="w-4 h-4 text-[#5fa6d9]" />
-                          <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">Booking Policies & Cutoffs</h3>
+                      <section id="sec-policies" className="scroll-mt-28 p-5 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-5">
+                        <div className="pb-3 border-b border-slate-100 dark:border-slate-800">
+                          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Booking Policies & Cutoffs</h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Lead-time cutoffs and last-minute availability overrides.</p>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                          <div className="space-y-3">
+                            <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
                               Activity Lead Time
-                            </label>
-                            <label className="flex items-center gap-2 cursor-pointer mb-3">
+                            </p>
+                            <label className="flex items-center gap-2.5 cursor-pointer">
                               <input
                                 type="checkbox"
                                 checked={leadTimeEnabled}
                                 onChange={(e) => setLeadTimeEnabled(e.target.checked)}
-                                className="w-4 h-4 rounded text-[#5fa6d9] focus:ring-[#5fa6d9] border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 transition-colors"
+                                className="w-4 h-4 rounded text-[#0b66f5] focus:ring-[#0b66f5] border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                               />
-                              <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                                Enforce Booking Lead Time Cutoff
+                              <span className="text-sm text-slate-700 dark:text-slate-300">
+                                Enforce booking lead time cutoff
                               </span>
                             </label>
-                            
+
                             {leadTimeEnabled && (
                               <div className="flex items-center gap-2 animate-in fade-in duration-200">
                                 <input
@@ -6312,12 +6336,12 @@ export default function Inventory() {
                                   min="1"
                                   value={leadTimeValue}
                                   onChange={(e) => setLeadTimeValue(Number(e.target.value))}
-                                  className="w-20 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-[#5fa6d9]"
+                                  className="w-24 min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-mono tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15"
                                 />
                                 <select
                                   value={leadTimeUnit}
                                   onChange={(e) => setLeadTimeUnit(e.target.value as any)}
-                                  className="flex-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-3 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-[#5fa6d9]"
+                                  className="flex-1 min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15"
                                 >
                                   <option value="minutes">Minutes</option>
                                   <option value="hours">Hours</option>
@@ -6326,53 +6350,54 @@ export default function Inventory() {
                               </div>
                             )}
                           </div>
-                          
-                          <div>
-                            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+
+                          <div className="space-y-2">
+                            <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
                               Last-Minute Booking Override
-                            </label>
-                            <label className={`flex items-center gap-2 cursor-pointer p-3 rounded-lg border transition-colors ${allowLastMinuteBooking ? 'border-[#5fa6d9] bg-[#5fa6d9]/10' : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950'}`}>
+                            </p>
+                            <label className={`flex items-start gap-2.5 cursor-pointer p-3.5 rounded-lg border transition-colors ${allowLastMinuteBooking ? 'border-[#0b66f5] bg-[#0b66f5]/5 dark:bg-[#0b66f5]/10' : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40'}`}>
                               <input
                                 type="checkbox"
                                 checked={allowLastMinuteBooking}
                                 onChange={(e) => setAllowLastMinuteBooking(e.target.checked)}
-                                className="w-4 h-4 rounded text-[#5fa6d9] focus:ring-[#5fa6d9] border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 transition-colors"
+                                className="w-4 h-4 mt-0.5 rounded text-[#0b66f5] focus:ring-[#0b66f5] border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                               />
                               <div>
-                                <span className="block text-sm font-bold text-slate-800 dark:text-slate-200">
-                                  Allow Last-Minute Bookings
+                                <span className="block text-sm font-medium text-slate-900 dark:text-slate-100">
+                                  Allow last-minute bookings
                                 </span>
-                                <span className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                                <span className="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                   Overrides lead time limits for unsold inventory.
                                 </span>
                               </div>
                             </label>
                           </div>
                         </div>
-                      </div>
+                      </section>
 
-                      {/* Section 9: Search Engine Optimization (SEO) & SERP Preview */}
-                      <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-xl shadow-sm space-y-5">
-                        <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800/60">
-                          <div className="flex items-center gap-2">
-                            <Globe className="w-4 h-4 text-[#e3000f]" />
-                            <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
-                              Search Engine Optimization (SEO) & URL Slug
+                      {/* Section 9: Search Engine Optimization (SEO) & URL Slug */}
+                      <section id="sec-seo" className="scroll-mt-28 p-5 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-5">
+                        <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                          <div>
+                            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                              Search Engine Optimization & URL Slug
                             </h3>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                              Customize the public page path and how this activity appears in search results.
+                            </p>
                           </div>
-                          <span className="text-[10px] font-bold text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
-                            Google SERP Preview
-                          </span>
                         </div>
 
-                        {/* Interactive Google SERP Card Preview */}
-                        <div className="bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-200/70 dark:border-slate-800/80 space-y-1.5">
+                        {/* Google SERP Preview */}
+                        <div className="bg-slate-50 dark:bg-slate-950/60 p-4 rounded-lg border border-slate-200/70 dark:border-slate-800 space-y-1">
                           <div className="flex items-center flex-wrap gap-1.5 text-xs text-slate-600 dark:text-slate-400">
-                            <div className="w-4 h-4 rounded-full bg-[#e3000f] text-white flex items-center justify-center text-[9px] font-black shrink-0">T</div>
-                            <span className="font-medium text-slate-700 dark:text-slate-300">Tiqsey</span>
-                            <span className="text-slate-400 break-all">https://tiqsey.com › attraction › {customSlug || (editingAttraction ? editingAttraction.id : "ticket")}</span>
+                            <span className="font-medium text-slate-800 dark:text-slate-200">Tiqsey</span>
+                            <span className="text-slate-400" aria-hidden="true">·</span>
+                            <span className="text-slate-500 break-all font-mono text-[11px]">
+                              tiqsey.com/attraction/{customSlug || (editingAttraction ? editingAttraction.id : "ticket")}
+                            </span>
                           </div>
-                          <h4 className="text-sm font-semibold text-[#1a0dab] dark:text-[#8ab4f8] hover:underline cursor-pointer">
+                          <h4 className="text-sm font-semibold text-[#1a0dab] dark:text-[#8ab4f8]">
                             {(seoTitle || name || "Activity Name")} | Official Tickets & Tours | Tiqsey
                           </h4>
                           <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
@@ -6382,28 +6407,30 @@ export default function Inventory() {
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
-                            <div className="flex items-center justify-between mb-1">
-                              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                                 Custom URL Slug
                               </label>
-                              <span className="text-[9px] text-slate-400 font-mono">/attraction/{customSlug || (editingAttraction ? editingAttraction.id : "")}</span>
+                              <span className="text-[11px] text-slate-400 font-mono truncate max-w-[180px]">
+                                /attraction/{customSlug || (editingAttraction ? editingAttraction.id : "")}
+                              </span>
                             </div>
                             <input
                               type="text"
                               value={customSlug}
                               onChange={(e) => setCustomSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))}
                               placeholder="e.g. acropolis-fast-track-ticket"
-                              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-3.5 py-2 text-xs font-mono font-bold text-slate-800 dark:text-white focus:outline-none focus:border-[#e3000f]"
+                              className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15"
                             />
                           </div>
 
                           <div>
-                            <div className="flex items-center justify-between mb-1">
-                              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                                 SEO Meta Title
                               </label>
-                              <span className={`text-[9px] font-mono font-bold ${(seoTitle.length > 60) ? "text-amber-500" : "text-emerald-500"}`}>
-                                {seoTitle.length}/60 chars
+                              <span className={`text-[11px] font-mono tabular-nums ${(seoTitle.length > 60) ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                                {seoTitle.length}/60
                               </span>
                             </div>
                             <input
@@ -6411,40 +6438,29 @@ export default function Inventory() {
                               value={seoTitle}
                               onChange={(e) => setSeoTitle(e.target.value)}
                               placeholder="e.g. Skip-the-Line Louvre Museum Tickets"
-                              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md px-3.5 py-2 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-[#e3000f]"
+                              className="w-full min-h-[40px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15"
                             />
                           </div>
                         </div>
 
                         <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                               SEO Meta Description
                             </label>
-                            <span className={`text-[9px] font-mono font-bold ${(seoDescription.length > 160) ? "text-amber-500" : "text-emerald-500"}`}>
-                              {seoDescription.length}/160 chars
+                            <span className={`text-[11px] font-mono tabular-nums ${(seoDescription.length > 160) ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                              {seoDescription.length}/160
                             </span>
                           </div>
                           <textarea
-                            rows={2}
+                            rows={3}
                             value={seoDescription}
                             onChange={(e) => setSeoDescription(e.target.value)}
-                            placeholder="Enter 1-2 concise summary sentences that will appear under the title in Google search results..."
-                            className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md p-3 text-xs font-medium text-slate-800 dark:text-white focus:outline-none focus:border-[#e3000f] leading-relaxed"
+                            placeholder="Write 1–2 concise sentences that appear under the title in search results..."
+                            className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg p-3.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-[#0b66f5] focus:ring-2 focus:ring-[#0b66f5]/15 leading-relaxed"
                           />
                         </div>
-                      </div>
-
-                      {/* Tab Save Button */}
-                      <div className="flex justify-end pt-4 mt-6 border-t border-slate-100 dark:border-slate-800/50">
-                        <button
-                          type="submit"
-                          className="flex items-center gap-1.5 bg-[#e3000f] hover:bg-[#c9000d] text-white px-5 py-2.5 rounded-lg font-bold transition-all shadow-sm text-xs cursor-pointer"
-                        >
-                          <Save className="w-3.5 h-3.5" />
-                          Save Changes
-                        </button>
-                      </div>
+                      </section>
 
                     </div>
                   )}
@@ -6454,220 +6470,206 @@ export default function Inventory() {
                     (editingVariantId !== null ? (
                       renderVariantEditor()
                     ) : (
-                      <div className="space-y-6 animate-in fade-in duration-300">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-100 dark:border-slate-800/60">
-                        <div>
-                          <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">Ticket Variants & Options</h3>
-                          <p className="text-[11px] text-slate-400 font-semibold mt-0.5">Configure custom age policies, included perks, and specific date/timeslot pricing rules.</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const newVariant: Variant = {
-                              id: `var-${Date.now()}`,
-                              name: "New Variant Option",
-                              agePolicy: "All Ages",
-                              notes: "",
-                              priceIncludes: "",
-                              otherDetails: "",
-                              rules: []
-                            };
-                            setVariants([...variants, newVariant]);
-                          }}
-                          className="w-full sm:w-auto min-h-[38px] flex items-center justify-center gap-1.5 bg-[#5fa6d9] hover:bg-[#4b95c8] text-white text-xs font-black px-3 py-1.5 rounded-md transition-all shadow-sm cursor-pointer shrink-0"
-                        >
-                          <Plus className="w-3.5 h-3.5" /> Add Variant
-                        </button>
-                      </div>
-
-                      {variants.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-12 px-4 bg-slate-50 dark:bg-slate-950/20 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
-                          <Users className="w-8 h-8 text-slate-300 dark:text-slate-700 mb-2" />
-                          <p className="text-xs font-black text-slate-800 dark:text-slate-200 uppercase tracking-wider">No Variants Configured</p>
-                          <p className="text-[11px] text-slate-400 mt-1 max-w-md text-center font-semibold">
-                            Each attraction can have multiple variants (e.g., Adult, Child, VIP Guided Tour) with their own date-specific pricing and inventory limits.
-                          </p>
-                          <div className="mt-5 flex flex-col sm:flex-row items-center justify-center gap-3 w-full max-w-md">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const newVariant: Variant = {
-                                  id: `var-${Date.now()}`,
-                                  name: "Adult Ticket (General Admission)",
-                                  agePolicy: "Age 18-64",
-                                  notes: "Please arrive 15 minutes before the time slot.",
-                                  priceIncludes: "General admission entry, audio guide app.",
-                                  otherDetails: "Instant confirmation.",
-                                  rules: []
-                                };
-                                setVariants([newVariant]);
-                              }}
-                              className="w-full sm:w-auto flex items-center justify-center gap-1.5 bg-[#5fa6d9]/10 hover:bg-[#5fa6d9]/20 text-[#5fa6d9] text-xs font-black px-4 py-2.5 rounded-md transition-all cursor-pointer border border-[#5fa6d9]/20"
-                            >
-                              <Plus className="w-3.5 h-3.5" /> Add Default Variant
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const cleanName = name.includes(':') 
-                                  ? name.split(':')[0] 
-                                  : name.replace(/Entrance Tickets|Entrance Ticket|Tickets|Ticket/gi, '').trim();
-
-                                const basePriceVal = Number(price) || 20;
-
-                                const fetchedVariants: Variant[] = [
-                                  {
-                                    id: `var-general-${Date.now()}-1`,
-                                    name: "General Admission Entrance Ticket",
-                                    agePolicy: "All Ages",
-                                    notes: "Timed entry slots guarantee immediate access without waiting.",
-                                    priceIncludes: `Admission to ${cleanName} permanent collection.`,
-                                    otherDetails: "Instant mobile voucher confirmation.",
-                                    rules: [
-                                      {
-                                        id: `rule-gen-${Date.now()}-1`,
-                                        date: new Date().toISOString().split('T')[0],
-                                        timeSlot: "11:00 AM",
-                                        price: basePriceVal,
-                                        inventory: 150
-                                      }
-                                    ]
-                                  },
-                                  {
-                                    id: `var-nonstop-${Date.now()}-2`,
-                                    name: "Non-stop 2-Day Explorer Pass",
-                                    agePolicy: "All Ages",
-                                    notes: "Experience two days of unrestricted exploration.",
-                                    priceIncludes: "Fast-track admission past standard queues.",
-                                    otherDetails: "Flexible 48 Hours validity.",
-                                    rules: [
-                                      {
-                                        id: `rule-ns-${Date.now()}-2`,
-                                        date: new Date().toISOString().split('T')[0],
-                                        timeSlot: "11:00 AM",
-                                        price: Math.round(basePriceVal * 1.15),
-                                        inventory: 100
-                                      }
-                                    ]
-                                  },
-                                  {
-                                    id: `var-7day-${Date.now()}-3`,
-                                    name: "2-Day Explorer Pass (Valid 7 Days)",
-                                    agePolicy: "All Ages",
-                                    notes: "Perfect for paced discovery of temporary galleries.",
-                                    priceIncludes: "Visit twice at any time within a 7-day period.",
-                                    otherDetails: "7 Days Validity from first use.",
-                                    rules: [
-                                      {
-                                        id: `rule-7d-${Date.now()}-3`,
-                                        date: new Date().toISOString().split('T')[0],
-                                        timeSlot: "11:00 AM",
-                                        price: Math.round(basePriceVal * 1.45),
-                                        inventory: 80
-                                      }
-                                    ]
-                                  }
-                                ];
-                                setVariants(fetchedVariants);
-                              }}
-                              className="w-full sm:w-auto flex items-center justify-center gap-1.5 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black px-4 py-2.5 rounded-md transition-all cursor-pointer shadow-sm"
-                            >
-                              <Sparkles className="w-3.5 h-3.5" /> Fetch & Sync All Existing Variants
-                            </button>
+                      <div className="space-y-5 animate-in fade-in duration-300">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+                          <div>
+                            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Ticket Variants & Options</h3>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Configure age policies, included perks, booking mode, and date or timeslot pricing.</p>
                           </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const newVariant: Variant = {
+                                id: `var-${Date.now()}`,
+                                name: "New Variant Option",
+                                agePolicy: "All Ages",
+                                notes: "",
+                                priceIncludes: "",
+                                otherDetails: "",
+                                rules: []
+                              };
+                              setVariants([...variants, newVariant]);
+                            }}
+                            className="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center gap-1.5 bg-[#0b66f5] hover:bg-[#0953c7] text-white text-xs font-medium px-4 py-2 rounded-lg transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> Add Variant
+                          </button>
                         </div>
-                      ) : (
-                        <div className="space-y-4">
-                          {variants.map((v) => {
+
+                        {variants.length === 0 ? (
+                          <div className="flex flex-col items-center justify-center py-12 px-4 bg-slate-50/60 dark:bg-slate-950/30 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                            <Users className="w-8 h-8 text-slate-300 dark:text-slate-700 mb-2.5" />
+                            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">No variants configured</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md text-center">
+                              Add ticket tiers such as Adult, Child, or VIP Guided Tour with their own pricing, booking mode, and inventory limits.
+                            </p>
+                            <div className="mt-5 flex flex-col sm:flex-row items-center justify-center gap-2.5 w-full max-w-md">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const newVariant: Variant = {
+                                    id: `var-${Date.now()}`,
+                                    name: "Adult Ticket (General Admission)",
+                                    agePolicy: "Age 18-64",
+                                    notes: "Please arrive 15 minutes before the time slot.",
+                                    priceIncludes: "General admission entry, audio guide app.",
+                                    otherDetails: "Instant confirmation.",
+                                    rules: []
+                                  };
+                                  setVariants([newVariant]);
+                                }}
+                                className="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center gap-1.5 bg-[#0b66f5] hover:bg-[#0953c7] text-white text-xs font-medium px-4 py-2 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                <Plus className="w-3.5 h-3.5" /> Add Default Variant
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const cleanName = name.includes(':')
+                                    ? name.split(':')[0]
+                                    : name.replace(/Entrance Tickets|Entrance Ticket|Tickets|Ticket/gi, '').trim();
+
+                                  const basePriceVal = Number(price) || 20;
+
+                                  const fetchedVariants: Variant[] = [
+                                    {
+                                      id: `var-general-${Date.now()}-1`,
+                                      name: "General Admission Entrance Ticket",
+                                      agePolicy: "All Ages",
+                                      notes: "Timed entry slots guarantee immediate access without waiting.",
+                                      priceIncludes: `Admission to ${cleanName} permanent collection.`,
+                                      otherDetails: "Instant mobile voucher confirmation.",
+                                      rules: [
+                                        {
+                                          id: `rule-gen-${Date.now()}-1`,
+                                          date: new Date().toISOString().split('T')[0],
+                                          timeSlot: "11:00 AM",
+                                          price: basePriceVal,
+                                          inventory: 150
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      id: `var-nonstop-${Date.now()}-2`,
+                                      name: "Non-stop 2-Day Explorer Pass",
+                                      agePolicy: "All Ages",
+                                      notes: "Experience two days of unrestricted exploration.",
+                                      priceIncludes: "Fast-track admission past standard queues.",
+                                      otherDetails: "Flexible 48 Hours validity.",
+                                      rules: [
+                                        {
+                                          id: `rule-ns-${Date.now()}-2`,
+                                          date: new Date().toISOString().split('T')[0],
+                                          timeSlot: "11:00 AM",
+                                          price: Math.round(basePriceVal * 1.15),
+                                          inventory: 100
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      id: `var-7day-${Date.now()}-3`,
+                                      name: "2-Day Explorer Pass (Valid 7 Days)",
+                                      agePolicy: "All Ages",
+                                      notes: "Perfect for paced discovery of temporary galleries.",
+                                      priceIncludes: "Visit twice at any time within a 7-day period.",
+                                      otherDetails: "7 Days Validity from first use.",
+                                      rules: [
+                                        {
+                                          id: `rule-7d-${Date.now()}-3`,
+                                          date: new Date().toISOString().split('T')[0],
+                                          timeSlot: "11:00 AM",
+                                          price: Math.round(basePriceVal * 1.45),
+                                          inventory: 80
+                                        }
+                                      ]
+                                    }
+                                  ];
+                                  setVariants(fetchedVariants);
+                                }}
+                                className="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center gap-1.5 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-medium px-4 py-2 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                <Sparkles className="w-3.5 h-3.5 text-slate-400" /> Load Preset Tiers
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-slate-900">
+                            {variants.map((v) => {
+                              const variantPrice = v.basePrice || (v.rules && v.rules.length > 0 ? v.rules[0].price : 0);
                               return (
-                                <div key={v.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-sm transition-shadow hover:shadow-md">
-                                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-800/60">
-                                      <div className="flex items-center gap-2.5 flex-wrap min-w-0">
-                                         <h4 className="font-bold text-[15px] text-slate-800 dark:text-white">{v.name}</h4>
-                                         {v.bookingMode === 'affiliate' ? (
-                                           <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800/80 px-2.5 py-0.5 rounded-full" title={`Partner URL: ${v.affiliateConfig?.affiliateUrl || v.affiliateUrl || "Not set"}`}>
-                                             <ExternalLink className="w-3 h-3 text-purple-600 dark:text-purple-400 shrink-0" />
-                                             AFFILIATE ({v.affiliateConfig?.vendorName || "Partner"})
-                                             {(v.affiliateConfig?.clickCount || 0) > 0 && (
-                                               <span className="ml-1 text-[9px] bg-purple-200/80 dark:bg-purple-900 px-1.5 py-0.2 rounded font-mono text-purple-900 dark:text-purple-100">
-                                                 {v.affiliateConfig?.clickCount} clicks
-                                               </span>
-                                             )}
-                                           </span>
-                                         ) : (
-                                           <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/80 px-2.5 py-0.5 rounded-full">
-                                             <Calendar className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
-                                             MANUAL
-                                           </span>
-                                         )}
-                                         {v.isActive !== false ? (
-                                           <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded-full">
-                                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> ACTIVE
-                                           </span>
-                                         ) : (
-                                           <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-rose-600 bg-rose-50 dark:bg-rose-950/40 px-2.5 py-0.5 rounded-full">
-                                             <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span> INACTIVE
-                                           </span>
-                                         )}
+                                <div key={v.id} className="p-4 sm:p-5 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors flex flex-col gap-2.5">
+                                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div className="min-w-0">
+                                      <h4 className="font-semibold text-sm text-slate-900 dark:text-white truncate">{v.name}</h4>
+                                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400 mt-1">
+                                        <span className={v.bookingMode === 'affiliate' ? 'text-violet-700 dark:text-violet-300 font-medium' : 'text-[#0b66f5] dark:text-sky-400 font-medium'}>
+                                          {v.bookingMode === 'affiliate' ? `Affiliate · ${v.affiliateConfig?.vendorName || "Partner"}` : "Manual"}
+                                        </span>
+                                        <span aria-hidden="true">·</span>
+                                        <span className={v.isActive !== false ? 'text-emerald-700 dark:text-emerald-400 font-medium' : 'text-slate-500 dark:text-slate-400'}>
+                                          {v.isActive !== false ? "Active" : "Inactive"}
+                                        </span>
+                                        {(v.bookingMode === 'affiliate' && (v.affiliateConfig?.clickCount || 0) > 0) && (
+                                          <>
+                                            <span aria-hidden="true">·</span>
+                                            <span className="font-mono tabular-nums">{v.affiliateConfig?.clickCount} clicks</span>
+                                          </>
+                                        )}
                                       </div>
-                                      <div className="flex items-center flex-wrap gap-1.5 shrink-0">
-                                        <button type="button" onClick={() => setEditingVariantId(v.id)} className="min-h-[36px] flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer" title="Edit Variant">
-                                          <Edit className="w-3.5 h-3.5" /> <span>Edit</span>
-                                        </button>
-                                        <button type="button" onClick={() => {
-                                          const cloned = {...v, id: `var-${Date.now()}`, name: v.name + " (Copy)"};
-                                          setVariants([...variants, cloned]);
-                                        }} className="min-h-[36px] flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer" title="Clone Variant">
-                                          <Copy className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Clone</span>
-                                        </button>
-                                        <button type="button" onClick={() => {
-                                          const updated = variants.map(item => item.id === v.id ? { ...item, isActive: v.isActive === false ? true : false } : item);
-                                          setVariants(updated);
-                                        }} className="min-h-[36px] flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer" title={v.isActive === false ? "Make Active" : "Make Inactive"}>
-                                          {v.isActive === false ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />} <span className="hidden sm:inline">{v.isActive === false ? "Active" : "Inactive"}</span>
-                                        </button>
-                                        <button type="button" onClick={() => {
-                                          setConfirmDialog({
-                                            title: "Delete Variant?",
-                                            message: `Are you sure you want to delete ticket variant "${v.name}"?`,
-                                            confirmLabel: "Delete Variant",
-                                            variant: "danger",
-                                            onConfirm: () => {
-                                              setVariants(prev => prev.filter(item => item.id !== v.id));
-                                              setConfirmDialog(null);
-                                              triggerInventoryToast("Variant removed.", "info");
-                                            }
-                                          });
-                                        }} className="min-h-[36px] flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-md transition-colors cursor-pointer" title="Delete Variant">
-                                          <Trash2 className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Delete</span>
-                                        </button>
-                                      </div>
-                                   </div>
-                                   <div className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center gap-x-6 sm:gap-x-8 gap-y-2.5 text-[13px]">
-                                     <div className="flex items-center gap-1.5"><span className="text-slate-400/90 font-medium">Price:</span> <span className="font-semibold text-slate-700 dark:text-slate-300">{selectedCurrencyObj.code} {(v.basePrice || (v.rules && v.rules.length > 0 ? v.rules[0].price : 0)).toFixed(2)}</span></div>
-                                     <div className="flex items-center gap-1.5"><span className="text-slate-400/90 font-medium">Duration:</span> <span className="font-semibold text-slate-700 dark:text-slate-300">{v.duration || "2 Hours"}</span></div>
-                                     <div className="flex items-center gap-1.5"><span className="text-slate-400/90 font-medium">Language:</span> <span className="font-semibold text-slate-700 dark:text-slate-300">{v.language || "English"}</span></div>
-                                     <div className="font-semibold text-slate-700 dark:text-slate-300">{v.isTicketed !== false ? "Ticketed" : "Not Ticketed"}</div>
-                                     <div className="flex items-center gap-1.5"><span className="text-slate-400/90 font-medium">Transfer:</span> <span className="font-semibold text-slate-700 dark:text-slate-300">{v.transfer || "No"}</span></div>
-                                   </div>
+                                    </div>
+                                    <div className="flex items-center flex-wrap gap-1 shrink-0">
+                                      <button type="button" onClick={() => setEditingVariantId(v.id)} className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer" title="Edit Variant">
+                                        <Edit className="w-3.5 h-3.5" /> <span>Edit</span>
+                                      </button>
+                                      <button type="button" onClick={() => {
+                                        const cloned = {...v, id: `var-${Date.now()}`, name: v.name + " (Copy)"};
+                                        setVariants([...variants, cloned]);
+                                      }} className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer" title="Clone Variant">
+                                        <Copy className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Clone</span>
+                                      </button>
+                                      <button type="button" onClick={() => {
+                                        const updated = variants.map(item => item.id === v.id ? { ...item, isActive: v.isActive === false ? true : false } : item);
+                                        setVariants(updated);
+                                      }} className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer" title={v.isActive === false ? "Make Active" : "Make Inactive"}>
+                                        {v.isActive === false ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />} <span className="hidden sm:inline">{v.isActive === false ? "Activate" : "Pause"}</span>
+                                      </button>
+                                      <button type="button" onClick={() => {
+                                        setConfirmDialog({
+                                          title: "Delete Variant?",
+                                          message: `Are you sure you want to delete ticket variant "${v.name}"?`,
+                                          confirmLabel: "Delete Variant",
+                                          variant: "danger",
+                                          onConfirm: () => {
+                                            setVariants(prev => prev.filter(item => item.id !== v.id));
+                                            setConfirmDialog(null);
+                                            triggerInventoryToast("Variant removed.", "info");
+                                          }
+                                        });
+                                      }} className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-md transition-colors cursor-pointer" title="Delete Variant">
+                                        <Trash2 className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Delete</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                                    <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                                      {selectedCurrencyObj.code} {variantPrice.toFixed(2)}
+                                    </span>
+                                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                                    <span>{v.duration || "2 Hours"}</span>
+                                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                                    <span>{v.language || "English"}</span>
+                                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                                    <span>{v.isTicketed !== false ? "Ticketed" : "Not Ticketed"}</span>
+                                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                                    <span>Transfer: {v.transfer || "No"}</span>
+                                  </div>
                                 </div>
                               );
                             })}
-                        </div>
-                      )}
-
-                      {/* Tab Save Button */}
-                      <div className="flex justify-end pt-4 mt-6 border-t border-slate-100 dark:border-slate-800/50">
-                        <button
-                          type="submit"
-                          className="flex items-center gap-1.5 bg-[#5fa6d9] hover:bg-[#4b95cc] text-white px-4 py-2 rounded-md font-bold transition-colors shadow-sm text-xs cursor-pointer"
-                        >
-                          <Save className="w-3.5 h-3.5" />
-                          Save Changes
-                        </button>
+                          </div>
+                        )}
                       </div>
-                    </div>
                     )
                   )}
 
@@ -7051,151 +7053,173 @@ export default function Inventory() {
                         </div>
                       </div>
 
-                      {/* Tab Save Button */}
-                      <div className="flex justify-end pt-2">
-                        <button
-                          type="submit"
-                          className="flex items-center gap-1.5 bg-[#e3000f] hover:bg-[#c9000d] text-white px-5 py-2.5 rounded-lg font-bold transition-colors shadow-sm text-xs cursor-pointer"
-                        >
-                          <Save className="w-3.5 h-3.5" />
-                          Save Changes
-                        </button>
-                      </div>
-
                     </div>
                   )}
 
                   {/* TAB 4: Live Ticket Preview */}
-                  {activeTab === "Live Ticket Preview" && (
-                    <div className="space-y-6 animate-in fade-in duration-300 flex flex-col items-center justify-start text-center py-4">
-                      <div className="w-full text-left bg-slate-50 dark:bg-slate-900 p-4 rounded-xl border border-slate-100 dark:border-slate-800">
-                        <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1 flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-[#5fa6d9] animate-pulse" />
-                          Live Customer Ticket Preview
-                        </p>
-                        <p className="text-xs text-slate-500 leading-relaxed">
-                          Review how this activity will render to travelers on the web application storefront in real-time as you modify parameters.
-                        </p>
-                      </div>
-
-                      {/* Card Container Mock */}
-                      <div className="w-full max-w-sm pointer-events-none text-left">
-                        <AttractionCard 
-                          attr={{
-                            id: editingAttraction?.id || "preview-id",
-                            name: name || "Untitled Activity Showcase",
-                            location: location || "Mock Location",
-                            city: city || "City",
-                            category: category || "Category",
-                            rating: 4.8,
-                            reviewsCount: 12,
-                            price: Number(price || 0),
-                            discountPrice: discountPrice ? Number(discountPrice) : undefined,
-                            imageUrl: imageUrl || "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&w=800&q=80",
-                            isPopular: isPopular,
-                            fastTrack: fastTrack,
-                            region: region || "Europe",
-                            description: description || "Enter a descriptive operational review description above to preview catalog text cards automatically.",
-                            highlights: highlightsInput.split('\n').filter(Boolean),
-                            included: includedInput.split('\n').filter(Boolean),
-                            duration: duration || "Flexible",
-                            provider: supplier || "Provider",
-                            openingHours: openingHours || "",
-                            bookingMode: bookingMode,
-                            affiliateConfig: bookingMode === 'affiliate' ? {
-                              vendorName: affiliateVendor || undefined,
-                              affiliateUrl: affiliateUrl || "",
-                              affiliateProductId: affiliateProductId || undefined,
-                              trackingParams: affiliateTrackingParams || undefined,
-                              redirectBehavior: affiliateRedirectBehavior,
-                              clickCount: affiliateClickCount
-                            } : undefined
-                          }} 
-                        />
-                      </div>
-
-                      {/* Booking Mode Simulation Status */}
-                      <div className="w-full max-w-sm p-3.5 rounded-xl border text-left flex items-start gap-3 text-xs shadow-sm transition-all" style={{
-                        backgroundColor: bookingMode === 'affiliate' ? 'rgba(168, 85, 247, 0.08)' : 'rgba(59, 130, 246, 0.08)',
-                        borderColor: bookingMode === 'affiliate' ? 'rgba(168, 85, 247, 0.3)' : 'rgba(59, 130, 246, 0.3)'
-                      }}>
-                        {bookingMode === 'affiliate' ? (
-                          <>
-                            <ExternalLink className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0 mt-0.5" />
-                            <div className="space-y-1">
-                              <p className="font-extrabold text-purple-900 dark:text-purple-200">
-                                Affiliate Mode Active ({affiliateVendor || "Third-Party Vendor"})
-                              </p>
-                              <p className="text-[11px] text-purple-700/80 dark:text-purple-300/80">
-                                Clicking "BOOK NOW" on this card will redirect travelers directly to your affiliate URL ({affiliateUrl || "Not yet specified"}).
-                              </p>
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <Calendar className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-                            <div className="space-y-1">
-                              <p className="font-extrabold text-blue-900 dark:text-blue-200">
-                                Manual Mode Active (Tiqsey Internal)
-                              </p>
-                              <p className="text-[11px] text-blue-700/80 dark:text-blue-300/80">
-                                Clicking "BOOK NOW" launches the internal booking modal with travel date, time slots, headcount selection, and native checkout.
-                              </p>
-                            </div>
-                          </>
-                        )}
-                      </div>
-
-                      {/* Info Tip block */}
-                      <div className="w-full max-w-sm bg-[#f0f7fc] dark:bg-[#102738]/20 border border-[#e0f0fa] dark:border-[#1e4663]/30 p-4 rounded-lg flex gap-3 text-left">
-                        <Sparkles className="w-5 h-5 text-[#5fa6d9] shrink-0 mt-0.5" />
-                        <div className="space-y-1">
-                          <p className="text-xs font-black text-[#1e4663] dark:text-[#bce1f5]">Catalog Cohesiveness</p>
-                          <p className="text-[10px] text-[#5fa6d9] dark:text-[#8ecaf0] leading-relaxed">
-                            Always provide high-quality Unsplash cover links and precise regional tags so visitors can search with ease.
+                  {activeTab === "Live Ticket Preview" && (() => {
+                    const readinessChecks = [
+                      { label: "Activity title added", ok: Boolean(name.trim()) },
+                      { label: "City selected", ok: Boolean(city.trim()) },
+                      { label: "Base price greater than 0", ok: Number(price || 0) > 0 },
+                      { label: "Cover image uploaded", ok: Boolean(imageUrl.trim() || galleryUrls.length > 0) },
+                      { label: "At least one highlight bullet", ok: highlightsInput.split('\n').filter(Boolean).length > 0 },
+                      { label: "At least one ticket variant", ok: variants.length > 0 },
+                      { label: "SEO meta description set", ok: Boolean(seoDescription.trim()) },
+                    ];
+                    const passedCount = readinessChecks.filter((c) => c.ok).length;
+                    return (
+                      <div className="space-y-6 animate-in fade-in duration-300">
+                        <div className="pb-3 border-b border-slate-200 dark:border-slate-800">
+                          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                            Live Storefront Preview
+                          </h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                            Preview how travelers see this activity card and check publishing readiness before saving.
                           </p>
                         </div>
-                      </div>
 
-                      {/* Tab Save Button */}
-                      <div className="flex justify-end pt-4 mt-6 border-t border-slate-100 dark:border-slate-800/50 w-full">
-                        <button
-                          type="submit"
-                          className="flex items-center gap-1.5 bg-[#e3000f] hover:bg-[#c9000d] text-white px-5 py-2.5 rounded-lg font-bold transition-all shadow-sm text-xs cursor-pointer"
-                        >
-                          <Save className="w-3.5 h-3.5" />
-                          Save Changes
-                        </button>
-                      </div>
+                        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                          {/* Left: Storefront Card Preview */}
+                          <div className="xl:col-span-6 flex justify-center p-5 sm:p-6 bg-slate-50/70 dark:bg-slate-950/40 rounded-xl border border-slate-200 dark:border-slate-800">
+                            <div className="w-full max-w-sm pointer-events-none text-left">
+                              <AttractionCard
+                                attr={{
+                                  id: editingAttraction?.id || "preview-id",
+                                  name: name || "Untitled Activity",
+                                  location: location || city || "Location pending",
+                                  city: city || "City",
+                                  category: category || "Category",
+                                  rating: 4.8,
+                                  reviewsCount: 12,
+                                  price: Number(price || 0),
+                                  discountPrice: discountPrice ? Number(discountPrice) : undefined,
+                                  imageUrl: imageUrl || galleryUrls[0] || "",
+                                  isPopular: isPopular,
+                                  fastTrack: fastTrack,
+                                  region: region || "Europe",
+                                  description: description || "Add a short summary to preview description copy on the storefront card.",
+                                  highlights: highlightsInput.split('\n').filter(Boolean),
+                                  included: includedInput.split('\n').filter(Boolean),
+                                  duration: duration || "Flexible",
+                                  provider: supplier || "Provider",
+                                  openingHours: openingHours || "",
+                                  bookingMode: bookingMode,
+                                  affiliateConfig: bookingMode === 'affiliate' ? {
+                                    vendorName: affiliateVendor || undefined,
+                                    affiliateUrl: affiliateUrl || "",
+                                    affiliateProductId: affiliateProductId || undefined,
+                                    trackingParams: affiliateTrackingParams || undefined,
+                                    redirectBehavior: affiliateRedirectBehavior,
+                                    clickCount: affiliateClickCount
+                                  } : undefined
+                                }}
+                              />
+                            </div>
+                          </div>
 
-                    </div>
-                  )}
+                          {/* Right: Readiness & Booking Mode Summary */}
+                          <div className="xl:col-span-6 space-y-5">
+                            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+                              <div className="flex items-center justify-between gap-2">
+                                <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                                  Publishing Readiness
+                                </h4>
+                                <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                                  {passedCount}/{readinessChecks.length} complete
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-[#0b66f5] transition-all duration-200"
+                                  style={{ width: `${Math.round((passedCount / readinessChecks.length) * 100)}%` }}
+                                />
+                              </div>
+                              <ul className="divide-y divide-slate-100 dark:divide-slate-800 pt-1">
+                                {readinessChecks.map((check) => (
+                                  <li key={check.label} className="py-2 flex items-center gap-2.5 text-xs">
+                                    {check.ok ? (
+                                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                    ) : (
+                                      <AlertCircle className="w-4 h-4 text-slate-300 dark:text-slate-600 shrink-0" />
+                                    )}
+                                    <span className={check.ok ? "text-slate-800 dark:text-slate-200 font-medium" : "text-slate-500 dark:text-slate-400"}>
+                                      {check.label}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+
+                            <div className={`p-4 rounded-xl border flex items-start gap-3 text-xs ${
+                              bookingMode === 'affiliate'
+                                ? 'bg-violet-50/60 dark:bg-violet-950/20 border-violet-200 dark:border-violet-800/60'
+                                : 'bg-blue-50/60 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800/60'
+                            }`}>
+                              {bookingMode === 'affiliate' ? (
+                                <>
+                                  <ExternalLink className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0 mt-0.5" />
+                                  <div className="space-y-1">
+                                    <p className="font-semibold text-violet-900 dark:text-violet-200">
+                                      Affiliate Mode · {affiliateVendor || "Third-Party Partner"}
+                                    </p>
+                                    <p className="text-violet-700 dark:text-violet-300 leading-relaxed">
+                                      Travelers are redirected to the configured partner URL ({affiliateUrl || "not set yet"}).
+                                    </p>
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  <Calendar className="w-4 h-4 text-[#0b66f5] dark:text-sky-400 shrink-0 mt-0.5" />
+                                  <div className="space-y-1">
+                                    <p className="font-semibold text-slate-900 dark:text-slate-100">
+                                      Manual Booking Mode
+                                    </p>
+                                    <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                                      Opens the internal booking flow with date selection, time slots, guest count, and native checkout.
+                                    </p>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
               </form>
 
             </div>
 
-            {/* Modal Footer */}
-            <div className="flex flex-wrap justify-end items-center px-4 sm:px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0 gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  loadedIdRef.current = null;
-                  navigate("/inventory");
-                }}
-                className="min-h-[40px] px-4 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                form="attraction-form"
-                className="min-h-[40px] flex items-center gap-1.5 bg-[#e3000f] hover:bg-[#c9000d] text-white px-5 py-2.5 rounded-lg font-bold transition-all shadow-sm hover:shadow-[#e3000f]/20 active:scale-98 text-xs cursor-pointer"
-              >
-                <Save className="w-3.5 h-3.5" />
-                Save Changes
-              </button>
+            {/* Editor Footer */}
+            <div className="flex flex-wrap justify-between items-center px-4 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 shrink-0 gap-3">
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                ID {editingAttraction ? (editingAttraction.productId || getDisplayProductId(editingAttraction)) : assignedProductId}
+                <span className="font-sans mx-2 text-slate-300 dark:text-slate-700">·</span>
+                <span className="font-sans capitalize">{productStatus}</span>
+              </p>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    loadedIdRef.current = null;
+                    navigate("/inventory");
+                  }}
+                  className="min-h-[38px] px-4 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  form="attraction-form"
+                  className="min-h-[38px] inline-flex items-center gap-1.5 bg-[#0b66f5] hover:bg-[#0953c7] text-white px-5 py-2 rounded-lg font-medium transition-colors text-xs cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Save Changes</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

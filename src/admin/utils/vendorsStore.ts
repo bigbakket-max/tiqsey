@@ -398,3 +398,147 @@ export function parseCsvVendors(csvText: string): VendorRecord[] {
   }
   return results;
 }
+
+export interface VendorInvoicePart {
+  part: number;
+  ref: string;
+  amount: number;
+  dueAmount: number;
+  dueDate: string;
+  status: 'Due' | 'Paid' | 'Overdue';
+  paidOn: string;
+  settlementRef: string;
+}
+
+export interface VendorInvoiceRecord {
+  id: string;
+  invoiceRef: string;
+  approvalState: 'Approval Pending' | 'Approved' | 'Rejected';
+  invoiceStatus: 'Pending' | 'Partially Paid' | 'Paid';
+  generatedOn: string;
+  dateOfBooking: string;
+  dateOfTravel: string;
+  title: string;
+  variant: string;
+  bookingPnr: string;
+  bookingStatus: 'Upcoming' | 'Completed' | 'Cancelled';
+  totalInventory: number;
+  payableAmount: number;
+  paidAmount: number;
+  currency: string;
+  parts: VendorInvoicePart[];
+}
+
+export interface VendorPaymentRecord {
+  id: string;
+  ref: string;
+  amount: number;
+  currency: string;
+  method: string;
+  settlementRef: string;
+  paidOn: string;
+  status: 'Completed' | 'Processing' | 'Failed';
+}
+
+export interface VendorAdjustmentRecord {
+  id: string;
+  ref: string;
+  type: 'Credit' | 'Debit';
+  amount: number;
+  currency: string;
+  reason: string;
+  date: string;
+}
+
+export interface VendorWalletTxRecord {
+  id: string;
+  ref: string;
+  type: 'Recharge' | 'Deduction';
+  amount: number;
+  currency: string;
+  note: string;
+  date: string;
+  status: 'Completed' | 'Pending';
+}
+
+export interface VendorDisputeRecord {
+  id: string;
+  ref: string;
+  subject: string;
+  amount: number;
+  currency: string;
+  date: string;
+  status: 'Open' | 'In Review' | 'Resolved';
+  notes: string;
+}
+
+export interface VendorPortalUserRecord {
+  id: string;
+  name: string;
+  email: string;
+  role: 'Admin' | 'Finance' | 'Operations' | 'Viewer';
+  status: 'active' | 'inactive';
+  addedOn: string;
+}
+
+export interface VendorDetailsData {
+  walletBalance: number;
+  upcomingBookings: number;
+  completedBookings: number;
+  invoices: VendorInvoiceRecord[];
+  payments: VendorPaymentRecord[];
+  adjustments: VendorAdjustmentRecord[];
+  walletTransactions: VendorWalletTxRecord[];
+  disputes: VendorDisputeRecord[];
+  users: VendorPortalUserRecord[];
+}
+
+export function createEmptyVendorDetails(): VendorDetailsData {
+  return {
+    walletBalance: 0,
+    upcomingBookings: 0,
+    completedBookings: 0,
+    invoices: [],
+    payments: [],
+    adjustments: [],
+    walletTransactions: [],
+    disputes: [],
+    users: [],
+  };
+}
+
+function getVendorDetailsKey(vendorId: string): string {
+  return `tiqsey_admin_vendor_details_${vendorId}_v1`;
+}
+
+export function loadVendorDetails(vendorId: string): VendorDetailsData {
+  if (typeof window === 'undefined' || !vendorId) return createEmptyVendorDetails();
+  try {
+    const raw = localStorage.getItem(getVendorDetailsKey(vendorId));
+    if (!raw) return createEmptyVendorDetails();
+    const parsed = JSON.parse(raw) as Partial<VendorDetailsData>;
+    return {
+      walletBalance: Number(parsed.walletBalance || 0),
+      upcomingBookings: Number(parsed.upcomingBookings || 0),
+      completedBookings: Number(parsed.completedBookings || 0),
+      invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
+      payments: Array.isArray(parsed.payments) ? parsed.payments : [],
+      adjustments: Array.isArray(parsed.adjustments) ? parsed.adjustments : [],
+      walletTransactions: Array.isArray(parsed.walletTransactions) ? parsed.walletTransactions : [],
+      disputes: Array.isArray(parsed.disputes) ? parsed.disputes : [],
+      users: Array.isArray(parsed.users) ? parsed.users : [],
+    };
+  } catch {
+    return createEmptyVendorDetails();
+  }
+}
+
+export function saveVendorDetails(vendorId: string, data: VendorDetailsData): void {
+  if (typeof window === 'undefined' || !vendorId) return;
+  try {
+    localStorage.setItem(getVendorDetailsKey(vendorId), JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
