@@ -40,6 +40,11 @@ import {
   Siren,
   Type,
   ListChecks,
+  Store,
+  UserRound,
+  Target,
+  Briefcase,
+  CheckCircle2,
 } from 'lucide-react';
 import {
   hasModulePermission,
@@ -252,13 +257,61 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     moduleId: 'bookings',
   },
   {
-    id: 'agents',
-    label: 'Agents',
-    path: '/agents',
+    id: 'accounts',
+    label: 'Accounts',
     icon: UsersRound,
-    prefixPaths: ['/agents'],
     allowedRoles: ['super_admin', 'admin'],
     moduleId: 'agents',
+    children: [
+      {
+        id: 'accounts-vendors',
+        label: 'Vendors',
+        path: '/accounts/vendors',
+        icon: Store,
+        prefixPaths: ['/accounts/vendors'],
+        moduleId: 'agents',
+      },
+      {
+        id: 'accounts-users',
+        label: 'Users',
+        path: '/accounts/users',
+        icon: UserRound,
+        prefixPaths: ['/accounts/users'],
+        moduleId: 'agents',
+      },
+      {
+        id: 'accounts-access',
+        label: 'Access',
+        path: '/accounts/access',
+        icon: ShieldCheck,
+        prefixPaths: ['/accounts/access'],
+        moduleId: 'agents',
+      },
+      {
+        id: 'accounts-seller-monthly-goals',
+        label: 'Seller Monthly Goals',
+        path: '/accounts/seller-monthly-goals',
+        icon: Target,
+        prefixPaths: ['/accounts/seller-monthly-goals'],
+        moduleId: 'agents',
+      },
+      {
+        id: 'accounts-agents',
+        label: 'Agents',
+        path: '/agents',
+        icon: Briefcase,
+        prefixPaths: ['/agents', '/accounts/agents'],
+        moduleId: 'agents',
+      },
+      {
+        id: 'accounts-feasibility-agents',
+        label: 'Feasibility Agents',
+        path: '/accounts/feasibility-agents',
+        icon: CheckCircle2,
+        prefixPaths: ['/accounts/feasibility-agents'],
+        moduleId: 'agents',
+      },
+    ],
   },
   {
     id: 'marketing',
@@ -634,6 +687,14 @@ export function resolveAdminBreadcrumbs(
             crumbs.push({ name: 'Edit Activity', path: normalized });
           } else if (normalized.endsWith('/new')) {
             crumbs.push({ name: 'New Activity', path: normalized });
+          }
+        } else if (matchedChild.id === 'accounts-agents') {
+          const params = new URLSearchParams(search);
+          const tab = params.get('tab');
+          if (tab === 'roles') {
+            crumbs.push({ name: 'Roles & Permissions', path: '/agents?tab=roles' });
+          } else if (tab === 'logs') {
+            crumbs.push({ name: 'Activity Logs', path: '/agents?tab=logs' });
           }
         } else if (normalized.includes('/gemini-logo')) {
           crumbs.push({ name: 'Brand Assets', path: normalized });

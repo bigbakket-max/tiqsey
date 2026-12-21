@@ -119,7 +119,7 @@ function OrderThumbnail({
       role="img"
       aria-label={`${alt} (${formatBookingStatusLabel(status)})`}
       title={formatBookingStatusLabel(status)}
-      className={`w-12 h-12 shrink-0 rounded-l-xl rounded-r-none flex items-center justify-center transition-colors ${getStatusIconTileClasses(
+      className={`w-11 h-11 shrink-0 rounded-xl flex items-center justify-center transition-colors ${getStatusIconTileClasses(
         status
       )}`}
     >
@@ -2492,23 +2492,14 @@ export default function Bookings() {
               const paidPercent = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
 
               return (
-                <div
+                <article
                   key={booking.id}
-                  className="flex items-center gap-0"
+                  className={`w-full min-w-0 bg-white dark:bg-slate-900 border rounded-xl overflow-hidden transition-colors ${
+                    isSelected
+                      ? 'border-[#0b66f5]/60 ring-1 ring-[#0b66f5]/20'
+                      : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  }`}
                 >
-                  <div className="-mr-px relative z-10 shrink-0">
-                    <OrderThumbnail
-                      status={booking.status}
-                      alt={booking.attractionName}
-                    />
-                  </div>
-                  <article
-                    className={`flex-1 min-w-0 bg-white dark:bg-slate-900 border rounded-xl overflow-hidden transition-colors ${
-                      isSelected
-                        ? 'border-[#0b66f5]/60 ring-1 ring-[#0b66f5]/20'
-                        : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                    }`}
-                  >
                   {/* Card Top Metadata Strip */}
                   <div className="px-4 sm:px-5 py-2.5 bg-slate-50/55 dark:bg-slate-800/35 border-b border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 min-w-0">
@@ -2586,8 +2577,12 @@ export default function Bookings() {
 
                   {/* Card Body Row */}
                   <div className="px-4 sm:px-5 py-4 flex flex-col lg:flex-row lg:items-center gap-4 lg:gap-6">
-                    {/* Left: Activity Title/Variant + Source */}
-                    <div className="flex items-start lg:w-[40%] min-w-0">
+                    {/* Left: Status Icon + Activity Title/Variant + Source */}
+                    <div className="flex items-center gap-3.5 lg:w-[40%] min-w-0">
+                      <OrderThumbnail
+                        status={booking.status}
+                        alt={booking.attractionName}
+                      />
                       <div className="min-w-0 flex-1">
                         <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white leading-snug line-clamp-1">
                           {booking.attractionName}
@@ -2700,7 +2695,6 @@ export default function Bookings() {
                     </div>
                   </div>
                 </article>
-                </div>
               );
             })}
 

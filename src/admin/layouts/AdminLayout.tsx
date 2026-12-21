@@ -54,6 +54,7 @@ const ROLE_DISPLAY_LABEL: Record<string, string> = {
 function readInitialExpandedMenus(pathname: string): Record<string, boolean> {
   const defaults: Record<string, boolean> = {
     activities: false,
+    accounts: false,
     marketing: false,
     content: false,
     appearance: false,

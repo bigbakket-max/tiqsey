@@ -43,6 +43,7 @@ const FaviconManagement = lazyWithRetry(() => import('./pages/FaviconManagement'
 const StorageManager = lazyWithRetry(() => import('./pages/StorageManager'));
 const Customers = lazyWithRetry(() => import('./pages/Customers'));
 const Agents = lazyWithRetry(() => import('./pages/Agents'));
+const AccountsModulePage = lazyWithRetry(() => import('./pages/AccountsModulePage'));
 const CouponsManager = lazyWithRetry(() => import('./pages/CouponsManager'));
 const WebsiteSettings = lazyWithRetry(() => import('./pages/WebsiteSettings'));
 const ThemeSettings = lazyWithRetry(() => import('./pages/ThemeSettings'));
@@ -225,6 +226,12 @@ export default function AdminApp({ basename }: AdminAppProps = {}) {
                   <Route path="customers" element={<RequirePermission moduleId="customers"><LazyPage variant="table"><Customers /></LazyPage></RequirePermission>} />
                   <Route path="reviews" element={<RequirePermission moduleId="bookings"><LazyPage variant="cards"><Reviews /></LazyPage></RequirePermission>} />
                   <Route path="agents" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><Agents /></LazyPage></RequirePermission>} />
+                  <Route path="accounts/agents" element={<Navigate to="/agents" replace />} />
+                  <Route path="accounts/vendors" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><AccountsModulePage moduleKey="vendors" /></LazyPage></RequirePermission>} />
+                  <Route path="accounts/users" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><AccountsModulePage moduleKey="users" /></LazyPage></RequirePermission>} />
+                  <Route path="accounts/access" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><AccountsModulePage moduleKey="access" /></LazyPage></RequirePermission>} />
+                  <Route path="accounts/seller-monthly-goals" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><AccountsModulePage moduleKey="seller-monthly-goals" /></LazyPage></RequirePermission>} />
+                  <Route path="accounts/feasibility-agents" element={<RequirePermission moduleId="agents"><LazyPage variant="table"><AccountsModulePage moduleKey="feasibility-agents" /></LazyPage></RequirePermission>} />
                   <Route path="promotional-banners" element={<RequirePermission moduleId="marketing"><LazyPage variant="cards"><PromotionalBanners /></LazyPage></RequirePermission>} />
                   <Route path="promotional-banners/new" element={<RequirePermission moduleId="marketing"><LazyPage variant="form"><PromotionalBannerForm /></LazyPage></RequirePermission>} />
                   <Route path="promotional-banners/edit/:id" element={<RequirePermission moduleId="marketing"><LazyPage variant="form"><PromotionalBannerForm /></LazyPage></RequirePermission>} />
