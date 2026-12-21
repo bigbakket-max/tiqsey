@@ -26,11 +26,17 @@ export interface VendorRecord {
   bankName: string;
   accountNumber: string;
   swiftOrIfsc: string;
+  accountType: string;
   currency: string;
   payoutTerms: string;
   // Step 3: Tax Information
   taxType: string;
   taxId: string;
+  gstin: string;
+  pan: string;
+  cin: string;
+  gstRate: string;
+  tdsRate: string;
   legalName: string;
   billingAddress: string;
   withholdingTaxPercent: string;
@@ -40,11 +46,15 @@ export interface VendorRecord {
   alertPaymentRelease: boolean;
   alertDisputeRaised: boolean;
   alertEmail: string;
+  financeAlertEmail: string;
+  bookingAlertEmail: string;
   alertPhone: string;
   // Step 5: Settings
   portalType: VendorPortalType;
   commissionPercent: string;
   status: VendorStatus;
+  venuePaymentModes: string[];
+  bypassAcknowledgement: boolean;
   autoApproveVouchers: boolean;
   internalNotes: string;
   // Financial summary (strictly formatted with ISO codes)
@@ -105,6 +115,21 @@ export const COUNTRIES = [
 
 export const PAYOUT_TERMS = ['Prepaid', 'Net 7', 'Net 15', 'Net 30', 'Monthly'];
 export const TAX_TYPES = ['None', 'VAT', 'GST', 'TRN', 'EIN', 'TIN'];
+export const ACCOUNT_TYPES = [
+  'Current Account',
+  'Savings Account',
+  'Checking Account',
+  'Corporate Account',
+];
+export const VENUE_PAYMENT_MODES = [
+  'Cash',
+  'Credit Card',
+  'Debit Card',
+  'UPI',
+  'Bank Transfer',
+  'PayPal',
+  'Apple Pay',
+];
 
 export function createEmptyVendor(): VendorRecord {
   const now = new Date().toISOString();
@@ -124,10 +149,16 @@ export function createEmptyVendor(): VendorRecord {
     bankName: '',
     accountNumber: '',
     swiftOrIfsc: '',
+    accountType: '',
     currency: 'USD',
     payoutTerms: 'Net 15',
-    taxType: 'VAT',
+    taxType: 'GST',
     taxId: '',
+    gstin: '',
+    pan: '',
+    cin: '',
+    gstRate: '0.0',
+    tdsRate: '0.0',
     legalName: '',
     billingAddress: '',
     withholdingTaxPercent: '0',
@@ -136,10 +167,14 @@ export function createEmptyVendor(): VendorRecord {
     alertPaymentRelease: true,
     alertDisputeRaised: true,
     alertEmail: '',
+    financeAlertEmail: '',
+    bookingAlertEmail: '',
     alertPhone: '',
     portalType: 'Activity Portal',
     commissionPercent: '15',
     status: 'active',
+    venuePaymentModes: [],
+    bypassAcknowledgement: false,
     autoApproveVouchers: false,
     internalNotes: '',
     paymentsDueAmount: 0,
@@ -227,7 +262,20 @@ export function saveVendors(vendors: VendorRecord[]): void {
 export function getVendorById(id: string): VendorRecord | null {
   if (!id) return null;
   const all = loadVendors();
-  return all.find((v) => v.id === id) || null;
+  const found = all.find((v) => v.id === id);
+  if (!found) return null;
+  const base = createEmptyVendor();
+  return {
+    ...base,
+    ...found,
+    gstin: found.gstin ?? found.taxId ?? '',
+    gstRate: found.gstRate ?? '0.0',
+    tdsRate: found.tdsRate ?? found.withholdingTaxPercent ?? '0.0',
+    financeAlertEmail: found.financeAlertEmail ?? found.alertEmail ?? found.email ?? '',
+    bookingAlertEmail: found.bookingAlertEmail ?? found.alertEmail ?? found.email ?? '',
+    venuePaymentModes: Array.isArray(found.venuePaymentModes) ? found.venuePaymentModes : [],
+    bypassAcknowledgement: Boolean(found.bypassAcknowledgement),
+  };
 }
 
 export function upsertVendor(record: VendorRecord): VendorRecord {
